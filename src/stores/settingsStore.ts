@@ -234,6 +234,8 @@ const settingUpdaters: {
         ? "default"
         : (value as string),
     ),
+  prefer_builtin_microphone: (value) =>
+    commands.setPreferBuiltinMicrophone(value as boolean),
   selected_channel: (value) =>
     commands.setSelectedChannel((value as number | null | undefined) ?? null),
   clamshell_microphone: (value) =>
@@ -408,6 +410,8 @@ export const useSettingsStore = create<SettingsStore>()(
             ...settings,
             always_on_microphone: settings.always_on_microphone ?? false,
             selected_microphone: settings.selected_microphone ?? "Default",
+            prefer_builtin_microphone:
+              settings.prefer_builtin_microphone ?? true,
             clamshell_microphone: settings.clamshell_microphone ?? "Default",
             selected_output_device:
               settings.selected_output_device ?? "Default",

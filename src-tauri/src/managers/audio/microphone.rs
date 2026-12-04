@@ -72,6 +72,38 @@ pub fn preferred_microphone(settings: &AppSettings) -> Option<String> {
 pub(super) struct MicrophoneResolution {
     pub(super) device: Option<cpal::Device>,
     pub(super) unavailable_selected_microphone: Option<String>,
+    /// System default input name to watch for changes when a built-in or wired
+    /// microphone was substituted for a Bluetooth system default.
+    pub(super) tracked_default_name: Option<String>,
+}
+
+/// Only `Default` avoids a Bluetooth system default; explicit microphone and
+/// clamshell choices are always respected.
+pub(super) fn should_avoid_bluetooth_default(
+    desired: &DesiredMicrophone,
+    prefer_builtin_microphone: bool,
+) -> bool {
+    matches!(desired, DesiredMicrophone::Default) && prefer_builtin_microphone
+}
+
+fn resolve_non_bluetooth_fallback() -> Option<(cpal::Device, input_transport::InputTransport)> {
+    let devices = match list_input_devices() {
+        Ok(devices) => devices,
+        Err(e) => {
+            debug!("Failed to list devices for Bluetooth fallback: {}", e);
+            return None;
+        }
+    };
+    let available_names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+    let candidates = input_transport::list_input_candidates();
+    let chosen = input_transport::pick_fallback_input(&candidates, &available_names)?;
+    let transport = chosen.transport;
+    let chosen_name = chosen.name.as_str();
+    let device = devices
+        .into_iter()
+        .find(|d| d.name == chosen_name)
+        .map(|d| d.device)?;
+    Some((device, transport))
 }
 
 pub(super) fn create_audio_recorder(
@@ -197,12 +229,32 @@ pub(super) fn restart_open_stream_transaction<T>(
 impl AudioRecordingManager {
     pub(super) fn resolve_microphone_device(&self, settings: &AppSettings) -> MicrophoneResolution {
         let desired = desired_microphone(settings);
+        if should_avoid_bluetooth_default(&desired, settings.prefer_builtin_microphone) {
+            if let Some(bt_default) = input_transport::default_input_if_bluetooth() {
+                if let Some((device, transport)) = resolve_non_bluetooth_fallback() {
+                    info!(
+                        "Default input is Bluetooth; using a {} microphone instead",
+                        transport.as_str()
+                    );
+                    return MicrophoneResolution {
+                        device: Some(device),
+                        unavailable_selected_microphone: None,
+                        tracked_default_name: bt_default.name,
+                    };
+                }
+                debug!(
+                    "Default input is Bluetooth, but no built-in or wired microphone is available; using system default"
+                );
+            }
+        }
+
         let (device_name, selected_microphone) = match desired {
             DesiredMicrophone::Default => {
                 debug!("device resolve: no mic configured -> system default");
                 return MicrophoneResolution {
                     device: None,
                     unavailable_selected_microphone: None,
+                    tracked_default_name: None,
                 };
             }
             DesiredMicrophone::Selected(name) => (name.clone(), Some(name)),
@@ -217,6 +269,7 @@ impl AudioRecordingManager {
                 return MicrophoneResolution {
                     device: Some(device.clone()),
                     unavailable_selected_microphone: None,
+                    tracked_default_name: None,
                 };
             }
         }
@@ -255,6 +308,7 @@ impl AudioRecordingManager {
         MicrophoneResolution {
             device,
             unavailable_selected_microphone,
+            tracked_default_name: None,
         }
     }
 
@@ -403,6 +457,9 @@ impl AudioRecordingManager {
                 resolution = self.resolve_microphone_device(settings);
                 rec.open(resolution.device.clone())
                     .map_err(|e| anyhow::anyhow!("Failed to open recorder: {}", e))?;
+            }
+            if let Some(default_name) = resolution.tracked_default_name.take() {
+                rec.follow_system_default(default_name);
             }
         }
         debug!(

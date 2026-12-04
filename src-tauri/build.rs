@@ -26,6 +26,8 @@ const APP_COMMANDS: &[&str] = &[
     "change_auto_submit_key_setting",
     "change_experimental_enabled_setting",
     "update_custom_words",
+    "export_custom_words",
+    "preview_custom_words_import",
     "suspend_all_bindings",
     "resume_all_bindings",
     "change_mute_while_recording_setting",
@@ -79,6 +81,7 @@ const APP_COMMANDS: &[&str] = &[
     "update_microphone_mode",
     "get_available_microphones",
     "set_selected_microphone",
+    "set_prefer_builtin_microphone",
     "get_available_output_devices",
     "set_selected_output_device",
     "play_test_sound",
@@ -136,6 +139,7 @@ const APP_COMMANDS: &[&str] = &[
     "delete_local_model",
     "copy_meeting_markdown",
     "export_meeting_markdown",
+    "export_meeting_transcript",
     "get_meeting_capabilities",
     "get_system_audio_permission",
     "open_system_audio_privacy_settings",
@@ -285,6 +289,7 @@ fn generate_tray_translations() {
     println!("cargo:rerun-if-changed=../src/i18n/locales");
 
     let mut translations: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut key_names: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for entry_result in fs::read_dir(locales_dir).expect("locale directory is readable") {
         let entry = entry_result.expect("locale directory entry is readable");
         let path = entry.path();
@@ -310,6 +315,21 @@ fn generate_tray_translations() {
                 );
             translations.insert(language.to_string(), tray);
         }
+        if let Some(names) = parsed
+            .get("keyNames")
+            .and_then(serde_json::Value::as_object)
+        {
+            let entries = names
+                .iter()
+                .map(|(key, value)| {
+                    let label = value
+                        .as_str()
+                        .unwrap_or_else(|| panic!("{language} keyNames.{key} must be a string"));
+                    (key.clone(), label.to_string())
+                })
+                .collect();
+            key_names.insert(language.to_string(), entries);
+        }
     }
 
     let english = translations
@@ -327,6 +347,23 @@ fn generate_tray_translations() {
     for (field, _) in &fields {
         output.push_str(&format!("    pub {field}: String,\n"));
     }
+    output.push_str("}\n\n");
+    output.push_str("impl TrayStrings {\n");
+    output.push_str("    pub fn key_name(&self, key: &str) -> Option<&'static str> {\n");
+    output.push_str("        match (self.locale, key) {\n");
+    for (language, names) in &key_names {
+        for (key, label) in names {
+            output.push_str(&format!(
+                "            (\"{}\", \"{}\") => Some(\"{}\"),\n",
+                escape_string(language),
+                escape_string(key),
+                escape_string(label),
+            ));
+        }
+    }
+    output.push_str("            _ => None,\n");
+    output.push_str("        }\n");
+    output.push_str("    }\n");
     output.push_str("}\n\n");
     output.push_str(
         "pub static TRANSLATIONS: Lazy<HashMap<&'static str, TrayStrings>> = Lazy::new(|| {\n    let mut map = HashMap::new();\n",

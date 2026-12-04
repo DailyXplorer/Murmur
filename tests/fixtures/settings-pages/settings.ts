@@ -154,6 +154,7 @@ export const SETTINGS: AppSettings = {
   selected_channel: null,
   selected_language: params.get("dictation") ?? "auto",
   selected_microphone: "Default",
+  prefer_builtin_microphone: true,
   selected_output_device: "Default",
   show_tray_icon: true,
   show_whats_new_on_update: seenNotes !== null,

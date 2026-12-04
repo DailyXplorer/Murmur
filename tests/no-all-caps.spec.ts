@@ -17,6 +17,7 @@ const ACRONYMS = [
   "FLAC", // an audio file format, in the audio import hint
   "GB",
   "GGUF", // the file format of the Intel model
+  "JSON", // the custom words file format
   "M4A", // an audio file format, in the audio import hint
   "MB",
   "MCP", // Model Context Protocol, the name of the AI assistants' connector
@@ -26,7 +27,9 @@ const ACRONYMS = [
   "NVIDIA",
   "ONNX", // the model file format of the Windows speaker model
   "PC", // the Windows build's "this PC"
+  "SRT", // SubRip subtitle format, in meeting transcript export
   "TDT", // Token-and-Duration Transducer, in the Parakeet model name
+  "VTT", // WebVTT subtitle format, in meeting transcript export
   "WAV", // an audio file format, in the audio import hint
 ];
 

@@ -17,6 +17,9 @@ const NAMED_KEYS = new Set([
   "down",
   "left",
   "right",
+  "mouse3",
+  "mouse4",
+  "mouse5",
 ]);
 
 /** Names the named keys of a shortcut in the app's language. */

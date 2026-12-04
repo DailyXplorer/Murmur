@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { MicrophoneSelector } from "../MicrophoneSelector";
 import { ChannelSelector } from "../ChannelSelector";
+import { PreferBuiltinMicrophone } from "../PreferBuiltinMicrophone";
 import { ShortcutInput } from "../ShortcutInput";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { SettingsPage } from "../../ui/SettingsPage";
@@ -37,6 +38,7 @@ export const GeneralSettings: React.FC = () => {
       <SettingsGroup title={t("settings.sound.title")}>
         <MicrophoneSelector grouped={true} />
         <ChannelSelector grouped={true} />
+        <PreferBuiltinMicrophone grouped={true} />
         <MuteWhileRecording grouped={true} />
         {!isWindows && <MediaDuringDictation grouped={true} />}
         <AudioFeedback grouped={true} />

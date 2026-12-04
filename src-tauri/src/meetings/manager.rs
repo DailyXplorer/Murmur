@@ -522,6 +522,34 @@ impl MeetingsManager {
         ))
     }
 
+    /// The transcript in `format` (Markdown, SRT or VTT), and the file name
+    /// to save it under.
+    pub fn export_transcript(
+        &self,
+        id: i64,
+        format: MeetingTranscriptFormat,
+    ) -> Result<(String, String), String> {
+        let meeting = self.detail(id)?;
+        let started_at = export::local_start(meeting.started_at_ms)
+            .ok_or_else(|| format!("Meeting {id} has an invalid start time"))?;
+        let transcript = export::Transcript {
+            title: meeting.title.as_deref(),
+            started_at,
+            duration_ms: meeting.duration_ms,
+            speakers: &meeting.speakers,
+            turns: &meeting.turns,
+        };
+        let (content, extension) = match format {
+            MeetingTranscriptFormat::Markdown => (export::transcript_markdown(&transcript), "md"),
+            MeetingTranscriptFormat::Srt => (export::transcript_srt(&transcript), "srt"),
+            MeetingTranscriptFormat::Vtt => (export::transcript_vtt(&transcript), "vtt"),
+        };
+        Ok((
+            content,
+            export::file_name_with_extension(&started_at, meeting.title.as_deref(), extension),
+        ))
+    }
+
     /// Keeps a meeting in progress when the app quits or meetings are turned
     /// off: its tracks are closed and it waits for processing, which resumes
     /// at the next launch or when meetings are turned back on.

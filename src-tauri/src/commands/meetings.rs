@@ -6,7 +6,9 @@ use crate::meetings::coordinator::MeetingRuntime;
 use crate::meetings::import_audio::{ImportError, MeetingImport};
 use crate::meetings::paths::MeetingsStorage;
 use crate::meetings::store::{MeetingDetail, MeetingHit, MeetingsPage};
-use crate::meetings::{self, MeetingCapabilities, MeetingMarkdownKind, MeetingsManager};
+use crate::meetings::{
+    self, MeetingCapabilities, MeetingMarkdownKind, MeetingTranscriptFormat, MeetingsManager,
+};
 use crate::settings::{
     get_settings, update_settings, AppSettings, MeetingAudioRetention, MeetingCaptureMode,
     ShortcutBinding,
@@ -148,17 +150,11 @@ pub async fn copy_meeting_markdown(
         .map_err(|error| format!("Cannot copy the meeting notes: {error}"))
 }
 
-/// Asks where to save the summary or the transcript and writes it there.
-/// Returns the path, or `None` when the user cancels.
-#[tauri::command]
-#[specta::specta]
-pub async fn export_meeting_markdown(
+async fn save_meeting_export(
     app: AppHandle,
-    id: i64,
-    kind: MeetingMarkdownKind,
+    content: String,
+    file_name: String,
 ) -> Result<Option<String>, String> {
-    let (markdown, file_name) =
-        with_manager(app.clone(), move |manager| manager.markdown(id, kind)).await?;
     let (sender, receiver) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
         let _ = sender.send(meetings::save_panel::ask_save_path(&file_name));
@@ -171,12 +167,42 @@ pub async fn export_meeting_markdown(
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || {
-        std::fs::write(&path, markdown)
+        std::fs::write(&path, content)
             .map(|()| Some(path.display().to_string()))
             .map_err(|error| format!("Cannot save the meeting notes: {error}"))
     })
     .await
     .map_err(|error| format!("Export task failed: {error}"))?
+}
+
+/// Asks where to save the summary or the transcript and writes it there.
+/// Returns the path, or `None` when the user cancels.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_meeting_markdown(
+    app: AppHandle,
+    id: i64,
+    kind: MeetingMarkdownKind,
+) -> Result<Option<String>, String> {
+    let (markdown, file_name) =
+        with_manager(app.clone(), move |manager| manager.markdown(id, kind)).await?;
+    save_meeting_export(app, markdown, file_name).await
+}
+
+/// Asks where to save the transcript in `format` (Markdown, SRT or VTT) and
+/// writes it there. Returns the path, or `None` when the user cancels.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_meeting_transcript(
+    app: AppHandle,
+    id: i64,
+    format: MeetingTranscriptFormat,
+) -> Result<Option<String>, String> {
+    let (content, file_name) = with_manager(app.clone(), move |manager| {
+        manager.export_transcript(id, format)
+    })
+    .await?;
+    save_meeting_export(app, content, file_name).await
 }
 
 /// Asks which audio file to import, then makes a meeting of it. The labels

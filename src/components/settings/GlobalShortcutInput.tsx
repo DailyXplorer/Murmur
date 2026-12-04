@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getKeyName,
+  getMouseButtonName,
   formatKeyCombination,
   normalizeKey,
   type KeyLabels,
@@ -35,7 +36,9 @@ const NO_LAYOUT_READ_YET: RecordedKeys | null = isWindows
 
 // Read from the event flags rather than tracked keydowns, so a key whose
 // keyup was swallowed can never linger in the recorded shortcut.
-const modifiersHeld = (e: KeyboardEvent): string[] =>
+const modifiersHeld = (
+  e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
+): string[] =>
   [
     e.ctrlKey && "ctrl",
     e.altKey && "option",
@@ -236,6 +239,23 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       }
     };
 
+    const handleMouseDown = (e: MouseEvent) => {
+      const button = getMouseButtonName(e.button);
+      if (!button) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (cleanup || committing.current) return;
+      cleanup = true;
+      const modifiers = modifiersHeld(e);
+      void commit([...modifiers, button].join("+"));
+    };
+
+    const suppressMouseButtonAction = (e: MouseEvent) => {
+      if (!getMouseButtonName(e.button)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
     const handleClickOutside = async (e: MouseEvent) => {
       if (cleanup) return;
       const activeElement = shortcutRefs.current.get(editingShortcutId);
@@ -244,15 +264,33 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       }
     };
 
+    // On macOS, WKWebView does not forward side mouse buttons (buttonNumber >= 3)
+    // to DOM `mousedown`, so a local AppKit monitor emits them while capturing.
+    const unlistenMouseCapture = listen<string>(
+      "mouse-shortcut-captured",
+      (event) => {
+        if (cleanup || committing.current) return;
+        cleanup = true;
+        void commit(event.payload);
+      },
+    );
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("mousedown", handleMouseDown, true);
+    window.addEventListener("mouseup", suppressMouseButtonAction, true);
+    window.addEventListener("auxclick", suppressMouseButtonAction, true);
     window.addEventListener("click", handleClickOutside);
 
     return () => {
       cleanup = true;
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("mousedown", handleMouseDown, true);
+      window.removeEventListener("mouseup", suppressMouseButtonAction, true);
+      window.removeEventListener("auxclick", suppressMouseButtonAction, true);
       window.removeEventListener("click", handleClickOutside);
+      void unlistenMouseCapture.then((fn) => fn());
     };
   }, [editingShortcutId, bindings, originalBinding, updateBinding, endCapture]);
 

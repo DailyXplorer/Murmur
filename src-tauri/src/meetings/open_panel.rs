@@ -30,13 +30,13 @@ use windows::{
     },
 };
 
-/// Asks which audio file to import. The panel greys out what is not audio and
-/// needs no labels. `None` when the user cancels, or when called off the main
-/// thread.
+/// Asks which file matching `extensions` to open. The panel greys out other
+/// types and needs no labels. `None` when the user cancels, or when called
+/// off the main thread.
 #[cfg(target_os = "macos")]
-pub fn ask_audio_path(
+pub fn ask_open_path(
     extensions: &[&str],
-    _audio_label: &str,
+    _filter_label: &str,
     _all_label: &str,
 ) -> Option<PathBuf> {
     let mtm = MainThreadMarker::new()?;
@@ -64,6 +64,12 @@ pub fn ask_audio_path(
     Some(PathBuf::from(path.to_string()))
 }
 
+/// Asks which audio file to import.
+#[cfg(target_os = "macos")]
+pub fn ask_audio_path(extensions: &[&str], audio_label: &str, all_label: &str) -> Option<PathBuf> {
+    ask_open_path(extensions, audio_label, all_label)
+}
+
 #[cfg(target_os = "windows")]
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
@@ -79,19 +85,19 @@ fn pattern_of(extensions: &[&str]) -> String {
         .join(";")
 }
 
-/// Asks which audio file to import, in a dialog owned by the window that
-/// has the focus. `audio_label` names the filter of the formats; `all_label`
-/// the one that shows every file. `None` when the user cancels or the dialog
-/// cannot open. Call it on the thread that owns the windows.
+/// Asks which file matching `extensions` to open, in a dialog owned by the
+/// window that has the focus. `filter_label` names the filter of the formats;
+/// `all_label` the one that shows every file. `None` when the user cancels or
+/// the dialog cannot open. Call it on the thread that owns the windows.
 #[cfg(target_os = "windows")]
-pub fn ask_audio_path(extensions: &[&str], audio_label: &str, all_label: &str) -> Option<PathBuf> {
-    let audio = wide(audio_label);
+pub fn ask_open_path(extensions: &[&str], filter_label: &str, all_label: &str) -> Option<PathBuf> {
+    let filter = wide(filter_label);
     let patterns = wide(&pattern_of(extensions));
     let all = wide(all_label);
     let everything = wide("*.*");
     let filters = [
         COMDLG_FILTERSPEC {
-            pszName: PCWSTR(audio.as_ptr()),
+            pszName: PCWSTR(filter.as_ptr()),
             pszSpec: PCWSTR(patterns.as_ptr()),
         },
         COMDLG_FILTERSPEC {
@@ -123,6 +129,12 @@ pub fn ask_audio_path(extensions: &[&str], audio_label: &str, all_label: &str) -
         CoTaskMemFree(Some(chosen.0.cast_const().cast::<c_void>()));
         Some(path)
     }
+}
+
+/// Asks which audio file to import.
+#[cfg(target_os = "windows")]
+pub fn ask_audio_path(extensions: &[&str], audio_label: &str, all_label: &str) -> Option<PathBuf> {
+    ask_open_path(extensions, audio_label, all_label)
 }
 
 #[cfg(test)]

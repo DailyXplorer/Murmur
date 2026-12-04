@@ -143,6 +143,15 @@ pub enum MeetingMarkdownKind {
     Transcript,
 }
 
+/// Which file format a meeting's transcript is exported in.
+#[derive(Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MeetingTranscriptFormat {
+    Markdown,
+    Srt,
+    Vtt,
+}
+
 #[derive(Serialize, Debug, Clone, Copy, Type)]
 pub struct MeetingCapabilities {
     pub system_audio: SystemAudioSupport,

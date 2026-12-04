@@ -332,3 +332,37 @@ fn stream_restart_reports_when_neither_input_can_be_opened() {
         ),
     }
 }
+
+#[test]
+fn bluetooth_avoidance_applies_only_to_default_when_enabled() {
+    assert!(should_avoid_bluetooth_default(
+        &DesiredMicrophone::Default,
+        true
+    ));
+    assert!(!should_avoid_bluetooth_default(
+        &DesiredMicrophone::Default,
+        false
+    ));
+    assert!(!should_avoid_bluetooth_default(
+        &DesiredMicrophone::Selected("AirPods Pro".to_string()),
+        true
+    ));
+    assert!(!should_avoid_bluetooth_default(
+        &DesiredMicrophone::Clamshell("AirPods Pro".to_string()),
+        true
+    ));
+}
+
+#[test]
+fn meetings_preferred_microphone_is_unaffected_by_prefer_builtin() {
+    let mut settings = crate::settings::get_default_settings();
+    settings.selected_microphone = None;
+    settings.prefer_builtin_microphone = true;
+    assert_eq!(preferred_microphone(&settings), None);
+
+    settings.selected_microphone = Some("AirPods Pro".to_string());
+    assert_eq!(
+        preferred_microphone(&settings).as_deref(),
+        Some("AirPods Pro")
+    );
+}

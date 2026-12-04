@@ -83,6 +83,7 @@ pub fn get_default_settings() -> AppSettings {
         onboarding_completed: false,
         always_on_microphone: false,
         selected_microphone: None,
+        prefer_builtin_microphone: default_prefer_builtin_microphone(),
         selected_channel: None,
         clamshell_microphone: None,
         selected_output_device: None,

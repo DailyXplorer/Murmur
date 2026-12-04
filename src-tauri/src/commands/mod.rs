@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod chatgpt;
 pub mod cleanup;
+pub mod custom_words;
 pub mod history;
 pub mod local_models;
 pub mod mcp;

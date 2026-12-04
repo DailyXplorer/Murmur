@@ -811,3 +811,18 @@ fn a_recorder_starts_with_the_tap_it_is_given() {
     drop(sample_tx);
     worker.join().expect("join consumer");
 }
+
+#[test]
+fn follow_system_default_detects_when_default_leaves_bluetooth() {
+    let mut recorder = AudioRecorder::new().expect("recorder");
+    recorder.follow_system_default("AirPods Pro".to_string());
+
+    assert!(!recorder.left_default(|| Some("AirPods Pro".to_string())));
+    assert!(recorder.left_default(|| Some("USB Desk Mic".to_string())));
+    assert!(recorder.left_default(|| None));
+
+    // An empty name does not overwrite or set a tracked default.
+    let mut empty = AudioRecorder::new().expect("recorder");
+    empty.follow_system_default(String::new());
+    assert!(!empty.left_default(|| Some("USB Desk Mic".to_string())));
+}

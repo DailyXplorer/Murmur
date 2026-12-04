@@ -62,6 +62,9 @@ const TEXT_BUTTON_LABELS: [key: string, icon?: "icon"][] = [
   ["meetings.speakers.separate"],
   ["meetings.audio.retranscribe"],
   ["meetings.audio.delete"],
+  ["settings.advanced.customWords.import.button"],
+  ["settings.advanced.customWords.export.button"],
+  ["settings.advanced.customWords.import.dialog.confirm"],
 ];
 
 /** Each label's button width, set on a copy of a real text button. */

@@ -194,6 +194,55 @@ impl AudioRecordingManager {
         }
     }
 
+    pub fn update_prefer_builtin_microphone(&self, enabled: bool) -> Result<(), anyhow::Error> {
+        let state = lock_input_reconfiguration(&self.state);
+        ensure_idle_for_input_change(&state, "microphone")?;
+
+        let previous_settings = get_settings(&self.app_handle);
+        if previous_settings.prefer_builtin_microphone == enabled {
+            return Ok(());
+        }
+        let mut updated_settings = previous_settings.clone();
+        updated_settings.prefer_builtin_microphone = enabled;
+
+        // Only restart an already-open stream when Default is active; explicit
+        // microphone selections are unaffected by this preference.
+        let was_open = *self.is_open.lock().unwrap();
+        let affects_active_stream = was_open
+            && matches!(
+                desired_microphone(&previous_settings),
+                DesiredMicrophone::Default
+            );
+        if !affects_active_stream {
+            update_settings(&self.app_handle, |settings| {
+                settings.prefer_builtin_microphone = enabled;
+            });
+            return Ok(());
+        }
+
+        match restart_open_stream_transaction(
+            || {
+                self.close_generation.fetch_add(1, Ordering::SeqCst);
+                self.stop_microphone_stream();
+            },
+            || self.start_microphone_stream_with_settings(&updated_settings),
+            || {
+                self.invalidate_device_cache();
+                self.start_microphone_stream_with_settings(&previous_settings)
+            },
+        )? {
+            StreamRestartOutcome::Updated(_) => {
+                update_settings(&self.app_handle, |settings| {
+                    settings.prefer_builtin_microphone = enabled;
+                });
+                Ok(())
+            }
+            StreamRestartOutcome::RestoredAfterUpdateFailure { update_error, .. } => {
+                Err(update_error)
+            }
+        }
+    }
+
     pub fn stop_recording(&self, binding_id: &str, cancel_generation: u64) -> Option<Capture> {
         let mut state = self.state.lock().unwrap();
 

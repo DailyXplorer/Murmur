@@ -44,6 +44,7 @@
     "overlayNotPasted": "There was no text field to paste into.",
     "overlayMicDisconnected": "Recording stopped early: your microphone disconnected.",
     "overlayCancelled": "Dictation cancelled",
+    "overlayConfirmCancel": "Press {{shortcut}} again to cancel",
     "overlayRestore": "Restore",
     "restoreCancelled": "Restore cancelled dictation ({{duration}})",
     "callRecordQuestion": "Record this meeting?",
@@ -289,6 +290,10 @@
         "channel": "Channel {{n}}",
         "changeFailed": "Couldn't switch the input channel. Stop the dictation in progress, then try again."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Prefer built-in microphone",
+        "description": "When no specific microphone is chosen and the default input is a Bluetooth headset, record from the built-in or a wired microphone instead so audio playback stays in stereo. Choosing a Bluetooth microphone directly still uses it."
+      },
       "audioFeedback": {
         "label": "Audio feedback",
         "description": "Play sound when recording starts and stops"
@@ -400,7 +405,42 @@
         "placeholder": "Add a word",
         "add": "Add",
         "remove": "Remove {{word}}",
-        "duplicate": "\"{{word}}\" already exists"
+        "duplicate": "\"{{word}}\" already exists",
+        "export": {
+          "button": "Export",
+          "done_one": "Exported {{count}} custom word",
+          "done_other": "Exported {{count}} custom words",
+          "error": "Couldn't export custom words."
+        },
+        "import": {
+          "button": "Import",
+          "filterJson": "JSON files",
+          "filterAll": "All files",
+          "done_one": "Imported {{count}} custom word",
+          "done_other": "Imported {{count}} custom words",
+          "empty": "This file contains no custom words.",
+          "allDuplicates": "All words in this file are already in your list.",
+          "limitReached": "Your custom words list is already at the {{limit}}-word limit.",
+          "dialog": {
+            "title": "Import custom words",
+            "summary_one": "{{count}} word will be added to your custom words.",
+            "summary_other": "{{count}} words will be added to your custom words.",
+            "duplicates_one": "{{count}} word already in your list will be skipped.",
+            "duplicates_other": "{{count}} words already in your list will be skipped.",
+            "skippedLimit_one": "{{count}} word will be skipped due to the {{limit}}-word limit.",
+            "skippedLimit_other": "{{count}} words will be skipped due to the {{limit}}-word limit.",
+            "confirm": "Import"
+          },
+          "errors": {
+            "read_failed": "Couldn't read that file.",
+            "too_large": "That file is too large to be a custom words list.",
+            "invalid_format": "That file isn't a valid Murmur custom words file.",
+            "unsupported_version": "This custom words file version isn't supported.",
+            "too_many_words": "That file contains more than {{limit}} words.",
+            "invalid_word": "That file contains an invalid custom word.",
+            "failed": "Couldn't import custom words."
+          }
+        }
       },
       "mcp": {
         "label": "Let AI agents read your meetings (MCP)",
@@ -930,7 +970,12 @@
       "copy": "Copy transcript",
       "copied": "Transcript copied.",
       "copyError": "Couldn't copy the transcript.",
-      "export": "Export as Markdown",
+      "export": "Export transcript",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "SRT subtitles",
+        "vtt": "VTT subtitles"
+      },
       "exported": "Transcript saved.",
       "exportError": "Couldn't save the transcript.",
       "renameSpeakers": "Rename speakers",
@@ -1207,6 +1252,9 @@
     "up": "Up",
     "down": "Down",
     "left": "Left",
-    "right": "Right"
+    "right": "Right",
+    "mouse3": "Middle click",
+    "mouse4": "Mouse 4",
+    "mouse5": "Mouse 5"
   }
 }

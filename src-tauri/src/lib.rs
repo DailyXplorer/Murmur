@@ -344,6 +344,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             shortcut::change_auto_submit_key_setting,
             shortcut::change_experimental_enabled_setting,
             shortcut::update_custom_words,
+            commands::custom_words::export_custom_words,
+            commands::custom_words::preview_custom_words_import,
             shortcut::suspend_all_bindings,
             shortcut::resume_all_bindings,
             shortcut::change_mute_while_recording_setting,
@@ -397,6 +399,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::audio::update_microphone_mode,
             commands::audio::get_available_microphones,
             commands::audio::set_selected_microphone,
+            commands::audio::set_prefer_builtin_microphone,
             commands::audio::get_available_output_devices,
             commands::audio::set_selected_output_device,
             commands::audio::play_test_sound,
@@ -454,6 +457,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::local_models::delete_local_model,
             commands::meetings::copy_meeting_markdown,
             commands::meetings::export_meeting_markdown,
+            commands::meetings::export_meeting_transcript,
             commands::meetings::get_meeting_capabilities,
             commands::meetings::get_system_audio_permission,
             commands::meetings::open_system_audio_privacy_settings,
@@ -735,6 +739,8 @@ pub fn run(cli_args: CliArgs) {
             }
             tauri::WindowEvent::Destroyed if window.label() == settings_window::MAIN_WINDOW => {
                 settings_window::on_destroyed(window.app_handle());
+                #[cfg(target_os = "macos")]
+                shortcut::stop_mouse_capture(window.app_handle());
                 // A page closed while a field captured keys cannot resume the
                 // hotkeys it suspended. The registrations wait on the main
                 // thread, which runs this handler.

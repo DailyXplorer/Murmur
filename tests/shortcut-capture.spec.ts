@@ -175,3 +175,161 @@ test("a bare Escape abandons the edit instead of binding Escape", async ({
     .poll(() => calls(page))
     .toEqual(["suspend_all_bindings", "resume_all_bindings"]);
 });
+
+test("side buttons and middle click record as mouse shortcuts with readable labels", async ({
+  page,
+}) => {
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 3,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(field(page, "transcribe")).toHaveText("Mouse 4");
+
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 4,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(field(page, "transcribe")).toHaveText("Mouse 5");
+
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 1,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(field(page, "transcribe")).toHaveText("Middle click");
+
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      "suspend_all_bindings",
+      "change_binding transcribe mouse4",
+      "resume_all_bindings",
+      "suspend_all_bindings",
+      "change_binding transcribe mouse5",
+      "resume_all_bindings",
+      "suspend_all_bindings",
+      "change_binding transcribe mouse3",
+      "resume_all_bindings",
+    ]);
+});
+
+test("mouse buttons combine with held modifiers", async ({ page }) => {
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 3,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+
+  await expect(field(page, "transcribe")).toHaveText("Ctrl + Mouse 4");
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      "suspend_all_bindings",
+      "change_binding transcribe ctrl+mouse4",
+      "resume_all_bindings",
+    ]);
+});
+
+test("left and right clicks never record as a shortcut", async ({ page }) => {
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+
+  // Left click inside the capture field does not record it.
+  await capture(page, "transcribe").click({ button: "left" });
+  await expect(capture(page, "transcribe")).toBeVisible();
+
+  // Right click does not record it either.
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await expect.poll(() => calls(page)).toEqual(["suspend_all_bindings"]);
+});
+
+test("native mouse capture events commit the shortcut on macOS", async ({
+  page,
+}) => {
+  await field(page, "transcribe").click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+
+  await page.evaluate(() =>
+    window.shortcutCapture.emitMouseCapture("option+mouse4"),
+  );
+
+  await expect(field(page, "transcribe")).toHaveText("Option + Mouse 4");
+  await expect
+    .poll(() => calls(page))
+    .toEqual([
+      "suspend_all_bindings",
+      "change_binding transcribe option+mouse4",
+      "resume_all_bindings",
+    ]);
+});
+
+test("mouse button names follow the app language", async ({ page }) => {
+  await page.goto("/tests/fixtures/shortcut-capture.html?lang=fr");
+  const transcribeButton = page
+    .getByTestId("shortcut-transcribe")
+    .locator('[data-control="field"]');
+  await expect(transcribeButton).toHaveText("Option + Espace");
+
+  await transcribeButton.click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 3,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(transcribeButton).toHaveText("Souris 4");
+
+  await transcribeButton.click();
+  await expect(capture(page, "transcribe")).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new MouseEvent("mousedown", {
+        button: 1,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(transcribeButton).toHaveText("Clic central");
+});

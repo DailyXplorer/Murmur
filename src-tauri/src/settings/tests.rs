@@ -947,3 +947,17 @@ fn the_text_of_a_dictation_shows_only_once_it_is_turned_on() {
     stored["dictation_live_text"] = serde_json::json!(true);
     assert!(parse_stored_settings(&stored).0.dictation_live_text);
 }
+
+#[test]
+fn prefer_builtin_microphone_is_on_by_default_and_for_existing_stores() {
+    let mut stored = default_settings_json();
+    stored
+        .as_object_mut()
+        .unwrap()
+        .remove("prefer_builtin_microphone");
+
+    assert!(parse_stored_settings(&stored).0.prefer_builtin_microphone);
+    assert!(get_default_settings().prefer_builtin_microphone);
+    stored["prefer_builtin_microphone"] = serde_json::json!(false);
+    assert!(!parse_stored_settings(&stored).0.prefer_builtin_microphone);
+}

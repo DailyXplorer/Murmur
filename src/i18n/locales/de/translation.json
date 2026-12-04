@@ -44,6 +44,7 @@
     "overlayNotPasted": "Es gab kein Textfeld zum Einfügen.",
     "overlayMicDisconnected": "Die Aufnahme wurde vorzeitig beendet: Dein Mikrofon wurde getrennt.",
     "overlayCancelled": "Diktat abgebrochen",
+    "overlayConfirmCancel": "Drücke {{shortcut}} erneut zum Abbrechen",
     "overlayRestore": "Wiederherstellen",
     "restoreCancelled": "Abgebrochenes Diktat wiederherstellen ({{duration}})",
     "callRecordQuestion": "Dieses Meeting aufnehmen?",
@@ -289,6 +290,10 @@
         "channel": "Kanal {{n}}",
         "changeFailed": "Der Eingangskanal konnte nicht gewechselt werden. Beende das laufende Diktat und versuche es erneut."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Integriertes Mikrofon bevorzugen",
+        "description": "Wenn das Mikrofon auf Standard steht und der Standardeingang ein Bluetooth-Headset ist, wird stattdessen das integrierte oder ein kabelgebundenes Mikrofon verwendet, damit die Audiowiedergabe in Stereo bleibt. Ein direkt gewähltes Bluetooth-Mikrofon wird weiterhin verwendet."
+      },
       "audioFeedback": {
         "label": "Audio-Feedback",
         "description": "Ton bei Start und Ende der Aufnahme abspielen"
@@ -400,7 +405,42 @@
         "placeholder": "Wort hinzufügen",
         "add": "Hinzufügen",
         "remove": "{{word}} entfernen",
-        "duplicate": "\"{{word}}\" existiert bereits"
+        "duplicate": "\"{{word}}\" existiert bereits",
+        "export": {
+          "button": "Exportieren",
+          "done_one": "{{count}} benutzerdefiniertes Wort exportiert",
+          "done_other": "{{count}} benutzerdefinierte Wörter exportiert",
+          "error": "Benutzerdefinierte Wörter konnten nicht exportiert werden."
+        },
+        "import": {
+          "button": "Importieren",
+          "filterJson": "JSON-Dateien",
+          "filterAll": "Alle Dateien",
+          "done_one": "{{count}} benutzerdefiniertes Wort importiert",
+          "done_other": "{{count}} benutzerdefinierte Wörter importiert",
+          "empty": "Diese Datei enthält keine benutzerdefinierten Wörter.",
+          "allDuplicates": "Alle Wörter in dieser Datei sind bereits in deiner Liste.",
+          "limitReached": "Deine Liste hat das Limit von {{limit}} Wörtern bereits erreicht.",
+          "dialog": {
+            "title": "Benutzerdefinierte Wörter importieren",
+            "summary_one": "{{count}} Wort wird zu deinen benutzerdefinierten Wörtern hinzugefügt.",
+            "summary_other": "{{count}} Wörter werden zu deinen benutzerdefinierten Wörtern hinzugefügt.",
+            "duplicates_one": "{{count}} Wort, das bereits in deiner Liste ist, wird übersprungen.",
+            "duplicates_other": "{{count}} Wörter, die bereits in deiner Liste sind, werden übersprungen.",
+            "skippedLimit_one": "{{count}} Wort wird wegen des Limits von {{limit}} Wörtern übersprungen.",
+            "skippedLimit_other": "{{count}} Wörter werden wegen des Limits von {{limit}} Wörtern übersprungen.",
+            "confirm": "Importieren"
+          },
+          "errors": {
+            "read_failed": "Die Datei konnte nicht gelesen werden.",
+            "too_large": "Diese Datei ist zu groß für eine Liste benutzerdefinierter Wörter.",
+            "invalid_format": "Diese Datei ist keine gültige Murmur-Datei für benutzerdefinierte Wörter.",
+            "unsupported_version": "Diese Dateiversion für benutzerdefinierte Wörter wird nicht unterstützt.",
+            "too_many_words": "Diese Datei enthält mehr als {{limit}} Wörter.",
+            "invalid_word": "Diese Datei enthält ein ungültiges benutzerdefiniertes Wort.",
+            "failed": "Benutzerdefinierte Wörter konnten nicht importiert werden."
+          }
+        }
       },
       "mcp": {
         "label": "KI-Agenten Meetings lesen lassen (MCP)",
@@ -930,7 +970,12 @@
       "copy": "Transkript kopieren",
       "copied": "Transkript kopiert.",
       "copyError": "Das Transkript konnte nicht kopiert werden.",
-      "export": "Als Markdown exportieren",
+      "export": "Transkript exportieren",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "SRT-Untertitel",
+        "vtt": "VTT-Untertitel"
+      },
       "exported": "Transkript gespeichert.",
       "exportError": "Das Transkript konnte nicht gespeichert werden.",
       "renameSpeakers": "Sprecher umbenennen",
@@ -1207,6 +1252,9 @@
     "up": "Oben",
     "down": "Unten",
     "left": "Links",
-    "right": "Rechts"
+    "right": "Rechts",
+    "mouse3": "Mittelklick",
+    "mouse4": "Maus 4",
+    "mouse5": "Maus 5"
   }
 }

@@ -2,7 +2,6 @@ import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
-import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import { UserGearIcon } from "@phosphor-icons/react/dist/csr/UserGear";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { type MeetingDetail } from "@/bindings";
@@ -15,6 +14,7 @@ import {
   TabHeaderBar,
   useTextSearch,
 } from "./TabHeaderBar";
+import { TranscriptExportMenu } from "./TranscriptExportMenu";
 import { useMeetingMarkdown } from "./useMeetingMarkdown";
 
 /** The speaker key of a part that could not be transcribed. */
@@ -39,7 +39,10 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
   initialSearch,
 }) => {
   const { t } = useTranslation();
-  const { copy, exportMarkdown } = useMeetingMarkdown(meeting.id, "transcript");
+  const { copy, exportTranscript } = useMeetingMarkdown(
+    meeting.id,
+    "transcript",
+  );
 
   const speakers = useMemo(
     () => new Map(meeting.speakers.map((speaker) => [speaker.key, speaker])),
@@ -86,13 +89,10 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
         >
           <CopyIcon size={15} aria-hidden="true" />
         </IconButton>
-        <IconButton
-          label={t("meetings.transcript.export")}
+        <TranscriptExportMenu
           disabled={!hasText}
-          onClick={() => void exportMarkdown()}
-        >
-          <DownloadSimpleIcon size={15} aria-hidden="true" />
-        </IconButton>
+          onExport={(format) => void exportTranscript(format)}
+        />
         <IconButton
           label={t("meetings.transcript.renameSpeakers")}
           disabled={meeting.speakers.length === 0}

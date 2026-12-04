@@ -44,6 +44,7 @@
     "overlayNotPasted": "Non c’era un campo di testo in cui incollare.",
     "overlayMicDisconnected": "La registrazione si è interrotta prima del previsto: il microfono si è disconnesso.",
     "overlayCancelled": "Dettatura annullata",
+    "overlayConfirmCancel": "Premi di nuovo {{shortcut}} per annullare",
     "overlayRestore": "Ripristina",
     "restoreCancelled": "Ripristina la dettatura annullata ({{duration}})",
     "callRecordQuestion": "Registrare questa riunione?",
@@ -289,6 +290,10 @@
         "channel": "Canale {{n}}",
         "changeFailed": "Impossibile cambiare il canale di ingresso. Interrompi la dettatura in corso e riprova."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Preferisci microfono integrato",
+        "description": "Quando il microfono è su Predefinito e l'ingresso predefinito è un auricolare Bluetooth, registra dal microfono integrato o da uno cablato per mantenere l'audio in stereo. La scelta diretta di un microfono Bluetooth viene sempre rispettata."
+      },
       "audioFeedback": {
         "label": "Feedback audio",
         "description": "Riproduci un suono quando la registrazione inizia e finisce"
@@ -400,7 +405,42 @@
         "placeholder": "Aggiungi una parola",
         "add": "Aggiungi",
         "remove": "Rimuovi {{word}}",
-        "duplicate": "\"{{word}}\" esiste già"
+        "duplicate": "\"{{word}}\" esiste già",
+        "export": {
+          "button": "Esporta",
+          "done_one": "Esportata {{count}} parola personalizzata",
+          "done_other": "Esportate {{count}} parole personalizzate",
+          "error": "Impossibile esportare le parole personalizzate."
+        },
+        "import": {
+          "button": "Importa",
+          "filterJson": "File JSON",
+          "filterAll": "Tutti i file",
+          "done_one": "Importata {{count}} parola personalizzata",
+          "done_other": "Importate {{count}} parole personalizzate",
+          "empty": "Questo file non contiene parole personalizzate.",
+          "allDuplicates": "Tutte le parole in questo file sono già nella tua lista.",
+          "limitReached": "La tua lista ha già raggiunto il limite di {{limit}} parole personalizzate.",
+          "dialog": {
+            "title": "Importa parole personalizzate",
+            "summary_one": "{{count}} parola verrà aggiunta alle tue parole personalizzate.",
+            "summary_other": "{{count}} parole verranno aggiunte alle tue parole personalizzate.",
+            "duplicates_one": "{{count}} parola già presente nella tua lista verrà ignorata.",
+            "duplicates_other": "{{count}} parole già presenti nella tua lista verranno ignorate.",
+            "skippedLimit_one": "{{count}} parola verrà ignorata per il limite di {{limit}} parole.",
+            "skippedLimit_other": "{{count}} parole verranno ignorate per il limite di {{limit}} parole.",
+            "confirm": "Importa"
+          },
+          "errors": {
+            "read_failed": "Impossibile leggere il file.",
+            "too_large": "Questo file è troppo grande per essere una lista di parole personalizzate.",
+            "invalid_format": "Questo file non è un file valido di parole personalizzate di Murmur.",
+            "unsupported_version": "Questa versione del file di parole personalizzate non è supportata.",
+            "too_many_words": "Questo file contiene più di {{limit}} parole.",
+            "invalid_word": "Questo file contiene una parola personalizzata non valida.",
+            "failed": "Impossibile importare le parole personalizzate."
+          }
+        }
       },
       "mcp": {
         "label": "Fai leggere le riunioni agli agenti IA (MCP)",
@@ -930,7 +970,12 @@
       "copy": "Copia trascrizione",
       "copied": "Trascrizione copiata.",
       "copyError": "Impossibile copiare la trascrizione.",
-      "export": "Esporta in Markdown",
+      "export": "Esporta trascrizione",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "Sottotitoli SRT",
+        "vtt": "Sottotitoli VTT"
+      },
       "exported": "Trascrizione salvata.",
       "exportError": "Impossibile salvare la trascrizione.",
       "renameSpeakers": "Rinomina partecipanti",
@@ -1207,6 +1252,9 @@
     "up": "Su",
     "down": "Giù",
     "left": "Sinistra",
-    "right": "Destra"
+    "right": "Destra",
+    "mouse3": "Clic centrale",
+    "mouse4": "Mouse 4",
+    "mouse5": "Mouse 5"
   }
 }
