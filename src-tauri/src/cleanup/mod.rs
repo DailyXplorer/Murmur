@@ -10,6 +10,7 @@ pub(crate) mod responses;
 pub use prompt::PromptContext;
 
 use crate::codex_auth::{self, Session};
+use crate::settings::DictationStyle;
 use crate::transcription_error::FailureKind;
 use crate::ProcessingOperation;
 use log::{info, warn};
@@ -118,11 +119,18 @@ pub async fn clean(
         return ProcessedText::unprocessed(raw);
     }
     let started = Instant::now();
+    let attempt_deadline = deadline_for(raw.chars().count());
+    let total_deadline = if context.style == DictationStyle::Prompt {
+        attempt_deadline * 2
+    } else {
+        attempt_deadline
+    };
     let result = tokio::time::timeout(
-        deadline_for(raw.chars().count()),
-        clean_with_codex(&raw, context, operation),
+        total_deadline,
+        clean_with_codex(&raw, context, attempt_deadline, operation),
     )
-    .await;
+    .await
+    .and_then(|inner| inner);
     finish(raw, result, started.elapsed())
 }
 
@@ -131,13 +139,20 @@ type Attempt = Result<Result<String, CompletionError>, tokio::time::error::Elaps
 async fn clean_with_codex(
     raw: &str,
     context: &PromptContext,
+    attempt_deadline: Duration,
     operation: &ProcessingOperation,
-) -> Result<String, CompletionError> {
-    let auth_path = codex_auth::auth_path()?;
+) -> Attempt {
+    let auth_path = match codex_auth::auth_path() {
+        Ok(path) => path,
+        Err(error) => return Ok(Err(error.into())),
+    };
     // Dropping a wait on a refresh is safe: the refresh runs detached.
     let session = tokio::select! {
-        _ = operation.cancelled() => return Err(CompletionError::Cancelled),
-        session = codex_auth::session_for_request(&auth_path) => session?,
+        _ = operation.cancelled() => return Ok(Err(CompletionError::Cancelled)),
+        session = codex_auth::session_for_request(&auth_path) => match session {
+            Ok(session) => session,
+            Err(error) => return Ok(Err(error.into())),
+        },
     };
     let model = responses::fast_model(auth_path.parent().unwrap_or(&auth_path));
     let outcome = clean_with_session(
@@ -146,17 +161,21 @@ async fn clean_with_codex(
         &model,
         raw,
         context,
+        attempt_deadline,
         operation,
     )
     .await;
     match outcome {
-        Err(CompletionError::Failed {
+        Ok(Err(CompletionError::Failed {
             kind: FailureKind::SessionExpired,
             ..
-        }) => {
+        })) => {
             let session = tokio::select! {
-                _ = operation.cancelled() => return Err(CompletionError::Cancelled),
-                session = codex_auth::recover_from_unauthorized(&auth_path, &session) => session?,
+                _ = operation.cancelled() => return Ok(Err(CompletionError::Cancelled)),
+                session = codex_auth::recover_from_unauthorized(&auth_path, &session) => match session {
+                    Ok(session) => session,
+                    Err(error) => return Ok(Err(error.into())),
+                },
             };
             clean_with_session(
                 responses::RESPONSES_URL,
@@ -164,6 +183,7 @@ async fn clean_with_codex(
                 &model,
                 raw,
                 context,
+                attempt_deadline,
                 operation,
             )
             .await
@@ -178,10 +198,68 @@ async fn clean_with_session(
     model: &str,
     raw: &str,
     context: &PromptContext,
+    attempt_deadline: Duration,
     operation: &ProcessingOperation,
-) -> Result<String, CompletionError> {
-    let output = ask_for_cleanup(url, session, model, raw, context, operation).await?;
-    accept(raw, &output, context)
+) -> Attempt {
+    let reply = tokio::time::timeout(
+        attempt_deadline,
+        ask_for_cleanup(url, session, model, raw, context, operation),
+    )
+    .await?;
+    match reply {
+        Ok(output) => match reply::accept_output(raw, &output, context) {
+            Some(text) => Ok(Ok(text)),
+            None if context.style == DictationStyle::Prompt => {
+                warn!("Prompt rewrite rejected; falling back to normal cleanup");
+                clean_normal_fallback(
+                    url,
+                    session,
+                    model,
+                    raw,
+                    context,
+                    attempt_deadline,
+                    operation,
+                )
+                .await
+            }
+            None => Ok(Err(rejected_reply())),
+        },
+        Err(CompletionError::TooLong) if context.style == DictationStyle::Prompt => {
+            warn!("Prompt rewrite exceeded its length cap; falling back to normal cleanup");
+            clean_normal_fallback(
+                url,
+                session,
+                model,
+                raw,
+                context,
+                attempt_deadline,
+                operation,
+            )
+            .await
+        }
+        Err(error) => Ok(Err(error)),
+    }
+}
+
+async fn clean_normal_fallback(
+    url: &str,
+    session: &Session,
+    model: &str,
+    raw: &str,
+    context: &PromptContext,
+    attempt_deadline: Duration,
+    operation: &ProcessingOperation,
+) -> Attempt {
+    let normal = PromptContext {
+        style: DictationStyle::Normal,
+        ..context.clone()
+    };
+    let reply = tokio::time::timeout(
+        attempt_deadline,
+        ask_for_cleanup(url, session, model, raw, &normal, operation),
+    )
+    .await?;
+    Ok(reply.and_then(|output| accept(raw, &output, &normal)))
 }
 
 /// The model's reply, before the guard.
@@ -199,18 +277,22 @@ async fn ask_for_cleanup(
         model,
         instructions: &instructions,
         user_message: &user_message,
-        max_output_chars: reply::max_output_chars(raw.chars().count()),
+        max_output_chars: reply::max_output_chars(raw.chars().count(), context.style),
         effort: "low",
         verbosity: "low",
     };
     responses::complete(url, session, &request, operation).await
 }
 
-fn accept(raw: &str, output: &str, context: &PromptContext) -> Result<String, CompletionError> {
-    reply::accept_output(raw, output, context).ok_or_else(|| CompletionError::Failed {
+fn rejected_reply() -> CompletionError {
+    CompletionError::Failed {
         kind: FailureKind::Other,
         detail: "reply does not look like an edit of the dictation".to_string(),
-    })
+    }
+}
+
+fn accept(raw: &str, output: &str, context: &PromptContext) -> Result<String, CompletionError> {
+    reply::accept_output(raw, output, context).ok_or_else(rejected_reply)
 }
 
 /// Logs sizes and timing only; the text itself is private.
@@ -323,23 +405,48 @@ mod tests {
         )
     }
 
+    /// Serves a sequence of responses on one listener, handing back each
+    /// request it read.
+    fn serve_sequence(responses: Vec<Option<String>>) -> (String, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let (sender, requests) = mpsc::channel();
+        thread::spawn(move || {
+            for response in responses {
+                let (mut peer, _) = listener.accept().unwrap();
+                let _ = sender.send(read_request(&mut peer));
+                match response {
+                    Some(response) => {
+                        let _ = peer.write_all(response.as_bytes());
+                    }
+                    None => thread::sleep(Duration::from_secs(3)),
+                }
+            }
+        });
+        (endpoint, requests)
+    }
+
     fn run(endpoint: &str, raw: &str, deadline: Duration) -> ProcessedText {
+        run_with(endpoint, raw, &PromptContext::default(), deadline)
+    }
+
+    fn run_with(
+        endpoint: &str,
+        raw: &str,
+        context: &PromptContext,
+        deadline: Duration,
+    ) -> ProcessedText {
         let operation = ProcessingOperation::new(OperationId(11));
         let started = Instant::now();
-        let result = tauri::async_runtime::block_on(async {
-            tokio::time::timeout(
-                deadline,
-                clean_with_session(
-                    endpoint,
-                    &session(),
-                    "gpt-6-luna",
-                    raw,
-                    &PromptContext::default(),
-                    &operation,
-                ),
-            )
-            .await
-        });
+        let result = tauri::async_runtime::block_on(clean_with_session(
+            endpoint,
+            &session(),
+            "gpt-6-luna",
+            raw,
+            context,
+            deadline,
+            &operation,
+        ));
         finish(raw.to_string(), result, started.elapsed())
     }
 
@@ -363,8 +470,6 @@ mod tests {
 
     #[test]
     fn the_chosen_style_reaches_the_request() {
-        use crate::settings::DictationStyle;
-
         for (style, block) in [
             (DictationStyle::Formal, Some("Style: formal")),
             (DictationStyle::Casual, Some("Style: casual")),
@@ -382,9 +487,10 @@ mod tests {
                 "gpt-6-luna",
                 "hello there",
                 &context,
+                Duration::from_secs(2),
                 &operation,
             ));
-            assert_eq!(reply.ok().as_deref(), Some("Hello there."));
+            assert_eq!(reply.unwrap().ok().as_deref(), Some("Hello there."));
             let request = request.recv_timeout(Duration::from_secs(2)).unwrap();
             assert!(request.contains("You are a dictation editor."), "{style:?}");
             match block {
@@ -392,6 +498,98 @@ mod tests {
                 None => assert!(!request.contains("Style:"), "Normal sent a style"),
             }
         }
+    }
+
+    #[test]
+    fn prompt_style_accepts_grounded_four_section_output() {
+        let raw = "um refactor the auth middleware so expired tokens return 401 instead of 500 don't change the public API and we're done when the auth tests pass";
+        let prompt_reply = "\
+## Goal
+Refactor the auth middleware so expired tokens return 401 instead of 500.
+
+## Constraints
+- Don't change the public API.
+
+## Done when
+- The auth tests pass.
+
+## Open questions
+- None";
+        let (endpoint, requests) = serve_sequence(vec![Some(sse_reply(prompt_reply))]);
+        let context = PromptContext {
+            style: DictationStyle::Prompt,
+            ..PromptContext::default()
+        };
+        let processed = run_with(&endpoint, raw, &context, Duration::from_secs(2));
+        assert_eq!(processed.cleanup, Some(CleanupOutcome::Cleaned));
+        assert_eq!(processed.text, prompt_reply);
+        let first = requests.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(first.contains("Style: prompt."));
+    }
+
+    #[test]
+    fn rejected_prompt_rewrite_falls_back_to_normal_cleaned_text() {
+        let raw = "um refactor the auth middleware so expired tokens return 401 instead of 500 and we're done when the auth tests pass";
+        let hallucinated_prompt = "\
+## Goal
+Refactor `src/middleware/auth.ts` so expired tokens return 401 instead of 500.
+
+## Constraints
+- None
+
+## Done when
+- `cargo test --locked` passes.
+
+## Open questions
+- None";
+        let normal_cleaned = "Refactor the auth middleware so expired tokens return 401 instead of 500, and we're done when the auth tests pass.";
+        let (endpoint, requests) = serve_sequence(vec![
+            Some(sse_reply(hallucinated_prompt)),
+            Some(sse_reply(normal_cleaned)),
+        ]);
+        let context = PromptContext {
+            style: DictationStyle::Prompt,
+            ..PromptContext::default()
+        };
+        let processed = run_with(&endpoint, raw, &context, Duration::from_secs(2));
+        assert_eq!(processed.cleanup, Some(CleanupOutcome::Cleaned));
+        assert_eq!(processed.text, normal_cleaned);
+        assert_eq!(processed.raw, raw);
+
+        let first = requests.recv_timeout(Duration::from_secs(2)).unwrap();
+        let second = requests.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(first.contains("Style: prompt."));
+        assert!(!second.contains("Style:"));
+    }
+
+    #[test]
+    fn rejected_prompt_falls_back_to_raw_if_normal_cleanup_also_fails() {
+        let raw = "um refactor the auth middleware so expired tokens return 401 instead of 500 and we're done when the auth tests pass";
+        let hallucinated_prompt = "\
+## Goal
+Refactor src/middleware/auth.ts so expired tokens return 401 instead of 500.
+
+## Constraints
+- None
+
+## Done when
+- None
+
+## Open questions
+- None";
+        let (endpoint, _requests) = serve_sequence(vec![
+            Some(sse_reply(hallucinated_prompt)),
+            Some(
+                "HTTP/1.1 503 Service Unavailable\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
+                    .to_string(),
+            ),
+        ]);
+        let context = PromptContext {
+            style: DictationStyle::Prompt,
+            ..PromptContext::default()
+        };
+        let processed = run_with(&endpoint, raw, &context, Duration::from_secs(2));
+        assert_eq!(processed, ProcessedText::fallback(raw.to_string()));
     }
 
     #[test]

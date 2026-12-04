@@ -706,13 +706,14 @@
       },
       "style": {
         "title": "Estilo de dictado",
-        "description": "Formal: puntuación completa y redacción escrita. Normal: puntuación más ligera, conserva tus palabras. Informal: relajado, como un mensaje de chat.",
+        "description": "Formal: puntuación completa y redacción escrita. Normal: puntuación más ligera, conserva tus palabras. Informal: relajado, como un mensaje de chat. Prompt: estructura peticiones largas para un asistente de IA en objetivo, restricciones, criterios de cierre y preguntas abiertas.",
         "cleanupOff": "Los estilos solo se aplican con la limpieza activada.",
         "error": "No se pudo cambiar el estilo de dictado.",
         "options": {
           "formal": "Formal",
           "normal": "Normal",
-          "casual": "Informal"
+          "casual": "Informal",
+          "prompt": "Prompt"
         }
       },
       "windowNames": {

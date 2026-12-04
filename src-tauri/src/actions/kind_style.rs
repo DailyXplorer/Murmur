@@ -15,6 +15,7 @@ pub(super) fn style_for(
         Some(CategoryStyle::Formal) => Some(DictationStyle::Formal),
         Some(CategoryStyle::Normal) => Some(DictationStyle::Normal),
         Some(CategoryStyle::Casual) => Some(DictationStyle::Casual),
+        Some(CategoryStyle::Prompt) => Some(DictationStyle::Prompt),
         None => Some(settings.dictation_style),
     }
 }

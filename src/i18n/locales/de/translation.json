@@ -706,13 +706,14 @@
       },
       "style": {
         "title": "Diktierstil",
-        "description": "Förmlich: vollständige Zeichensetzung und schriftliche Formulierungen. Normal: etwas weniger Zeichensetzung, deine Worte bleiben. Locker: entspannt, wie eine Chatnachricht.",
+        "description": "Förmlich: vollständige Zeichensetzung und schriftliche Formulierungen. Normal: etwas weniger Zeichensetzung, deine Worte bleiben. Locker: entspannt, wie eine Chatnachricht. Prompt: gliedert längere Anfragen für einen KI-Assistenten in Ziel, Einschränkungen, Fertig-Kriterien und offene Fragen.",
         "cleanupOff": "Stile wirken nur, wenn die Bereinigung an ist.",
         "error": "Der Diktierstil konnte nicht geändert werden.",
         "options": {
           "formal": "Förmlich",
           "normal": "Normal",
-          "casual": "Locker"
+          "casual": "Locker",
+          "prompt": "Prompt"
         }
       },
       "windowNames": {

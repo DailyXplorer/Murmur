@@ -199,6 +199,7 @@ pub enum DictationStyle {
     #[default]
     Normal,
     Casual,
+    Prompt,
 }
 
 /// The style of dictations into one kind of app, when it is not the general
@@ -209,6 +210,7 @@ pub enum CategoryStyle {
     Formal,
     Normal,
     Casual,
+    Prompt,
     Off,
 }
 

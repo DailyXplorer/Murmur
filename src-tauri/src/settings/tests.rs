@@ -311,6 +311,7 @@ fn dictation_style_round_trips_and_an_unknown_one_falls_back_to_normal() {
         (DictationStyle::Formal, "formal"),
         (DictationStyle::Normal, "normal"),
         (DictationStyle::Casual, "casual"),
+        (DictationStyle::Prompt, "prompt"),
     ] {
         assert_eq!(serde_json::to_value(style).unwrap(), name);
         let mut stored = default_settings_json();
