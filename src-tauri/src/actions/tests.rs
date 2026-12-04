@@ -3,7 +3,7 @@ use super::{
     pad_short_capture, paste_outcome_commits_history, settle_wav, CleanupPlan, PendingWav,
     SHORT_DICTATION_WORDS,
 };
-use crate::audio_toolkit::text_passes::PassLanguage;
+use crate::audio_toolkit::text_passes::{FrenchVariant, PassLanguage};
 use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
 use crate::clipboard::PasteOutcome;
 use crate::field_excerpt::FieldExcerpt;
@@ -223,6 +223,71 @@ fn cleaned_text_is_not_punctuated_twice() {
         Some("Say comma twice"),
     );
     assert_eq!(processed.text, "Say comma twice");
+}
+
+#[test]
+fn french_typography_runs_after_cleanup_and_on_raw_fallback() {
+    let fr = Some(PassLanguage::Fr(FrenchVariant::Standard));
+    let fr_ca = Some(PassLanguage::Fr(FrenchVariant::Canada));
+    let fr_ch = Some(PassLanguage::Fr(FrenchVariant::Switzerland));
+
+    // After AI cleanup: plain spaces or missing spaces become French typography,
+    // while `raw` keeps the pre-cleanup transcript.
+    let (processed, asked) = deliver_with(
+        &cleanup_on(),
+        LONG,
+        fr,
+        Some("Note: tu viens ? Voir https://example.com:8080/a?b=1 !"),
+    );
+    assert!(asked);
+    assert_eq!(processed.cleanup, Some(CleanupOutcome::Cleaned));
+    assert_eq!(
+        processed.text,
+        "Note\u{00a0}: tu viens\u{202f}? Voir https://example.com:8080/a?b=1\u{202f}!"
+    );
+    assert_eq!(processed.raw, LONG);
+
+    // Cleanup off: spoken punctuation and French typography both run.
+    let mut off = cleanup_on();
+    off.ai_cleanup_enabled = false;
+    let (processed, _) = deliver_with(&off, "Tu viens point d'interrogation", fr, None);
+    assert_eq!(
+        processed,
+        ProcessedText::unprocessed("Tu viens\u{202f}?".to_string())
+    );
+
+    // Short dictation skipped cleanup: still gets French typography per variant.
+    let (processed, asked) = deliver_with(&cleanup_on(), "Tu viens ? Note : oui", fr_ca, None);
+    assert!(!asked);
+    assert_eq!(
+        processed,
+        ProcessedText::short_dictation("Tu viens? Note\u{00a0}: oui".to_string())
+    );
+
+    let (processed, asked) = deliver_with(&cleanup_on(), "Tu viens ? Note : oui", fr_ch, None);
+    assert!(!asked);
+    assert_eq!(
+        processed,
+        ProcessedText::short_dictation("Tu viens\u{202f}? Note\u{202f}: oui".to_string())
+    );
+
+    // Cleanup failed: falls back to raw + spoken punctuation + French typography.
+    let failed = format!("{LONG} point d'interrogation");
+    let (processed, asked) = deliver_with(&cleanup_on(), &failed, fr, None);
+    assert!(asked);
+    assert_eq!(processed.cleanup, Some(CleanupOutcome::Failed));
+    assert_eq!(processed.text, format!("{LONG}\u{202f}?"));
+
+    // English and unknown languages are untouched.
+    let (processed, _) = deliver_with(
+        &off,
+        "Are you coming? Note: yes",
+        Some(PassLanguage::En),
+        None,
+    );
+    assert_eq!(processed.text, "Are you coming? Note: yes");
+    let (processed, _) = deliver_with(&off, "Tu viens ?", None, None);
+    assert_eq!(processed.text, "Tu viens ?");
 }
 
 #[test]

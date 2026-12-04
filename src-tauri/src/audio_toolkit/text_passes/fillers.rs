@@ -8,7 +8,7 @@ const FR: &[&str] = &["euh", "euhh", "heu", "hum"];
 pub(super) fn remove(words: &mut Words, language: PassLanguage) {
     let fillers = match language {
         PassLanguage::En => EN,
-        PassLanguage::Fr => FR,
+        PassLanguage::Fr(_) => FR,
     };
     let mut index = 0;
     while index < words.items.len() {

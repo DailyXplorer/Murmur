@@ -52,7 +52,7 @@ const PAIR_REACH: usize = 40;
 fn marks(language: PassLanguage) -> (&'static str, &'static str) {
     match language {
         PassLanguage::En => ("“", "”"),
-        PassLanguage::Fr => ("« ", " »"),
+        PassLanguage::Fr(_) => ("« ", " »"),
     }
 }
 
@@ -64,7 +64,7 @@ fn marks(language: PassLanguage) -> (&'static str, &'static str) {
 pub(super) fn apply(words: &mut Words, language: PassLanguage) {
     let commands = match language {
         PassLanguage::En => EN,
-        PassLanguage::Fr => FR,
+        PassLanguage::Fr(_) => FR,
     };
     let (open_mark, close_mark) = marks(language);
     let mut open = 0usize;
@@ -96,7 +96,7 @@ pub(super) fn apply(words: &mut Words, language: PassLanguage) {
         let end = index + command.phrase.len();
         if command.role == Role::Close {
             open -= 1;
-            let trimmed: &[char] = if language == PassLanguage::Fr {
+            let trimmed: &[char] = if language.is_fr() {
                 &[' ', '\t', ',']
             } else {
                 &[' ', '\t']
@@ -106,7 +106,7 @@ pub(super) fn apply(words: &mut Words, language: PassLanguage) {
                 let before = before.trim_end_matches(trimmed);
                 let after = after.trim_start_matches([' ', '\t']);
                 let after = match after.strip_prefix(',') {
-                    Some(rest) if said_comma || language == PassLanguage::Fr => {
+                    Some(rest) if said_comma || language.is_fr() => {
                         rest.trim_start_matches([' ', '\t'])
                     }
                     _ => after,
@@ -150,7 +150,7 @@ fn can_close(words: &Words, index: usize, len: usize, language: PassLanguage) ->
 fn names_the_mark(words: &Words, at: usize, language: PassLanguage) -> bool {
     let named = match language {
         PassLanguage::En => EN_NAMED,
-        PassLanguage::Fr => FR_NAMED,
+        PassLanguage::Fr(_) => FR_NAMED,
     };
     words
         .key(at)
