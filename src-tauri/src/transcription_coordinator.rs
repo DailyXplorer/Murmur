@@ -228,11 +228,30 @@ fn is_bounce(last_press: Option<Instant>, at: Instant) -> bool {
     last_press.is_some_and(|previous| at.saturating_duration_since(previous) < DEBOUNCE)
 }
 
+/// The binding that owns the active recording or queued start, if any.
+fn active_binding_id<'a>(
+    stage: &'a Stage,
+    pending_start: Option<&'a PendingStart>,
+) -> Option<&'a str> {
+    match stage {
+        Stage::Recording(recording) => Some(recording.binding_id.as_str()),
+        _ => pending_start.map(|pending| pending.binding_id.as_str()),
+    }
+}
+
+/// Whether `binding_id` may drive the gesture machine right now. While another
+/// dictation shortcut owns the recording (or queued start), key events from
+/// the second dictation shortcut are ignored so they cannot corrupt the active
+/// gesture.
+fn accepts_key(stage: &Stage, pending_start: Option<&PendingStart>, binding_id: &str) -> bool {
+    active_binding_id(stage, pending_start).is_none_or(|active| active == binding_id)
+}
+
 /// A gesture only means something while its recording exists or is queued.
 /// Otherwise (busy pipeline, microphone failure, finished recording) the next
 /// press must start afresh rather than stop a recording that is not there.
 fn gesture_has_recording(stage: &Stage, pending_start: Option<&PendingStart>) -> bool {
-    matches!(stage, Stage::Recording(_)) || pending_start.is_some()
+    active_binding_id(stage, pending_start).is_some()
 }
 
 fn finish_cancel(stage: &mut Stage, pending_start: &mut Option<PendingStart>) {
@@ -339,6 +358,10 @@ impl Worker {
                 key,
                 at,
             } => {
+                if !accepts_key(&self.stage, self.pending_start.as_ref(), &binding_id) {
+                    debug!("Ignoring key event for '{binding_id}': another dictation shortcut is active");
+                    return;
+                }
                 if key == Key::Press {
                     if is_bounce(self.last_press, at) {
                         debug!("Debounced press for '{binding_id}'");
@@ -356,7 +379,11 @@ impl Worker {
             } => {
                 let (gesture, intent) = self.gesture.on_toggle();
                 self.gesture = gesture;
-                self.apply(intent, &binding_id, &hotkey_string);
+                let target_binding = match (&self.stage, intent) {
+                    (Stage::Recording(recording), Intent::Stop) => recording.binding_id.clone(),
+                    _ => binding_id,
+                };
+                self.apply(intent, &target_binding, &hotkey_string);
             }
             Command::Cancel | Command::RemoteCancel => {
                 self.gesture = Gesture::Idle;
@@ -518,9 +545,9 @@ pub struct TranscriptionCoordinator {
     shutdown_drain: Arc<ShutdownDrain>,
 }
 
-/// Returns whether `id` names the sole supported transcription shortcut.
+/// Returns whether `id` names a dictation shortcut driven by the gesture machine.
 pub fn is_transcribe_binding(id: &str) -> bool {
-    id == "transcribe"
+    id == "transcribe" || id == crate::actions::RAW_BINDING_ID
 }
 
 impl TranscriptionCoordinator {

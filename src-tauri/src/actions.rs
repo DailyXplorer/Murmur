@@ -1,23 +1,21 @@
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
-use crate::audio_toolkit::text_passes::{self, PassLanguage};
 use crate::audio_toolkit::{is_microphone_access_denied, is_no_input_device_error, Capture};
-use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
+use crate::cleanup::ProcessedText;
 use crate::engine::EngineUsed;
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::HistoryManager;
-use crate::managers::transcription::{Transcript, TranscriptionManager};
+use crate::managers::transcription::{ProcessingMode, Transcript, TranscriptionManager};
 use crate::overlay::DictationEpoch;
 use crate::recently_cancelled::{self, Kept};
-use crate::settings::{get_settings, AppSettings, DictationStyle, OverlayStyle};
+use crate::settings::{get_settings, OverlayStyle};
 use crate::shortcut;
 use crate::transcription_error::{FailureKind, TranscriptionError};
 use crate::tray::{change_tray_icon, TrayIconState};
 use crate::user_alert::{self, Alert};
 use crate::utils::{self, show_mic_lost_notice, show_recording_overlay, show_transcribing_overlay};
-use crate::window_names::{ContextReads, WindowContext};
 use crate::{ProcessingOperation, TranscriptionCoordinator};
-use log::{debug, error, info};
+use log::{debug, error};
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
@@ -27,7 +25,21 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::Manager;
 use tauri::{AppHandle, Emitter};
-use unicode_segmentation::UnicodeSegmentation;
+
+/// Shortcut binding ID for raw dictation (skips dictionary, text passes, and AI cleanup).
+pub const RAW_BINDING_ID: &str = "transcribe_raw";
+
+pub(crate) fn is_raw_binding(binding_id: &str) -> bool {
+    binding_id == RAW_BINDING_ID
+}
+
+pub(crate) fn processing_mode_for(binding_id: &str) -> ProcessingMode {
+    if is_raw_binding(binding_id) {
+        ProcessingMode::Raw
+    } else {
+        ProcessingMode::Standard
+    }
+}
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
@@ -218,144 +230,6 @@ fn save_history(
     }
 }
 
-/// Converts the Chinese variant, then runs AI cleanup when it is on, a Codex
-/// session exists and the dictation is long enough. `window` comes from the
-/// window the user dictated into; `pass_language` is the language the text
-/// passes ran in. `language` stands in for the language setting when it is
-/// given (the language of a kind of app, or of a one-off re-transcription):
-/// the Chinese variant and the cleanup's hint follow it.
-pub(crate) async fn process_transcription_output_in(
-    app: &AppHandle,
-    transcription: &str,
-    pass_language: Option<PassLanguage>,
-    window: WindowContext,
-    operation: &ProcessingOperation,
-    language: Option<&str>,
-) -> ProcessedText {
-    let settings = crate::managers::transcription::with_language(get_settings(app), language);
-    let final_text =
-        crate::chinese_script::in_chosen_script(Some(&settings.selected_language), transcription);
-
-    let available = settings.ai_cleanup_enabled && crate::cleanup::available();
-    let plan = cleanup_plan(&settings, available, &final_text, window);
-    deliver(
-        final_text,
-        plan,
-        pass_language,
-        |text, context| async move { crate::cleanup::clean(text, &context, operation).await },
-    )
-    .await
-}
-
-/// Below this many words, the default cleanup costs more wait than it adds.
-const SHORT_DICTATION_WORDS: usize = 20;
-
-#[derive(Debug)]
-enum CleanupPlan {
-    Off,
-    Short { words: usize },
-    Run(PromptContext),
-}
-
-/// Runs the plan. Text cleanup did not edit gets the spoken punctuation
-/// pass; cleaned text already has its punctuation.
-async fn deliver<F, Fut>(
-    text: String,
-    plan: CleanupPlan,
-    pass_language: Option<PassLanguage>,
-    clean: F,
-) -> ProcessedText
-where
-    F: FnOnce(String, PromptContext) -> Fut,
-    Fut: Future<Output = ProcessedText>,
-{
-    let processed = match plan {
-        CleanupPlan::Off => ProcessedText::unprocessed(text),
-        CleanupPlan::Short { words } => {
-            info!("AI cleanup skipped: short dictation ({words} words)");
-            ProcessedText::short_dictation(text)
-        }
-        CleanupPlan::Run(context) => clean(text, context).await,
-    };
-    match pass_language {
-        Some(language) if processed.cleanup != Some(CleanupOutcome::Cleaned) => {
-            let text = text_passes::raw_only(&processed.text, language);
-            ProcessedText {
-                raw: text.clone(),
-                text,
-                ..processed
-            }
-        }
-        _ => processed,
-    }
-}
-
-/// What a dictation starting now reads from the frontmost window. Cleanup
-/// uses the names, the field and the kind of app; a language set for a kind
-/// of app needs the kind too, with or without cleanup.
-fn context_reads(settings: &AppSettings) -> ContextReads {
-    let cleanup_reads = settings.window_names_enabled && settings.ai_cleanup_enabled;
-    ContextReads {
-        names: cleanup_reads,
-        field: cleanup_reads,
-        kind: (settings.ai_cleanup_enabled && !settings.category_styles.is_empty())
-            || !settings.category_languages.is_empty(),
-    }
-}
-
-/// Whether and how to clean `text`. Only a plan that runs carries the
-/// context, so nothing read from the window leaves the Mac otherwise.
-///
-/// A short dictation skips the default cleanup unless the user asked for it
-/// (`cleanup_short_dictations`) or chose a transformation cleanup applies:
-/// a Formal or Casual style. Vocabulary, window names, the field excerpt, the
-/// language hint and whisper mode only help the default cleanup, so they do
-/// not keep it.
-fn cleanup_plan(
-    settings: &AppSettings,
-    available: bool,
-    text: &str,
-    window: WindowContext,
-) -> CleanupPlan {
-    if !(settings.ai_cleanup_enabled && available) {
-        return CleanupPlan::Off;
-    }
-    let Some(style) = style_for(settings, window.kind) else {
-        return CleanupPlan::Off;
-    };
-    let words = text.unicode_words().count();
-    let explicit_transform = style != DictationStyle::Normal;
-    if (1..SHORT_DICTATION_WORDS).contains(&words)
-        && !settings.cleanup_short_dictations
-        && !explicit_transform
-    {
-        return CleanupPlan::Short { words };
-    }
-    CleanupPlan::Run(cleanup_context(settings, window, style))
-}
-
-fn cleanup_context(
-    settings: &AppSettings,
-    window: WindowContext,
-    style: DictationStyle,
-) -> PromptContext {
-    // The setting may have been turned off while the user was dictating.
-    let window = if settings.window_names_enabled {
-        window
-    } else {
-        WindowContext::default()
-    };
-    PromptContext {
-        vocabulary: settings.custom_words.clone(),
-        names: window.names,
-        field: window.field,
-        language: (settings.selected_language != "auto")
-            .then(|| settings.selected_language.clone()),
-        faint_speech: settings.whisper_mode,
-        style,
-    }
-}
-
 impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
         let start_time = Instant::now();
@@ -414,7 +288,10 @@ impl ShortcutAction for TranscribeAction {
                     recording_start_time.elapsed()
                 );
                 recently_cancelled::wipe(app);
-                crate::window_names::capture(context_reads(&settings));
+                crate::window_names::capture(context_reads(
+                    &settings,
+                    processing_mode_for(&binding_id),
+                ));
                 crate::codex_stream::park(live);
                 let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
                 // The stream first, so its handshake overlaps the speaking
@@ -564,7 +441,12 @@ enum Input {
 /// recording had just ended. It pastes into the app focused now, so cleanup
 /// reads that window too.
 pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kept) {
-    crate::window_names::capture(context_reads(&get_settings(app)));
+    let mode = if kept.raw {
+        ProcessingMode::Raw
+    } else {
+        ProcessingMode::Standard
+    };
+    crate::window_names::capture(context_reads(&get_settings(app), mode));
     change_tray_icon(app, TrayIconState::Transcribing);
     show_transcribing_overlay(app);
     shortcut::register_cancel_shortcut(app);
@@ -597,9 +479,16 @@ fn keep_cancelled(
     samples: Arc<Vec<f32>>,
     captured: usize,
     transcript: Option<Transcript>,
+    raw: bool,
     shown: DictationEpoch,
 ) {
-    recently_cancelled::keep(app, captured_audio(samples, captured), transcript, shown);
+    recently_cancelled::keep(
+        app,
+        captured_audio(samples, captured),
+        transcript,
+        raw,
+        shown,
+    );
 }
 
 impl TranscribeAction {
@@ -624,6 +513,17 @@ impl TranscribeAction {
             let stop_recording_time = Instant::now();
             let window = crate::window_names::collect();
             let language = language_for(&get_settings(&ah), window.kind).map(str::to_string);
+            let mode = match &input {
+                Input::Recording { binding_id } => processing_mode_for(binding_id),
+                Input::Restored(kept) => {
+                    if kept.raw {
+                        ProcessingMode::Raw
+                    } else {
+                        ProcessingMode::Standard
+                    }
+                }
+            };
+            let raw = mode == ProcessingMode::Raw;
             let mut live = None;
             let captured = match input {
                 Input::Recording { binding_id } => {
@@ -654,7 +554,7 @@ impl TranscribeAction {
 
                 if operation_was_cancelled(&operation, &rm, cancel_generation) {
                     debug!("Transcription operation cancelled after recording stop");
-                    recently_cancelled::keep(&ah, samples, kept_transcript, shown);
+                    recently_cancelled::keep(&ah, samples, kept_transcript, raw, shown);
                     return;
                 }
 
@@ -702,6 +602,7 @@ impl TranscribeAction {
                                 operation.clone(),
                                 language.as_deref(),
                                 live,
+                                mode,
                             )
                             .await
                         }
@@ -709,7 +610,14 @@ impl TranscribeAction {
 
                     if operation_was_cancelled(&operation, &rm, cancel_generation) {
                         debug!("Transcription operation cancelled before output handling");
-                        keep_cancelled(&ah, samples, captured, transcription_result.ok(), shown);
+                        keep_cancelled(
+                            &ah,
+                            samples,
+                            captured,
+                            transcription_result.ok(),
+                            raw,
+                            shown,
+                        );
                         return;
                     }
 
@@ -726,33 +634,46 @@ impl TranscribeAction {
                                 transcription.chars().count()
                             );
 
-                            let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output_in(
-                                    &ah,
-                                    &transcription,
-                                    pass_language,
-                                    window,
-                                    &operation,
-                                    language.as_deref(),
-                                ),
-                                || operation_was_cancelled(&operation, &rm, cancel_generation),
-                            )
-                            .await
-                            else {
-                                debug!("Transcription operation cancelled during output handling");
-                                keep_cancelled(
-                                    &ah,
-                                    samples,
-                                    captured,
-                                    Some(Transcript {
-                                        text: transcription,
-                                        dictionary_fixes,
-                                        source,
-                                        pass_language,
-                                    }),
-                                    shown,
-                                );
-                                return;
+                            let processed = match mode {
+                                ProcessingMode::Raw => raw_output(transcription.clone()),
+                                ProcessingMode::Standard => {
+                                    let Some(processed) = complete_unless_cancelled(
+                                        process_transcription_output_in(
+                                            &ah,
+                                            &transcription,
+                                            pass_language,
+                                            window,
+                                            &operation,
+                                            language.as_deref(),
+                                        ),
+                                        || {
+                                            operation_was_cancelled(
+                                                &operation,
+                                                &rm,
+                                                cancel_generation,
+                                            )
+                                        },
+                                    )
+                                    .await
+                                    else {
+                                        debug!("Transcription operation cancelled during output handling");
+                                        keep_cancelled(
+                                            &ah,
+                                            samples,
+                                            captured,
+                                            Some(Transcript {
+                                                text: transcription,
+                                                dictionary_fixes,
+                                                source,
+                                                pass_language,
+                                            }),
+                                            raw,
+                                            shown,
+                                        );
+                                        return;
+                                    };
+                                    processed
+                                }
                             };
                             let final_text = processed.text.clone();
 
@@ -769,6 +690,7 @@ impl TranscribeAction {
                                             source,
                                             pass_language,
                                         }),
+                                        raw,
                                         shown,
                                     );
                                     return;
@@ -818,6 +740,7 @@ impl TranscribeAction {
                                                 source,
                                                 pass_language,
                                             }),
+                                            raw,
                                             shown,
                                         );
                                         return;
@@ -875,7 +798,7 @@ impl TranscribeAction {
                                 debug!(
                                     "Transcription operation cancelled after transcription error"
                                 );
-                                keep_cancelled(&ah, samples, captured, None, shown);
+                                keep_cancelled(&ah, samples, captured, None, raw, shown);
                                 return;
                             }
 
@@ -895,7 +818,7 @@ impl TranscribeAction {
                             if pending_wav.is_some() {
                                 if operation_was_cancelled(&operation, &rm, cancel_generation) {
                                     debug!("Transcription operation cancelled before failed history save");
-                                    keep_cancelled(&ah, samples, captured, None, shown);
+                                    keep_cancelled(&ah, samples, captured, None, raw, shown);
                                     return;
                                 }
                                 // Nothing transcribed it; Retry records the
@@ -949,6 +872,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
         Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
+        RAW_BINDING_ID.to_string(),
+        Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
         "cancel".to_string(),
         Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
     );
@@ -968,7 +895,12 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 });
 
 mod kind_style;
+mod output;
 use kind_style::{language_for, style_for};
+pub(crate) use output::process_transcription_output_in;
+#[cfg(test)]
+use output::{cleanup_plan, deliver, CleanupPlan, SHORT_DICTATION_WORDS};
+use output::{context_reads, raw_output};
 
 #[cfg(test)]
 mod tests;

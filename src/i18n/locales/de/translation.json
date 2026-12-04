@@ -231,6 +231,10 @@
             "name": "Transkriptions-Tastenkürzel",
             "description": "Gedrückt halten zum Sprechen, loslassen zum Beenden. Doppelt tippen für freihändige Aufnahme, dann einmal drücken zum Beenden."
           },
+          "transcribe_raw": {
+            "name": "Rohdiktat-Tastenkürzel",
+            "description": "Diktiert ohne eigene Wörter, Textformatierung oder KI-Bereinigung. Nutzt dieselben Gesten (Halten oder Doppeltippen) wie das Transkriptions-Tastenkürzel."
+          },
           "cancel": {
             "name": "Abbrechen-Tastenkürzel",
             "description": "Das Tastenkürzel zum Abbrechen der aktuellen Aufnahme."
@@ -472,6 +476,7 @@
       "noSpeech": "In der Aufnahme wurde keine Sprache erkannt.",
       "cleanupFailed": "Die KI-Bereinigung war nicht verfügbar, daher wurde das Rohtranskript eingefügt.",
       "shortDictation": "Kurzes Diktat, sofort ohne KI-Bereinigung eingefügt.",
+      "rawDictation": "Ohne Nachbearbeitung diktiert.",
       "showOriginal": "Originaltranskript anzeigen",
       "hideOriginal": "Originaltranskript ausblenden",
       "retranscribeIn": "In einer gewählten Sprache erneut transkribieren",

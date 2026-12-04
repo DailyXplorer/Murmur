@@ -1,11 +1,18 @@
 import { UPDATE } from "./models";
 import { MEETING_RUNTIME } from "./meetings";
-import { HISTORY, INSIGHTS, VERSIONS, FALLBACK_HISTORY } from "./history";
+import {
+  HISTORY,
+  INSIGHTS,
+  RAW_HISTORY,
+  VERSIONS,
+  FALLBACK_HISTORY,
+} from "./history";
 import {
   analysis,
   callDetection,
   engine,
   historyFallback,
+  historyRaw,
   language,
   lastSection,
   meetingsStorageBytes,
@@ -83,7 +90,11 @@ export const RESPONSES: Record<string, unknown> = {
       : null,
   get_history_versions: VERSIONS,
   get_history_entries: {
-    entries: historyFallback ? FALLBACK_HISTORY : HISTORY,
+    entries: historyFallback
+      ? FALLBACK_HISTORY
+      : historyRaw
+        ? RAW_HISTORY
+        : HISTORY,
     has_more: false,
   },
   get_insights:

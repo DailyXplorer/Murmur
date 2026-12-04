@@ -70,6 +70,24 @@ export const VERSIONS: HistoryVersion[] = [
   },
 ];
 
+/** Includes a raw dictation entry alongside the default ones. */
+export const RAW_HISTORY: HistoryEntry[] = [
+  {
+    cleanup: "raw",
+    engine: "local",
+    fallback_reason: null,
+    file_name: "murmur-raw.wav",
+    id: 4,
+    raw_text: null,
+    saved: false,
+    timestamp: NOW + HOUR,
+    title: "Raw dictation",
+    transcription_text: "um open quote hello",
+    version_count: 0,
+  },
+  ...HISTORY,
+];
+
 /** One entry per fallback reason, then one transcribed by the chosen engine. */
 export const FALLBACK_HISTORY: HistoryEntry[] = (
   [

@@ -19,8 +19,9 @@ pub(crate) fn cancel_current_operation_from_coordinator(app: &AppHandle) {
 pub(crate) fn cancel_and_keep_from_coordinator(app: &AppHandle) {
     // The recording being cancelled is the last dictation to have shown.
     let shown = dictation_epoch();
-    if let Some(samples) = cancel_current_operation_impl(app) {
-        crate::recently_cancelled::keep(app, samples, None, shown);
+    if let Some((samples, binding_id)) = cancel_current_operation_impl(app) {
+        let raw = crate::actions::is_raw_binding(&binding_id);
+        crate::recently_cancelled::keep(app, samples, None, raw, shown);
     }
 }
 
@@ -30,8 +31,9 @@ pub(crate) fn cancel_current_operation_before_coordinator(app: &AppHandle) {
     cancel_current_operation_impl(app);
 }
 
-/// Returns the audio of the recording it cancelled, if one was recording.
-fn cancel_current_operation_impl(app: &AppHandle) -> Option<Vec<f32>> {
+/// Returns the audio and binding ID of the recording it cancelled, if one was
+/// recording.
+fn cancel_current_operation_impl(app: &AppHandle) -> Option<(Vec<f32>, String)> {
     info!("Initiating operation cancellation...");
 
     let Some(audio_manager) = app.try_state::<Arc<AudioRecordingManager>>() else {
