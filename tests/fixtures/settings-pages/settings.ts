@@ -142,6 +142,7 @@ export const SETTINGS: AppSettings = {
   meeting_on_device: false,
   meetings_enabled: meetingsEnabled,
   mute_while_recording: false,
+  media_during_dictation: "off",
   onboarding_completed: !showOnboarding,
   overlay_position: "bottom",
   overlay_style: params.get("overlay") === "none" ? "none" : "minimal",

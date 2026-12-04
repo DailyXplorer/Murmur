@@ -37,6 +37,7 @@ impl AudioRecordingManager {
                 match rec.start(tap) {
                     Ok(receiver) => {
                         let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
+                        self.recording_session.fetch_add(1, Ordering::AcqRel);
                         *self.is_recording.lock().unwrap() = true;
                         self.set_state(
                             &mut state,
@@ -278,6 +279,7 @@ impl AudioRecordingManager {
         // An always-on or lazily closed stream stays open after a cancel, so
         // the stream teardown would not restore the user's audio.
         self.remove_mute();
+        self.restore_media();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
 

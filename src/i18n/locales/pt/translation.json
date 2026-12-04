@@ -302,6 +302,15 @@
       "volume": {
         "title": "Volume",
         "description": "Ajustar o volume dos sons de feedback de áudio"
+      },
+      "mediaDuringDictation": {
+        "title": "Mídia ao ditar",
+        "description": "Pausa a mídia em reprodução ou baixa o volume de outros apps enquanto você dita e restaura após colar. Nunca fica ativo durante a gravação de uma reunião.",
+        "options": {
+          "off": "Desativado",
+          "pause": "Pausar mídia",
+          "lower_volume": "Baixar volume"
+        }
       }
     },
     "advanced": {

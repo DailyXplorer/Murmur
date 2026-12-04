@@ -6,6 +6,7 @@ import type {
   AudioDevice,
   DictationStyle,
   Engine,
+  MediaBehavior,
   MeetingAudioRetention,
   MeetingCaptureMode,
   Result,
@@ -272,6 +273,8 @@ const settingUpdaters: {
   history_limit: (value) => commands.updateHistoryLimit(value as number),
   mute_while_recording: (value) =>
     commands.changeMuteWhileRecordingSetting(value as boolean),
+  media_during_dictation: (value) =>
+    commands.changeMediaDuringDictationSetting(value as MediaBehavior),
   leading_space: (value) =>
     commands.changeLeadingSpaceSetting(value as boolean),
   append_trailing_space: (value) =>

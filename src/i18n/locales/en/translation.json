@@ -302,6 +302,15 @@
       "volume": {
         "title": "Volume",
         "description": "Adjust the volume of audio feedback sounds"
+      },
+      "mediaDuringDictation": {
+        "title": "Media while dictating",
+        "description": "Pause playing media or lower other apps' volume while dictating, then restore it after pasting. Never runs during a meeting recording.",
+        "options": {
+          "off": "Off",
+          "pause": "Pause media",
+          "lower_volume": "Lower volume"
+        }
       }
     },
     "advanced": {

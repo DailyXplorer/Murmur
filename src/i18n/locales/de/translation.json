@@ -302,6 +302,15 @@
       "volume": {
         "title": "Lautstärke",
         "description": "Lautstärke der Audio-Feedback-Töne anpassen"
+      },
+      "mediaDuringDictation": {
+        "title": "Medien beim Diktieren",
+        "description": "Pausiert laufende Medien oder senkt die Lautstärke anderer Apps beim Diktieren und stellt sie nach dem Einfügen wieder her. Während einer Besprechungsaufnahme nie aktiv.",
+        "options": {
+          "off": "Aus",
+          "pause": "Medien pausieren",
+          "lower_volume": "Lautstärke senken"
+        }
       }
     },
     "advanced": {

@@ -302,6 +302,15 @@
       "volume": {
         "title": "Volume",
         "description": "Ajuster le volume du signal sonore"
+      },
+      "mediaDuringDictation": {
+        "title": "Médias pendant la dictée",
+        "description": "Met en pause les médias en cours ou baisse le volume des autres apps pendant la dictée, puis les rétablit après le collage. Jamais actif pendant l’enregistrement d’une réunion.",
+        "options": {
+          "off": "Désactivé",
+          "pause": "Mettre en pause",
+          "lower_volume": "Baisser le volume"
+        }
       }
     },
     "advanced": {

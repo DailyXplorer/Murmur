@@ -4,10 +4,12 @@ use log::error;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
+mod media;
 mod microphone;
 mod mute;
 mod recording;
 
+use media::MediaState;
 pub use microphone::preferred_microphone;
 use microphone::*;
 use mute::*;
@@ -54,6 +56,7 @@ pub struct AudioRecordingManager {
     is_open: Arc<Mutex<bool>>,
     is_recording: Arc<Mutex<bool>>,
     mute_state: Arc<Mutex<MuteState>>,
+    media_state: Arc<Mutex<MediaState>>,
     close_generation: Arc<AtomicU64>,
     cancel_generation: Arc<AtomicU64>,
     recording_active: Arc<AtomicBool>,
@@ -66,6 +69,10 @@ pub struct AudioRecordingManager {
     /// stopped or cancelled. This prevents a slow device from producing a late
     /// "ready" indication for a session the user already ended.
     capture_generation: Arc<AtomicU64>,
+    /// Monotonic dictation session ID, incremented on each admitted recording
+    /// start so a late pipeline finish from a cancelled dictation cannot
+    /// release a newer dictation's media hold.
+    recording_session: Arc<AtomicU64>,
     /// Resolution of a *named* microphone (selected or clamshell) to its cpal
     /// device, cached so on-demand recording starts skip the full device
     /// enumeration (~40-110ms). Keyed by the resolved name, so a settings
@@ -97,11 +104,13 @@ impl AudioRecordingManager {
             is_open: Arc::new(Mutex::new(false)),
             is_recording: Arc::new(Mutex::new(false)),
             mute_state: Arc::new(Mutex::new(MuteState::default())),
+            media_state: Arc::new(Mutex::new(MediaState::default())),
             close_generation: Arc::new(AtomicU64::new(0)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             recording_started: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
+            recording_session: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
         };
 
@@ -153,6 +162,10 @@ impl AudioRecordingManager {
 
     pub fn is_recording_readiness_current(&self, generation: u64) -> bool {
         self.capture_generation.load(Ordering::Acquire) == generation
+    }
+
+    pub fn current_recording_session(&self) -> u64 {
+        self.recording_session.load(Ordering::Acquire)
     }
 
     pub fn cancel_generation(&self) -> u64 {

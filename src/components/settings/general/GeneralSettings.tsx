@@ -10,10 +10,12 @@ import { AudioFeedback } from "../AudioFeedback";
 import { useSettings } from "../../../hooks/useSettings";
 import { VolumeSlider } from "../VolumeSlider";
 import { MuteWhileRecording } from "../MuteWhileRecording";
+import { MediaDuringDictation } from "../MediaDuringDictation";
 import { LanguageSelector } from "../LanguageSelector";
 import { AppLanguageSelector } from "../AppLanguageSelector";
 import { ThemeSelector } from "../ThemeSelector";
 import { AccentColorSelector } from "../AccentColorSelector";
+import { isWindows } from "@/lib/platform";
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -36,6 +38,7 @@ export const GeneralSettings: React.FC = () => {
         <MicrophoneSelector grouped={true} />
         <ChannelSelector grouped={true} />
         <MuteWhileRecording grouped={true} />
+        {!isWindows && <MediaDuringDictation grouped={true} />}
         <AudioFeedback grouped={true} />
         <OutputDeviceSelector grouped={true} disabled={!audioFeedbackEnabled} />
         <VolumeSlider disabled={!audioFeedbackEnabled} />
