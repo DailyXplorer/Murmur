@@ -381,3 +381,54 @@ fn the_text_of_a_dictation_reaches_its_own_overlay_and_no_other() {
     recording = recording_shown("transcribing", DictationEpoch(7), recording);
     assert!(!reaches(opened, recording, true));
 }
+
+#[test]
+fn cancel_confirm_prompt_names_the_cancel_shortcut_in_every_locale() {
+    let english = get_tray_translations(Some("en".to_string()));
+    assert_eq!(
+        prompt_message("escape", &english),
+        "Press Escape again to cancel"
+    );
+    assert_eq!(prompt_message("", &english), "Press Escape again to cancel");
+    let expected_combo = if cfg!(target_os = "windows") {
+        "Press Ctrl + Alt + X again to cancel"
+    } else {
+        "Press Control + Option + X again to cancel"
+    };
+    assert_eq!(prompt_message("ctrl+option+x", &english), expected_combo);
+
+    let french = get_tray_translations(Some("fr".to_string()));
+    assert_eq!(
+        prompt_message("escape", &french),
+        "Appuyez encore sur Échap pour annuler"
+    );
+
+    for locale in ["en", "fr", "es", "de", "it", "pt"] {
+        let strings = get_tray_translations(Some(locale.to_string()));
+        let text = prompt_message("escape", &strings);
+        assert!(!text.is_empty() && !text.contains("{{"), "{locale}: {text}");
+    }
+}
+
+#[test]
+fn cancel_confirm_only_reaches_its_own_live_dictation() {
+    let recording = recording_shown("recording", DictationEpoch(4), DictationEpoch(1));
+    assert!(cancel_confirm_reaches(
+        2, 2, recording, recording, true, false
+    ));
+    // Stale confirm epoch (a newer show/clear or state transition superseded it).
+    assert!(!cancel_confirm_reaches(
+        2, 3, recording, recording, true, false
+    ));
+    // Overlay hid.
+    assert!(!cancel_confirm_reaches(
+        2, 2, recording, recording, false, false
+    ));
+    // A notice took over the overlay.
+    assert!(!cancel_confirm_reaches(
+        2, 2, recording, recording, true, true
+    ));
+    // A newer dictation replaced it.
+    let next = recording_shown("recording", DictationEpoch(5), recording);
+    assert!(!cancel_confirm_reaches(2, 2, recording, next, true, false));
+}

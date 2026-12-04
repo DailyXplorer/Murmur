@@ -44,6 +44,7 @@
     "overlayNotPasted": "Não havia campo de texto para colar.",
     "overlayMicDisconnected": "A gravação parou antes do previsto: seu microfone foi desconectado.",
     "overlayCancelled": "Ditado cancelado",
+    "overlayConfirmCancel": "Pressione {{shortcut}} novamente para cancelar",
     "overlayRestore": "Restaurar",
     "restoreCancelled": "Restaurar o ditado cancelado ({{duration}})",
     "callRecordQuestion": "Gravar esta reunião?",

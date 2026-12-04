@@ -29,11 +29,17 @@ import {
 
 // `text` is what ChatGPT heard of the dictation so far, when the overlay
 // shows it (the `dictation_live_text` setting): it lives and ends with the
-// dictation's own states.
+// dictation's own states. `confirmCancel` is the one-shot prompt shown after
+// the first cancel shortcut press on a long dictation.
 type View =
   | { kind: "hidden" }
-  | { kind: "recording"; live: boolean; text: string }
-  | { kind: "transcribing"; text: string }
+  | {
+      kind: "recording";
+      live: boolean;
+      text: string;
+      confirmCancel: string | null;
+    }
+  | { kind: "transcribing"; text: string; confirmCancel: string | null }
   | { kind: "error"; message: string }
   | { kind: "copy"; labels: CopyLabels; copied: boolean }
   | { kind: "warning"; message: string }
@@ -189,8 +195,9 @@ const RecordingOverlay: React.FC = () => {
               // Only the recording it follows hands its words on: Restore
               // transcribes with none.
               text: current.kind === "recording" ? current.text : "",
+              confirmCancel: null,
             }
-          : { kind: "recording", live: false, text: "" },
+          : { kind: "recording", live: false, text: "", confirmCancel: null },
       );
       refreshPosition();
     }).then(storeUnlistener, () => undefined);
@@ -199,6 +206,14 @@ const RecordingOverlay: React.FC = () => {
       setView((current) =>
         current.kind === "recording" || current.kind === "transcribing"
           ? { ...current, text: event.payload }
+          : current,
+      );
+    }).then(storeUnlistener, () => undefined);
+
+    void listen<string | null>("dictation-cancel-confirm", (event) => {
+      setView((current) =>
+        current.kind === "recording" || current.kind === "transcribing"
+          ? { ...current, confirmCancel: event.payload || null }
           : current,
       );
     }).then(storeUnlistener, () => undefined);
@@ -606,12 +621,13 @@ const RecordingOverlay: React.FC = () => {
 
   const phase =
     view.kind === "transcribing" ? "processing" : view.live ? "live" : "arming";
+  const hasAside = Boolean(view.confirmCancel || view.text);
 
   return (
     <div className={`ov-stage ${position}`}>
       <div
-        className={`ov-capsule ov-dictation ${phase}${view.text ? " with-text" : ""}`}
-        dir={view.text ? "auto" : undefined}
+        className={`ov-capsule ov-dictation ${phase}${hasAside ? " with-text" : ""}`}
+        dir={hasAside ? "auto" : undefined}
       >
         <svg
           className="ov-orb"
@@ -628,7 +644,13 @@ const RecordingOverlay: React.FC = () => {
             />
           )}
         </svg>
-        {view.text && <LiveText text={view.text} />}
+        {view.confirmCancel ? (
+          <span className="ov-cancel-confirm" role="status">
+            {view.confirmCancel}
+          </span>
+        ) : (
+          view.text && <LiveText text={view.text} />
+        )}
       </div>
     </div>
   );

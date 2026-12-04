@@ -849,7 +849,7 @@ struct CancelAction;
 impl ShortcutAction for CancelAction {
     fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
         if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
-            coordinator.send_cancel();
+            coordinator.send_cancel_shortcut();
         } else {
             utils::cancel_current_operation_before_coordinator(app);
         }

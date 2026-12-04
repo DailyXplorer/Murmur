@@ -16,6 +16,17 @@ const MAX_RECORDING_DURATION: Duration =
     Duration::from_secs(crate::audio_toolkit::constants::MAX_RECORDING_SECONDS);
 /// How long before the recording cap the user is told it will stop.
 pub(crate) const LIMIT_WARNING_LEAD: Duration = Duration::from_secs(60);
+/// Dictations at or above this duration ask for a second cancel shortcut
+/// press before cancelling, so an accidental Escape does not lose them.
+pub(crate) const LONG_CANCEL_THRESHOLD: Duration = Duration::from_secs(10);
+/// How long the second cancel shortcut press has to confirm after the first.
+pub(crate) const CANCEL_CONFIRM_WINDOW: Duration = Duration::from_secs(4);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CancelConfirm {
+    armed_at: Instant,
+    expires_at: Instant,
+}
 
 /// A press that arrived while the prior recording still owns the recorder.
 /// Keep the user input and retry it after the trailing stop completes instead
@@ -29,8 +40,10 @@ struct PendingStart {
 struct ActiveRecording {
     binding_id: String,
     hotkey_string: String,
+    started_at: Instant,
     deadline: Instant,
     limit_warned: bool,
+    cancel_confirm: Option<CancelConfirm>,
 }
 
 /// Commands processed sequentially by the coordinator thread.
@@ -48,12 +61,17 @@ enum Command {
         binding_id: String,
         hotkey_string: String,
     },
-    /// Local cancellation from a shortcut, the tray, or the webview.
+    /// Local cancellation from the tray or the webview.
     ///
     /// This must be processed here rather than at the source, because the
     /// coordinator's stage is authoritative while `stop_recording` runs on an
     /// async worker and the audio manager can still report recording active.
     Cancel,
+    /// Cancellation from the cancel keyboard shortcut (Escape by default).
+    /// Long dictations ask once on the overlay before cancelling.
+    CancelShortcut {
+        at: Instant,
+    },
     RemoteCancel,
     /// Paste the latest transcription again. Admitted only while idle, so it
     /// never interleaves with a dictation's own paste.
@@ -129,7 +147,11 @@ impl ShutdownDrain {
 enum Stage {
     Idle,
     Recording(ActiveRecording),
-    Processing { operation: ProcessingOperation },
+    Processing {
+        operation: ProcessingOperation,
+        confirm_cancel: bool,
+        cancel_confirm: Option<CancelConfirm>,
+    },
 }
 
 fn limit_warning_at(recording: &ActiveRecording) -> Instant {
@@ -137,6 +159,16 @@ fn limit_warning_at(recording: &ActiveRecording) -> Instant {
         .deadline
         .checked_sub(LIMIT_WARNING_LEAD)
         .unwrap_or(recording.deadline)
+}
+
+fn cancel_confirm_deadline(stage: &Stage) -> Option<Instant> {
+    match stage {
+        Stage::Recording(recording) => recording.cancel_confirm.map(|confirm| confirm.expires_at),
+        Stage::Processing { cancel_confirm, .. } => {
+            cancel_confirm.map(|confirm| confirm.expires_at)
+        }
+        Stage::Idle => None,
+    }
 }
 
 fn next_deadline(
@@ -153,10 +185,83 @@ fn next_deadline(
         gesture.deadline(),
         pending_start.map(|pending| pending.deadline),
         recording_deadline,
+        cancel_confirm_deadline(stage),
     ]
     .into_iter()
     .flatten()
     .min()
+}
+
+/// Clears a pending cancel confirmation once its window has elapsed.
+fn take_due_cancel_confirm_expiry(stage: &mut Stage, now: Instant) -> bool {
+    let slot = match stage {
+        Stage::Recording(recording) => &mut recording.cancel_confirm,
+        Stage::Processing { cancel_confirm, .. } => cancel_confirm,
+        Stage::Idle => return false,
+    };
+    if slot.is_some_and(|confirm| confirm.expires_at <= now) {
+        *slot = None;
+        true
+    } else {
+        false
+    }
+}
+
+fn is_long_recording(started_at: Instant, at: Instant) -> bool {
+    at.saturating_duration_since(started_at) >= LONG_CANCEL_THRESHOLD
+}
+
+/// What a press of the cancel shortcut does for the current stage.
+#[derive(Debug, PartialEq, Eq)]
+enum CancelShortcutDecision {
+    /// Cancel right away (short dictation, idle, overlay disabled, or second
+    /// press inside the confirmation window).
+    CancelNow,
+    /// First press on a long dictation: arm the window and show the prompt.
+    AskConfirm,
+    /// Mechanical bounce right after the first press: keep waiting.
+    IgnoreBounce,
+}
+
+fn decide_cancel_shortcut(
+    stage: &mut Stage,
+    at: Instant,
+    overlay_enabled: bool,
+) -> CancelShortcutDecision {
+    if !overlay_enabled {
+        return CancelShortcutDecision::CancelNow;
+    }
+    let (needs_confirm, slot) = match stage {
+        Stage::Idle => return CancelShortcutDecision::CancelNow,
+        Stage::Recording(recording) => (
+            is_long_recording(recording.started_at, at),
+            &mut recording.cancel_confirm,
+        ),
+        Stage::Processing {
+            confirm_cancel,
+            cancel_confirm,
+            ..
+        } => (*confirm_cancel, cancel_confirm),
+    };
+    if let Some(confirm) = *slot {
+        if at < confirm.expires_at {
+            if is_bounce(Some(confirm.armed_at), at) {
+                return CancelShortcutDecision::IgnoreBounce;
+            }
+            *slot = None;
+            return CancelShortcutDecision::CancelNow;
+        }
+        *slot = None;
+    }
+    if needs_confirm {
+        *slot = Some(CancelConfirm {
+            armed_at: at,
+            expires_at: at + CANCEL_CONFIRM_WINDOW,
+        });
+        CancelShortcutDecision::AskConfirm
+    } else {
+        CancelShortcutDecision::CancelNow
+    }
 }
 
 fn take_due_start(
@@ -263,7 +368,7 @@ fn finish_cancel(stage: &mut Stage, pending_start: &mut Option<PendingStart>) {
 /// After a paste claim, wait for the modifier-release receipt.
 fn request_cancel(stage: &Stage) -> bool {
     match stage {
-        Stage::Processing { operation } => operation.cancel(),
+        Stage::Processing { operation, .. } => operation.cancel(),
         Stage::Idle | Stage::Recording(_) => true,
     }
 }
@@ -275,11 +380,18 @@ fn admits_restore(stage: &Stage) -> bool {
 }
 
 fn is_current_processing(stage: &Stage, id: OperationId) -> bool {
-    matches!(stage, Stage::Processing { operation } if operation.id() == id)
+    matches!(stage, Stage::Processing { operation, .. } if operation.id() == id)
 }
 
 fn queue_local_cancel(tx: &Sender<Command>) -> Result<(), mpsc::SendError<Command>> {
     tx.send(Command::Cancel)
+}
+
+fn queue_cancel_shortcut(
+    tx: &Sender<Command>,
+    at: Instant,
+) -> Result<(), mpsc::SendError<Command>> {
+    tx.send(Command::CancelShortcut { at })
 }
 
 /// State owned by the coordinator thread.
@@ -320,6 +432,11 @@ impl Worker {
                 }
                 Next::Closed => break,
                 Next::Wait => {
+                    if take_due_cancel_confirm_expiry(&mut self.stage, now) {
+                        crate::overlay::clear_cancel_confirm_overlay(&self.app);
+                        continue;
+                    }
+
                     if let Some((binding_id, hotkey_string)) =
                         take_due_start(&self.stage, &mut self.pending_start, now)
                     {
@@ -386,23 +503,20 @@ impl Worker {
                 self.apply(intent, &target_binding, &hotkey_string);
             }
             Command::Cancel | Command::RemoteCancel => {
-                self.gesture = Gesture::Idle;
-                // Remote single-instance actions share this queue with
-                // remote toggles, and local cancellations must make the
-                // same decision from this authoritative stage. In
-                // particular, `stop_recording` moves us to Processing
-                // before its worker releases the audio manager, so that
-                // manager can still report recording active here.
-                let may_return_idle = request_cancel(&self.stage);
-                crate::utils::cancel_and_keep_from_coordinator(&self.app);
-                if may_return_idle {
-                    finish_cancel(&mut self.stage, &mut self.pending_start);
-                } else {
-                    // A Cmd+V was already posted. The async paste future
-                    // will suppress delayed Enter and FinishGuard will
-                    // transition to Idle after the modifier-release
-                    // receipt.
-                    self.pending_start = None;
+                self.cancel_now();
+            }
+            Command::CancelShortcut { at } => {
+                let overlay_enabled = crate::settings::get_settings(&self.app).overlay_style
+                    != crate::settings::OverlayStyle::None;
+                match decide_cancel_shortcut(&mut self.stage, at, overlay_enabled) {
+                    CancelShortcutDecision::CancelNow => self.cancel_now(),
+                    CancelShortcutDecision::AskConfirm => {
+                        debug!("Asking for a second cancel press on a long dictation");
+                        crate::overlay::show_cancel_confirm_overlay(&self.app);
+                    }
+                    CancelShortcutDecision::IgnoreBounce => {
+                        debug!("Debounced cancel shortcut press");
+                    }
                 }
             }
             Command::PasteLast => {
@@ -410,6 +524,8 @@ impl Worker {
                     let operation = self.next_operation();
                     self.stage = Stage::Processing {
                         operation: operation.clone(),
+                        confirm_cancel: false,
+                        cancel_confirm: None,
                     };
                     crate::paste_last::spawn(&self.app, operation);
                 } else {
@@ -421,6 +537,8 @@ impl Worker {
                     let operation = self.next_operation();
                     self.stage = Stage::Processing {
                         operation: operation.clone(),
+                        confirm_cancel: false,
+                        cancel_confirm: None,
                     };
                     crate::meetings::live::paste::spawn(&self.app, operation);
                 } else {
@@ -440,9 +558,12 @@ impl Worker {
                     debug!("Ignoring restore request: nothing kept");
                     return;
                 };
+                let confirm_cancel = kept.duration() >= LONG_CANCEL_THRESHOLD;
                 let operation = self.next_operation();
                 self.stage = Stage::Processing {
                     operation: operation.clone(),
+                    confirm_cancel,
+                    cancel_confirm: None,
                 };
                 crate::actions::restore(&self.app, operation, kept);
             }
@@ -524,14 +645,41 @@ impl Worker {
         operation
     }
 
+    fn cancel_now(&mut self) {
+        self.gesture = Gesture::Idle;
+        // Remote single-instance actions share this queue with
+        // remote toggles, and local cancellations must make the
+        // same decision from this authoritative stage. In
+        // particular, `stop_recording` moves us to Processing
+        // before its worker releases the audio manager, so that
+        // manager can still report recording active here.
+        let may_return_idle = request_cancel(&self.stage);
+        crate::utils::cancel_and_keep_from_coordinator(&self.app);
+        if may_return_idle {
+            finish_cancel(&mut self.stage, &mut self.pending_start);
+        } else {
+            // A Cmd+V was already posted. The async paste future
+            // will suppress delayed Enter and FinishGuard will
+            // transition to Idle after the modifier-release
+            // receipt.
+            self.pending_start = None;
+        }
+    }
+
     fn stop(&mut self, binding_id: &str, hotkey_string: &str) {
         let Some(action) = ACTION_MAP.get(binding_id) else {
             warn!("No action in ACTION_MAP for '{binding_id}'");
             return;
         };
+        let confirm_cancel = match &self.stage {
+            Stage::Recording(recording) => is_long_recording(recording.started_at, Instant::now()),
+            _ => false,
+        };
         let operation = self.next_operation();
         self.stage = Stage::Processing {
             operation: operation.clone(),
+            confirm_cancel,
+            cancel_confirm: None,
         };
         action.stop(&self.app, binding_id, hotkey_string, operation);
     }
@@ -612,6 +760,14 @@ impl TranscriptionCoordinator {
     /// a fresh Recording stage.
     pub fn send_cancel(&self) {
         if queue_local_cancel(&self.tx).is_err() {
+            warn!("Transcription coordinator channel closed");
+        }
+    }
+
+    /// Queue a cancellation from the cancel shortcut (Escape by default).
+    /// Long dictations ask once on the overlay before cancelling.
+    pub fn send_cancel_shortcut(&self) {
+        if queue_cancel_shortcut(&self.tx, Instant::now()).is_err() {
             warn!("Transcription coordinator channel closed");
         }
     }
@@ -698,11 +854,14 @@ fn start(
     action.start(app, binding_id, hotkey_string);
     let audio = app.try_state::<Arc<AudioRecordingManager>>()?;
     if audio.is_recording_started() {
+        let started_at = Instant::now();
         *stage = Stage::Recording(ActiveRecording {
             binding_id: binding_id.to_string(),
             hotkey_string: hotkey_string.to_string(),
-            deadline: Instant::now() + MAX_RECORDING_DURATION,
+            started_at,
+            deadline: started_at + MAX_RECORDING_DURATION,
             limit_warned: false,
+            cancel_confirm: None,
         });
         None
     } else if audio.is_stopping() {
