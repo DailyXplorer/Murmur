@@ -290,6 +290,10 @@
         "channel": "Canal {{n}}",
         "changeFailed": "Impossible de changer de canal d’entrée. Arrêtez la dictée en cours, puis réessayez."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Préférer le micro intégré",
+        "description": "Lorsque le microphone est sur Par défaut et que l’entrée par défaut est un casque Bluetooth, enregistre avec le micro intégré ou un micro filaire afin de garder le son en stéréo. Sélectionner un micro Bluetooth directement l’utilise toujours."
+      },
       "audioFeedback": {
         "label": "Signal sonore",
         "description": "Jouer un son au début et à la fin de l'enregistrement"

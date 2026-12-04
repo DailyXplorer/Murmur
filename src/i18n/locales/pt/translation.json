@@ -290,6 +290,10 @@
         "channel": "Canal {{n}}",
         "changeFailed": "Não foi possível trocar o canal de entrada. Pare o ditado em andamento e tente novamente."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Preferir microfone integrado",
+        "description": "Quando o microfone está em Padrão e a entrada padrão é um fone Bluetooth, grava pelo microfone integrado ou com fio para manter o áudio em estéreo. Escolher um microfone Bluetooth diretamente continua usando esse microfone."
+      },
       "audioFeedback": {
         "label": "Feedback de áudio",
         "description": "Reproduzir som quando a gravação iniciar e parar"

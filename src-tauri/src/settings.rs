@@ -63,6 +63,10 @@ pub struct AppSettings {
     pub always_on_microphone: bool,
     #[serde(default)]
     pub selected_microphone: Option<String>,
+    /// When `selected_microphone` is Default and the system default input is a
+    /// Bluetooth device, prefer a built-in or wired microphone for dictation.
+    #[serde(default = "default_prefer_builtin_microphone")]
+    pub prefer_builtin_microphone: bool,
     /// Which input channel to use on the selected microphone device.
     /// None means "average all channels".
     #[serde(default)]
@@ -244,6 +248,10 @@ fn default_cloud_stream_enabled() -> bool {
 
 fn default_always_on_microphone() -> bool {
     false
+}
+
+fn default_prefer_builtin_microphone() -> bool {
+    true
 }
 
 fn default_start_hidden() -> bool {

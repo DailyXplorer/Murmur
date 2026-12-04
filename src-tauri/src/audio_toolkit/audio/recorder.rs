@@ -199,6 +199,14 @@ impl AudioRecorder {
         self.selected_channel = channel.map(usize::from);
     }
 
+    /// Tracks `name` as the system default this stream was resolved for, when
+    /// a built-in or wired microphone was substituted for a Bluetooth default.
+    pub fn follow_system_default(&mut self, name: String) {
+        if !name.is_empty() {
+            self.default_name = Some(name);
+        }
+    }
+
     pub fn open(&mut self, device: Option<Device>) -> Result<(), Box<dyn std::error::Error>> {
         if self.worker_handle.is_some() {
             if !self.needs_reopen() {

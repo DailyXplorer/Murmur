@@ -109,6 +109,16 @@ pub async fn set_selected_microphone(app: AppHandle, device_name: String) -> Res
 
 #[tauri::command]
 #[specta::specta]
+pub async fn set_prefer_builtin_microphone(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let rm = app.state::<Arc<AudioRecordingManager>>().inner().clone();
+    tokio::task::spawn_blocking(move || rm.update_prefer_builtin_microphone(enabled))
+        .await
+        .map_err(|e| format!("audio task join failed: {}", e))?
+        .map_err(|e| format!("Failed to update microphone preference: {}", e))
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn get_available_output_devices() -> Result<Vec<AudioDevice>, String> {
     // cpal device enumeration can stall — run it off the webview/main run loop.
     tokio::task::spawn_blocking(|| {

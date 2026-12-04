@@ -290,6 +290,10 @@
         "channel": "Canal {{n}}",
         "changeFailed": "No se pudo cambiar el canal de entrada. Detén el dictado en curso y vuelve a intentarlo."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Preferir micrófono integrado",
+        "description": "Cuando el micrófono esté en Predeterminado y la entrada predeterminada sea un auricular Bluetooth, graba con el micrófono integrado o con uno con cable para mantener el audio en estéreo. Si eliges un micrófono Bluetooth directamente, se seguirá usando."
+      },
       "audioFeedback": {
         "label": "Retroalimentación de audio",
         "description": "Reproducir sonido cuando la grabación inicia y se detiene"

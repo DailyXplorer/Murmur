@@ -290,6 +290,10 @@
         "channel": "Channel {{n}}",
         "changeFailed": "Couldn't switch the input channel. Stop the dictation in progress, then try again."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Prefer built-in microphone",
+        "description": "When no specific microphone is chosen and the default input is a Bluetooth headset, record from the built-in or a wired microphone instead so audio playback stays in stereo. Choosing a Bluetooth microphone directly still uses it."
+      },
       "audioFeedback": {
         "label": "Audio feedback",
         "description": "Play sound when recording starts and stops"

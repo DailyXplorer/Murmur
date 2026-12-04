@@ -398,6 +398,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::audio::update_microphone_mode,
             commands::audio::get_available_microphones,
             commands::audio::set_selected_microphone,
+            commands::audio::set_prefer_builtin_microphone,
             commands::audio::get_available_output_devices,
             commands::audio::set_selected_output_device,
             commands::audio::play_test_sound,
