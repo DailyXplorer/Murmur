@@ -637,6 +637,14 @@ async setSelectedMicrophone(deviceName: string) : Promise<Result<null, string>> 
     else return { status: "error", error: String(e) };
 }
 },
+async setPreferBuiltinMicrophone(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_prefer_builtin_microphone", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async getAvailableOutputDevices() : Promise<Result<AudioDevice[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_available_output_devices") };
@@ -1377,6 +1385,11 @@ update_checks_turned_on_once?: boolean; show_whats_new_on_update?: boolean;
  * The app version whose What's New the user has already seen.
  */
 whats_new_last_seen_version?: string; onboarding_completed?: boolean; always_on_microphone?: boolean; selected_microphone?: string | null; 
+/**
+ * When `selected_microphone` is Default and the system default input is a
+ * Bluetooth device, prefer a built-in or wired microphone for dictation.
+ */
+prefer_builtin_microphone?: boolean; 
 /**
  * Which input channel to use on the selected microphone device.
  * None means "average all channels".

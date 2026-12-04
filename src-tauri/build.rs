@@ -78,6 +78,7 @@ const APP_COMMANDS: &[&str] = &[
     "update_microphone_mode",
     "get_available_microphones",
     "set_selected_microphone",
+    "set_prefer_builtin_microphone",
     "get_available_output_devices",
     "set_selected_output_device",
     "play_test_sound",

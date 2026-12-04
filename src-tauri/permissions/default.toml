@@ -82,6 +82,7 @@ permissions = [
   "allow-update-microphone-mode",
   "allow-get-available-microphones",
   "allow-set-selected-microphone",
+  "allow-set-prefer-builtin-microphone",
   "allow-get-available-output-devices",
   "allow-set-selected-output-device",
   "allow-play-test-sound",

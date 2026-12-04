@@ -82,6 +82,8 @@ export const RESPONSES: Record<string, unknown> = {
   get_app_dir_path: APP_DATA_DIR,
   get_audio_file_path: `${APP_DATA_DIR}/recordings/murmur-1.wav`,
   get_available_microphones: MICROPHONES,
+  set_prefer_builtin_microphone: null,
+  set_selected_microphone: null,
   get_available_output_devices: OUTPUTS,
   get_default_settings: SETTINGS,
   get_retranscribe_languages:

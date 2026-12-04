@@ -4,6 +4,7 @@ use log::error;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 
+mod input_transport;
 mod microphone;
 mod mute;
 mod recording;

@@ -289,6 +289,10 @@
         "channel": "Kanal {{n}}",
         "changeFailed": "Der Eingangskanal konnte nicht gewechselt werden. Beende das laufende Diktat und versuche es erneut."
       },
+      "preferBuiltinMicrophone": {
+        "label": "Integriertes Mikrofon bevorzugen",
+        "description": "Wenn das Mikrofon auf Standard steht und der Standardeingang ein Bluetooth-Headset ist, wird stattdessen das integrierte oder ein kabelgebundenes Mikrofon verwendet, damit die Audiowiedergabe in Stereo bleibt. Ein direkt gewähltes Bluetooth-Mikrofon wird weiterhin verwendet."
+      },
       "audioFeedback": {
         "label": "Audio-Feedback",
         "description": "Ton bei Start und Ende der Aufnahme abspielen"
