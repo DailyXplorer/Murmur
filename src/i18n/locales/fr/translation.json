@@ -1204,6 +1204,9 @@
     "up": "Haut",
     "down": "Bas",
     "left": "Gauche",
-    "right": "Droite"
+    "right": "Droite",
+    "mouse3": "Clic central",
+    "mouse4": "Souris 4",
+    "mouse5": "Souris 5"
   }
 }

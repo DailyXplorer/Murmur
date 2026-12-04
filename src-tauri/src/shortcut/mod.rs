@@ -4,6 +4,11 @@ mod handler;
 mod key_labels;
 #[cfg(target_os = "windows")]
 mod modifier_chord;
+pub(crate) mod mouse;
+#[cfg(target_os = "macos")]
+mod mouse_macos;
+#[cfg(target_os = "windows")]
+mod mouse_windows;
 pub mod tauri_impl;
 
 use crate::accent;
@@ -392,7 +397,11 @@ static BINDINGS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 #[specta::specta]
 pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
     let _registrations = hold_registrations();
+    #[cfg(target_os = "macos")]
+    let capture_token = mouse::begin_capture();
     suspend_all_shortcuts(&app);
+    #[cfg(target_os = "macos")]
+    mouse::start_capture(&app, capture_token);
     #[cfg(target_os = "windows")]
     BINDINGS_SUSPENDED.store(true, Ordering::SeqCst);
     Ok(())
@@ -402,10 +411,19 @@ pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
 #[specta::specta]
 pub fn resume_all_bindings(app: AppHandle) -> Result<(), String> {
     let _registrations = hold_registrations();
+    #[cfg(target_os = "macos")]
+    mouse::stop_capture(&app);
     #[cfg(target_os = "windows")]
     BINDINGS_SUSPENDED.store(false, Ordering::SeqCst);
     resume_all_shortcuts(&app);
     Ok(())
+}
+
+/// Removes the local mouse capture monitor if the Settings window closed while
+/// a shortcut field was recording.
+#[cfg(target_os = "macos")]
+pub fn stop_mouse_capture(app: &AppHandle) {
+    mouse::stop_capture(app);
 }
 
 /// Puts the hotkeys back if the page that suspended them is gone. Takes the

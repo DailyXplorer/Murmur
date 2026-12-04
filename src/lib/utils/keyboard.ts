@@ -96,6 +96,23 @@ export const getKeyName = (e: KeyboardEvent): string => {
   return `unknown-${e.keyCode || e.which || 0}`;
 };
 
+/**
+ * Maps a DOM `MouseEvent.button` value to its stored shortcut token.
+ * Left (0) and right (2) clicks are never recordable so the UI stays usable.
+ */
+export const getMouseButtonName = (button: number): string | null => {
+  switch (button) {
+    case 1:
+      return "mouse3";
+    case 3:
+      return "mouse4";
+    case 4:
+      return "mouse5";
+    default:
+      return null;
+  }
+};
+
 const KEY_LABELS: Record<string, string> = {
   pageup: "Page Up",
   pagedown: "Page Down",
@@ -110,6 +127,9 @@ const KEY_LABELS: Record<string, string> = {
   numpaddecimal: "Numpad .",
   numpadenter: "Numpad Enter",
   numpadequal: "Numpad =",
+  mouse3: "Middle click",
+  mouse4: "Mouse 4",
+  mouse5: "Mouse 5",
 };
 
 // Stored tokens keep their macOS names; Windows reads Option as Alt and

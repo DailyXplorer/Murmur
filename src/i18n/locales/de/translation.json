@@ -1204,6 +1204,9 @@
     "up": "Oben",
     "down": "Unten",
     "left": "Links",
-    "right": "Rechts"
+    "right": "Rechts",
+    "mouse3": "Mittelklick",
+    "mouse4": "Maus 4",
+    "mouse5": "Maus 5"
   }
 }

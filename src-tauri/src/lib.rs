@@ -735,6 +735,8 @@ pub fn run(cli_args: CliArgs) {
             }
             tauri::WindowEvent::Destroyed if window.label() == settings_window::MAIN_WINDOW => {
                 settings_window::on_destroyed(window.app_handle());
+                #[cfg(target_os = "macos")]
+                shortcut::stop_mouse_capture(window.app_handle());
                 // A page closed while a field captured keys cannot resume the
                 // hotkeys it suspended. The registrations wait on the main
                 // thread, which runs this handler.

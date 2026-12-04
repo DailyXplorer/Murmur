@@ -613,6 +613,7 @@ export const windowsRequiredPaths: string[] = [
   "src-tauri/src/uia.rs",
   "src-tauri/src/window_placement.rs",
   "src-tauri/src/shortcut/modifier_chord.rs",
+  "src-tauri/src/shortcut/mouse_windows.rs",
   "src-tauri/src/paste_tx/windows.rs",
   "src-tauri/src/input/win32.rs",
   "src-tauri/src/durable/windows.rs",
