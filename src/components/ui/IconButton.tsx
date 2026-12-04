@@ -5,7 +5,7 @@ type IconButtonSize = "control" | "compact";
 const ToolbarSize = createContext<IconButtonSize>("control");
 
 interface IconButtonProps extends Omit<
-  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  React.ComponentPropsWithRef<"button">,
   "aria-label"
 > {
   /** Read by screen readers and shown as the tooltip. */

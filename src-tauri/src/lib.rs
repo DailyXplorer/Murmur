@@ -453,6 +453,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::local_models::delete_local_model,
             commands::meetings::copy_meeting_markdown,
             commands::meetings::export_meeting_markdown,
+            commands::meetings::export_meeting_transcript,
             commands::meetings::get_meeting_capabilities,
             commands::meetings::get_system_audio_permission,
             commands::meetings::open_system_audio_privacy_settings,

@@ -921,7 +921,12 @@
       "copy": "Copy transcript",
       "copied": "Transcript copied.",
       "copyError": "Couldn't copy the transcript.",
-      "export": "Export as Markdown",
+      "export": "Export transcript",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "SRT subtitles",
+        "vtt": "VTT subtitles"
+      },
       "exported": "Transcript saved.",
       "exportError": "Couldn't save the transcript.",
       "renameSpeakers": "Rename speakers",

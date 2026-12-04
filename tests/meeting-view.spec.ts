@@ -143,7 +143,7 @@ test("the icon actions of each tab sit together as a toolbar", async ({
   await expectToolbar(page, [
     "Search transcript",
     "Copy transcript",
-    "Export as Markdown",
+    "Export transcript",
     "Rename speakers",
   ]);
 });
@@ -355,7 +355,9 @@ test("the rename dialog opens from the header and saves nothing unchanged", asyn
   expect(await callsTo(page, "rename_speaker")).toEqual([]);
 });
 
-test("the transcript copies and exports as Markdown", async ({ page }) => {
+test("the transcript copies and exports as Markdown, SRT, or VTT", async ({
+  page,
+}) => {
   await refuseWebviewClipboard(page);
   await openTranscript(page);
 
@@ -365,11 +367,31 @@ test("the transcript copies and exports as Markdown", async ({ page }) => {
     { id: 3, kind: "transcript" },
   ]);
 
-  await page.getByRole("button", { name: "Export as Markdown" }).click();
-  await expect(page.getByText("Transcript saved.")).toBeVisible();
-  expect(await callsTo(page, "export_meeting_markdown")).toEqual([
-    { id: 3, kind: "transcript" },
-  ]);
+  const exportButton = page.getByRole("button", { name: "Export transcript" });
+  const formats: Array<{ label: string; format: string }> = [
+    { label: "Markdown", format: "markdown" },
+    { label: "SRT subtitles", format: "srt" },
+    { label: "VTT subtitles", format: "vtt" },
+  ];
+  for (const { label } of formats) {
+    await exportButton.click();
+    const menu = page.getByRole("listbox", { name: "Export transcript" });
+    await expect(menu).toBeVisible();
+    await menu.getByRole("option", { name: label }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByText("Transcript saved.").last()).toBeVisible();
+  }
+  expect(await callsTo(page, "export_meeting_transcript")).toEqual(
+    formats.map(({ format }) => ({ id: 3, format })),
+  );
+
+  // Escape closes the export menu and returns focus to its button.
+  await exportButton.click();
+  const menu = page.getByRole("listbox", { name: "Export transcript" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(exportButton).toBeFocused();
 });
 
 test("a ready meeting's summary names people and shows its read time", async ({

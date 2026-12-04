@@ -135,6 +135,7 @@ const APP_COMMANDS: &[&str] = &[
     "delete_local_model",
     "copy_meeting_markdown",
     "export_meeting_markdown",
+    "export_meeting_transcript",
     "get_meeting_capabilities",
     "get_system_audio_permission",
     "open_system_audio_privacy_settings",

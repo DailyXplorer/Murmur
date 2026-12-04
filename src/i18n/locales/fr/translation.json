@@ -921,7 +921,12 @@
       "copy": "Copier la transcription",
       "copied": "Transcription copiée.",
       "copyError": "Impossible de copier la transcription.",
-      "export": "Exporter en Markdown",
+      "export": "Exporter la transcription",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "Sous-titres SRT",
+        "vtt": "Sous-titres VTT"
+      },
       "exported": "Transcription enregistrée.",
       "exportError": "Impossible d’enregistrer la transcription.",
       "renameSpeakers": "Renommer les intervenants",

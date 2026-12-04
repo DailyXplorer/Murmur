@@ -26,7 +26,9 @@ const ACRONYMS = [
   "NVIDIA",
   "ONNX", // the model file format of the Windows speaker model
   "PC", // the Windows build's "this PC"
+  "SRT", // SubRip subtitle format, in meeting transcript export
   "TDT", // Token-and-Duration Transducer, in the Parakeet model name
+  "VTT", // WebVTT subtitle format, in meeting transcript export
   "WAV", // an audio file format, in the audio import hint
 ];
 
