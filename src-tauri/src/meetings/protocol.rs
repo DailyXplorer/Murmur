@@ -108,12 +108,19 @@ pub fn parse_line(line: &str) -> serde_json::Result<Message> {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
 pub enum Request<'a> {
-    /// Transcribe a 16 kHz mono WAV of at most 15 s, listening for `terms`.
+    /// Transcribe a 16 kHz mono WAV of at most 15 s, listening for the custom
+    /// words in `terms` and, at lower priority, the visible window
+    /// `screen_terms`.
     Transcribe {
         id: u64,
         wav: &'a std::path::Path,
         #[serde(skip_serializing_if = "<[String]>::is_empty")]
         terms: &'a [String],
+        /// Uncommon terms visible in the frontmost window, held to a closer
+        /// spelling match than custom words. A helper that does not know this
+        /// field ignores it.
+        #[serde(skip_serializing_if = "<[String]>::is_empty")]
+        screen_terms: &'a [String],
         /// Work no one waits on, run at a lower priority. Absent for
         /// dictation, which runs at the highest.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -289,6 +296,7 @@ mod tests {
                 id: 7,
                 wav: std::path::Path::new("/tmp/piece 7.wav"),
                 terms: &[],
+                screen_terms: &[],
                 background: None,
                 language: None,
                 words: None,
@@ -301,12 +309,13 @@ mod tests {
                 id: 8,
                 wav: std::path::Path::new("/tmp/piece 8.wav"),
                 terms: &["Siobhán".to_string(), "Kubernetes".to_string()],
+                screen_terms: &["useSettingsStore".to_string()],
                 background: Some(true),
                 language: Some("fr"),
                 words: Some(true),
             })
             .unwrap(),
-            r#"{"type":"transcribe","id":8,"wav":"/tmp/piece 8.wav","terms":["Siobhán","Kubernetes"],"background":true,"language":"fr","words":true}"#
+            r#"{"type":"transcribe","id":8,"wav":"/tmp/piece 8.wav","terms":["Siobhán","Kubernetes"],"screen_terms":["useSettingsStore"],"background":true,"language":"fr","words":true}"#
         );
         assert_eq!(parse_reply(r#"{"type":"ready"}"#).unwrap(), Reply::Ready);
         assert_eq!(

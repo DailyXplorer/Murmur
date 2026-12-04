@@ -13,6 +13,7 @@ use transcribe_cpp::{
     Backend, CancelToken, ErrorKind, Model, ModelOptions, RunOptions, Session, TimestampKind,
 };
 
+use super::boost::BoostTerms;
 use super::session::{BoxFuture, Heard, Loaded, Runtime};
 use crate::meetings::protocol::Word;
 
@@ -174,7 +175,7 @@ impl Loaded for CpuModel {
     fn transcribe<'a>(
         &'a mut self,
         samples: &'a [f32],
-        _terms: &'a [String],
+        _terms: &'a BoostTerms,
         _language: Option<&'a str>,
     ) -> BoxFuture<'a, anyhow::Result<Heard>> {
         let samples = samples.to_vec();
@@ -293,7 +294,7 @@ mod tests {
             let samples = crate::audio_toolkit::read_wav_samples(&wav).unwrap();
             let started = std::time::Instant::now();
             let text = loaded
-                .transcribe(&samples, &[], None)
+                .transcribe(&samples, &BoostTerms::EMPTY, None)
                 .await
                 .unwrap()
                 .text
@@ -348,20 +349,32 @@ mod tests {
         .load()
         .await
         .unwrap();
-        let heard = loaded.transcribe(&samples, &[], None).await.unwrap().text;
+        let heard = loaded
+            .transcribe(&samples, &BoostTerms::EMPTY, None)
+            .await
+            .unwrap()
+            .text;
         assert!(!heard.is_empty());
 
         let part = crate::local_models::download::part_path(&model);
         std::fs::write(&part, vec![0u8; 1 << 20]).unwrap();
         std::fs::rename(&part, &model).unwrap();
         assert_eq!(
-            loaded.transcribe(&samples, &[], None).await.unwrap().text,
+            loaded
+                .transcribe(&samples, &BoostTerms::EMPTY, None)
+                .await
+                .unwrap()
+                .text,
             heard
         );
 
         std::fs::remove_file(&model).unwrap();
         assert_eq!(
-            loaded.transcribe(&samples, &[], None).await.unwrap().text,
+            loaded
+                .transcribe(&samples, &BoostTerms::EMPTY, None)
+                .await
+                .unwrap()
+                .text,
             heard
         );
         println!("still heard after replace and delete: {heard}");

@@ -20,6 +20,7 @@ use crate::audio_toolkit::gain::FRAME;
 use crate::audio_toolkit::pauses::{speech_frames, speech_pieces};
 use crate::local_models::LocalModels;
 use crate::ProcessingOperation;
+use boost::BoostTerms;
 use session::{Heard, Runtime, Session};
 use std::sync::Arc;
 use std::time::Duration;
@@ -97,7 +98,7 @@ impl LocalEngine {
     pub async fn transcribe(
         &self,
         samples: &[f32],
-        terms: &[String],
+        terms: &BoostTerms,
         language: Option<&str>,
         operation: &ProcessingOperation,
     ) -> anyhow::Result<String> {
@@ -127,7 +128,7 @@ impl LocalEngine {
         &self,
         piece: &[f32],
         speech: &[bool],
-        terms: &[String],
+        terms: &BoostTerms,
         language: Option<&str>,
         operation: &ProcessingOperation,
     ) -> anyhow::Result<String> {
@@ -153,7 +154,7 @@ impl LocalEngine {
     async fn hear(
         &self,
         audio: &[f32],
-        terms: &[String],
+        terms: &BoostTerms,
         language: Option<&str>,
         operation: &ProcessingOperation,
     ) -> anyhow::Result<Heard> {
@@ -288,7 +289,7 @@ mod tests {
     /// and keeps the terms each piece was given.
     struct Lengths {
         pieces: Arc<Mutex<Vec<usize>>>,
-        terms: Arc<Mutex<Vec<Vec<String>>>>,
+        terms: Arc<Mutex<Vec<BoostTerms>>>,
         answer: Option<&'static str>,
     }
 
@@ -307,11 +308,11 @@ mod tests {
         fn transcribe<'a>(
             &'a mut self,
             samples: &'a [f32],
-            terms: &'a [String],
+            terms: &'a BoostTerms,
             _: Option<&'a str>,
         ) -> BoxFuture<'a, anyhow::Result<Heard>> {
             self.pieces.lock().unwrap().push(samples.len());
-            self.terms.lock().unwrap().push(terms.to_vec());
+            self.terms.lock().unwrap().push(terms.clone());
             let text = self
                 .answer
                 .map_or_else(|| format!(" {} ", samples.len()), str::to_string);
@@ -333,7 +334,7 @@ mod tests {
 
     fn engine_with_terms(
         answer: Option<&'static str>,
-    ) -> (LocalEngine, Seen<usize>, Seen<Vec<String>>) {
+    ) -> (LocalEngine, Seen<usize>, Seen<BoostTerms>) {
         let pieces = Arc::new(Mutex::new(Vec::new()));
         let terms = Arc::new(Mutex::new(Vec::new()));
         let runtime = Lengths {
@@ -380,7 +381,7 @@ mod tests {
         let (engine, pieces) = engine(None);
         let audio = speech(16.0, 1.0);
         let text = engine
-            .transcribe(&audio, &[], None, &operation())
+            .transcribe(&audio, BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         let pieces = pieces.lock().unwrap().clone();
@@ -398,11 +399,11 @@ mod tests {
     async fn a_short_dictation_is_one_piece_and_a_very_short_one_is_padded() {
         let (engine, pieces) = engine(None);
         engine
-            .transcribe(&speech(4.0, 0.0), &[], None, &operation())
+            .transcribe(&speech(4.0, 0.0), BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         engine
-            .transcribe(&speech(0.25, 0.0), &[], None, &operation())
+            .transcribe(&speech(0.25, 0.0), BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         assert_eq!(*pieces.lock().unwrap(), [4 * SAMPLES_PER_SECOND, MIN_PIECE]);
@@ -412,7 +413,12 @@ mod tests {
     async fn silence_never_reaches_the_model() {
         let (engine, pieces) = engine(Some("Thank you."));
         let text = engine
-            .transcribe(&vec![0.0; 5 * SAMPLES_PER_SECOND], &[], None, &operation())
+            .transcribe(
+                &vec![0.0; 5 * SAMPLES_PER_SECOND],
+                BoostTerms::empty(),
+                None,
+                &operation(),
+            )
             .await
             .unwrap();
         assert_eq!(text, "");
@@ -430,7 +436,7 @@ mod tests {
                 .map(|i| 0.001 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / 16_000.0).sin()),
         );
         let text = engine
-            .transcribe(&audio, &[], None, &operation())
+            .transcribe(&audio, BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         let pieces = pieces.lock().unwrap().clone();
@@ -445,7 +451,7 @@ mod tests {
         let cancelled = operation();
         cancelled.cancel();
         assert!(engine
-            .transcribe(&speech(4.0, 0.0), &[], None, &cancelled)
+            .transcribe(&speech(4.0, 0.0), BoostTerms::empty(), None, &cancelled)
             .await
             .is_err());
     }
@@ -453,7 +459,10 @@ mod tests {
     #[tokio::test]
     async fn every_piece_of_a_dictation_listens_for_its_terms() {
         let (engine, _, seen) = engine_with_terms(None);
-        let terms = vec!["Siobhán".to_string(), "Kubernetes".to_string()];
+        let terms = BoostTerms {
+            words: vec!["Siobhán".to_string(), "Kubernetes".to_string()],
+            screen: vec!["useSettingsStore".to_string()],
+        };
         engine
             .transcribe(&speech(16.0, 1.0), &terms, None, &operation())
             .await
@@ -484,7 +493,7 @@ mod tests {
         fn transcribe<'a>(
             &'a mut self,
             samples: &'a [f32],
-            _: &'a [String],
+            _: &'a BoostTerms,
             language: Option<&'a str>,
         ) -> BoxFuture<'a, anyhow::Result<Heard>> {
             self.seen
@@ -536,11 +545,11 @@ mod tests {
         let (engine, seen) = scripted(|_| heard("texte", &[]));
         let audio = speech(16.0, 1.0);
         engine
-            .transcribe(&audio, &[], Some("fr"), &operation())
+            .transcribe(&audio, BoostTerms::empty(), Some("fr"), &operation())
             .await
             .unwrap();
         engine
-            .transcribe(&audio, &[], None, &operation())
+            .transcribe(&audio, BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         let languages: Vec<_> = seen
@@ -557,7 +566,12 @@ mod tests {
     async fn a_stretch_the_model_skipped_is_heard_again_and_put_back() {
         let (engine, seen) = scripted(skips_the_middle);
         let text = engine
-            .transcribe(&speech(8.0, 0.0), &[], Some("fr"), &operation())
+            .transcribe(
+                &speech(8.0, 0.0),
+                BoostTerms::empty(),
+                Some("fr"),
+                &operation(),
+            )
             .await
             .unwrap();
         assert_eq!(text, "début milieu fin");
@@ -576,7 +590,7 @@ mod tests {
     async fn a_piece_the_model_heard_to_its_end_is_asked_once() {
         let (engine, seen) = scripted(|_| heard("tout entendu", &[0.0..4.0, 4.0..7.9]));
         let text = engine
-            .transcribe(&speech(8.0, 0.0), &[], None, &operation())
+            .transcribe(&speech(8.0, 0.0), BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         assert_eq!(text, "tout entendu");
@@ -592,7 +606,7 @@ mod tests {
             skips_the_middle(len)
         });
         let text = engine
-            .transcribe(&speech(8.0, 0.0), &[], None, &operation())
+            .transcribe(&speech(8.0, 0.0), BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         assert_eq!(text, "début fin");
@@ -611,7 +625,7 @@ mod tests {
             skips_the_middle(len)
         });
         let result = engine
-            .transcribe(&speech(8.0, 0.0), &[], None, &operation)
+            .transcribe(&speech(8.0, 0.0), BoostTerms::empty(), None, &operation)
             .await;
         assert!(result.is_err());
     }
@@ -643,7 +657,7 @@ mod tests {
         fn transcribe<'a>(
             &'a mut self,
             _: &'a [f32],
-            _: &'a [String],
+            _: &'a BoostTerms,
             _: Option<&'a str>,
         ) -> BoxFuture<'a, anyhow::Result<Heard>> {
             Box::pin(async move {
@@ -681,13 +695,16 @@ mod tests {
         let (engine, held) = held_engine();
         let operation = operation();
         let audio = speech(16.0, 1.0);
-        let (text, ()) = tokio::join!(engine.transcribe(&audio, &[], None, &operation), async {
-            held.started.notified().await;
-            // The models were deleted while the first piece runs.
-            let release = engine.release();
-            held.go.notify_one();
-            release.await;
-        });
+        let (text, ()) = tokio::join!(
+            engine.transcribe(&audio, BoostTerms::empty(), None, &operation),
+            async {
+                held.started.notified().await;
+                // The models were deleted while the first piece runs.
+                let release = engine.release();
+                held.go.notify_one();
+                release.await;
+            }
+        );
         assert_eq!(text.unwrap(), "piece 1 piece 2");
         assert_eq!(held.loads.load(SeqCst), 1, "the second piece loaded again");
         assert_eq!(held.dropped.load(SeqCst), 1, "kept after the dictation");
@@ -698,12 +715,15 @@ mod tests {
         let (engine, held) = held_engine();
         let operation = operation();
         let audio = speech(16.0, 1.0);
-        let (text, ()) = tokio::join!(engine.transcribe(&audio, &[], None, &operation), async {
-            held.started.notified().await;
-            let release = engine.release();
-            operation.cancel();
-            release.await;
-        });
+        let (text, ()) = tokio::join!(
+            engine.transcribe(&audio, BoostTerms::empty(), None, &operation),
+            async {
+                held.started.notified().await;
+                let release = engine.release();
+                operation.cancel();
+                release.await;
+            }
+        );
         assert!(text.is_err());
         assert_eq!(held.loads.load(SeqCst), 1);
         assert_eq!(held.dropped.load(SeqCst), 1, "kept after the cancel");
@@ -714,7 +734,7 @@ mod tests {
         let (engine, held) = held_engine();
         held.go.notify_one();
         engine
-            .transcribe(&speech(4.0, 0.0), &[], None, &operation())
+            .transcribe(&speech(4.0, 0.0), BoostTerms::empty(), None, &operation())
             .await
             .unwrap();
         engine.release().await;
@@ -761,7 +781,7 @@ mod tests {
         fn transcribe<'a>(
             &'a mut self,
             _: &'a [f32],
-            _: &'a [String],
+            _: &'a BoostTerms,
             _: Option<&'a str>,
         ) -> BoxFuture<'a, anyhow::Result<Heard>> {
             let text = format!("{} bytes", self.map.len());

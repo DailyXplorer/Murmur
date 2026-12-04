@@ -245,7 +245,7 @@ async fn the_downloaded_model_transcribes_speech_and_is_released_when_idle() {
         let pieces = crate::audio_toolkit::pauses::split_at_pauses(&samples, MAX_PIECE).len();
         let started = Instant::now();
         let heard = engine
-            .transcribe(&samples, &[], None, &operation)
+            .transcribe(&samples, &super::boost::BoostTerms::EMPTY, None, &operation)
             .await
             .unwrap();
         let latency = started.elapsed();
@@ -371,17 +371,16 @@ async fn boosting_hears_custom_words_and_leaves_other_speech_alone() {
     let asr = manifest::this_mac()[0].folder;
     std::os::unix::fs::symlink(models_dir.join(asr), plain_dir.join(asr)).unwrap();
 
-    let custom = boost_terms(&lines(&clips.join("custom.txt")));
-    // Window names, which dictation does not boost, to show why.
-    let with_names = boost_terms(&[custom.clone(), lines(&clips.join("names.txt"))].concat());
+    let custom = boost_terms(&lines(&clips.join("custom.txt")), &[]);
+    let with_names = boost_terms(&custom.words, &lines(&clips.join("names.txt")));
     writeln!(
         report,
-        "Custom words ({}): {}.\n\nWith window names: {} terms ({} names after the custom \
+        "Custom words ({}): {}.\n\nWith screen terms: {} terms ({} screen terms after the custom \
          words, capped at {}).\n",
-        custom.len(),
-        custom.join(", "),
+        custom.words.len(),
+        custom.words.join(", "),
         with_names.len(),
-        with_names.len() - custom.len(),
+        with_names.screen.len(),
         super::boost::MAX_BOOST_TERMS
     )
     .unwrap();
@@ -413,11 +412,11 @@ async fn boosting_hears_custom_words_and_leaves_other_speech_alone() {
     )
     .unwrap();
 
-    let modes: [(&str, &LocalEngine, &[String]); 4] = [
-        ("Parakeet alone", &plain, &[]),
-        ("CTC, no terms", &boosting, &[]),
+    let modes: [(&str, &LocalEngine, &super::boost::BoostTerms); 4] = [
+        ("Parakeet alone", &plain, &super::boost::BoostTerms::EMPTY),
+        ("CTC, no terms", &boosting, &super::boost::BoostTerms::EMPTY),
         ("custom words", &boosting, &custom),
-        ("with window names", &boosting, &with_names),
+        ("with screen terms", &boosting, &with_names),
     ];
     let mut wavs: Vec<PathBuf> = std::fs::read_dir(&clips)
         .unwrap()

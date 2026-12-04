@@ -30,7 +30,7 @@ fn word_key(word: &str) -> String {
 }
 
 /// Everyday English and French words, lowercase.
-fn is_everyday_word(word: &str) -> bool {
+pub(crate) fn is_everyday_word(word: &str) -> bool {
     static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
     WORDS
         .get_or_init(|| include_str!("common_words.txt").lines().collect())
