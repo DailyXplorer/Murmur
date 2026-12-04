@@ -165,6 +165,7 @@ export const SETTINGS: AppSettings = {
   transcription_engine: engine,
   update_checks_enabled: true,
   update_checks_turned_on_once: windows,
+  voice_commands_enabled: params.get("voiceCommands") === "1",
   whats_new_last_seen_version: seenNotes ?? "1.3.7",
   whisper_mode: false,
   window_names_enabled: true,

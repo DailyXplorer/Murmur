@@ -732,6 +732,10 @@
         "title": "Mode chuchotement",
         "description": "Augmente encore la sensibilité pour une voix très basse et signale au nettoyage IA que la parole peut être faible. Le silence et le bruit de fond ne sont jamais amplifiés."
       },
+      "voiceCommands": {
+        "title": "Commandes vocales",
+        "description": "Exécute des phrases courtes isolées comme « défiler vers le bas » ou « revenir en arrière » dans l’application au premier plan au lieu de les coller. En anglais et en français uniquement ; non enregistrées dans l’historique."
+      },
       "engine": {
         "local": {
           "title": "Sur ce Mac",

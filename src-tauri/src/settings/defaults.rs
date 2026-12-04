@@ -137,6 +137,7 @@ pub fn get_default_settings() -> AppSettings {
         cleanup_short_dictations: false,
         cloud_stream_enabled: default_cloud_stream_enabled(),
         dictation_live_text: false,
+        voice_commands_enabled: false,
     }
 }
 

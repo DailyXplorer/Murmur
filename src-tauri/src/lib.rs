@@ -61,6 +61,7 @@ mod uia;
 mod updates;
 mod user_alert;
 mod utils;
+mod voice_commands;
 mod window_names;
 #[cfg(target_os = "windows")]
 mod window_placement;
@@ -417,6 +418,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::transcription::change_local_stt_card_dismissed_setting,
             commands::transcription::change_cloud_stream_enabled_setting,
             commands::transcription::change_dictation_live_text_setting,
+            commands::transcription::change_voice_commands_enabled_setting,
             commands::history::get_history_entries,
             commands::history::search_history,
             commands::history::toggle_history_entry_saved,

@@ -311,6 +311,8 @@ const settingUpdaters: {
     commands.changeCloudStreamEnabledSetting(value as boolean),
   dictation_live_text: (value) =>
     commands.changeDictationLiveTextSetting(value as boolean),
+  voice_commands_enabled: (value) =>
+    commands.changeVoiceCommandsEnabledSetting(value as boolean),
   show_tray_icon: (value) =>
     commands.changeShowTrayIconSetting(value as boolean),
   extra_recording_buffer_ms: (value) =>

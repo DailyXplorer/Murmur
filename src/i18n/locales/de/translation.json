@@ -732,6 +732,10 @@
         "title": "Flüstermodus",
         "description": "Erhöht die Empfindlichkeit für sehr leise Sprache weiter und teilt der KI-Bereinigung mit, dass die Sprache leise sein kann. Stille und Hintergrundgeräusche werden nie verstärkt."
       },
+      "voiceCommands": {
+        "title": "Sprachbefehle",
+        "description": "Führt kurze einzelne Befehle wie „scroll down“ oder „go back“ in der vordersten App aus, statt sie einzufügen. Nur auf Englisch und Französisch; Befehle werden nicht im Verlauf gespeichert."
+      },
       "engine": {
         "local": {
           "title": "Auf diesem Mac",

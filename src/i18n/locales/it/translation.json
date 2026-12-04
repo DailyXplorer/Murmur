@@ -732,6 +732,10 @@
         "title": "Modalità sussurro",
         "description": "Aumenta ulteriormente la sensibilità per una voce molto bassa e segnala alla pulizia IA che il parlato può essere debole. Silenzio e rumore di fondo non vengono mai amplificati."
       },
+      "voiceCommands": {
+        "title": "Comandi vocali",
+        "description": "Esegue brevi frasi isolate come «scroll down» o «go back» nell'app in primo piano invece di incollarle. Solo in inglese e francese; i comandi non vengono salvati nella cronologia."
+      },
       "engine": {
         "local": {
           "title": "Su questo Mac",

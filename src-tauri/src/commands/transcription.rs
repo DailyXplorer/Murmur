@@ -73,6 +73,13 @@ pub fn change_dictation_live_text_setting(app: AppHandle, enabled: bool) -> Resu
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_voice_commands_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    update_settings(&app, |settings| settings.voice_commands_enabled = enabled);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 /// Returns whether the local Codex authentication cache contains a ChatGPT
 /// session that is valid or refreshable, and whether it expired for good.
 /// This check never refreshes or writes credentials.
