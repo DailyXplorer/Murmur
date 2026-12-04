@@ -307,6 +307,15 @@
       "volume": {
         "title": "Volumen",
         "description": "Ajusta el volumen de los sonidos de retroalimentación de audio"
+      },
+      "mediaDuringDictation": {
+        "title": "Medios al dictar",
+        "description": "Pausa la reproducción multimedia o baja el volumen de otras apps mientras dictas y lo restaura después de pegar. Nunca se activa durante la grabación de una reunión.",
+        "options": {
+          "off": "Desactivado",
+          "pause": "Pausar medios",
+          "lower_volume": "Bajar volumen"
+        }
       }
     },
     "advanced": {
