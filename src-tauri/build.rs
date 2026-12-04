@@ -26,6 +26,8 @@ const APP_COMMANDS: &[&str] = &[
     "change_auto_submit_key_setting",
     "change_experimental_enabled_setting",
     "update_custom_words",
+    "export_custom_words",
+    "preview_custom_words_import",
     "suspend_all_bindings",
     "resume_all_bindings",
     "change_mute_while_recording_setting",

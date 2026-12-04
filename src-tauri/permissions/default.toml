@@ -30,6 +30,8 @@ permissions = [
   "allow-change-auto-submit-key-setting",
   "allow-change-experimental-enabled-setting",
   "allow-update-custom-words",
+  "allow-export-custom-words",
+  "allow-preview-custom-words-import",
   "allow-suspend-all-bindings",
   "allow-resume-all-bindings",
   "allow-change-mute-while-recording-setting",

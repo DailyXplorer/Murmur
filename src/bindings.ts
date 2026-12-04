@@ -220,6 +220,31 @@ async updateCustomWords(words: string[]) : Promise<Result<null, string>> {
     else return { status: "error", error: String(e) };
 }
 },
+/**
+ * Asks where to save the custom words JSON file and writes it atomically.
+ * Returns the number of exported words, or `None` when the user cancels.
+ */
+async exportCustomWords() : Promise<Result<number | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_custom_words") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
+ * Asks which JSON file to import, strictly parses it, and returns what will
+ * be added against the current custom words without modifying settings.
+ * Returns `None` when the user cancels the dialog.
+ */
+async previewCustomWordsImport(jsonLabel: string, allLabel: string) : Promise<Result<CustomWordsImportPreview | null, CustomWordsImportError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("preview_custom_words_import", { jsonLabel, allLabel }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e as CustomWordsImportError };
+}
+},
 async suspendAllBindings() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("suspend_all_bindings") };
@@ -1559,6 +1584,31 @@ signed_in: boolean;
  */
 expired: boolean }
 export type CustomSounds = { start: boolean; stop: boolean }
+/**
+ * Why a custom words file could not be imported.
+ */
+export type CustomWordsImportError = "read_failed" | "too_large" | "invalid_format" | "unsupported_version" | "too_many_words" | "invalid_word" | "failed"
+/**
+ * What importing a file will change, shown to the user before merging.
+ */
+export type CustomWordsImportPreview = { 
+/**
+ * New words that will be added, in file order, capped to the remaining
+ * room up to `MAX_CUSTOM_WORDS`.
+ */
+added: string[]; 
+/**
+ * Unique words from the file already present in the current list.
+ */
+duplicate_count: number; 
+/**
+ * Unique new words from the file that do not fit within the word limit.
+ */
+skipped_limit_count: number; 
+/**
+ * Total unique words parsed from the file.
+ */
+file_word_count: number }
 /**
  * How much AI cleanup reshapes the dictation. It applies only when cleanup
  * runs; `Normal` is the cleanup Murmur had before styles existed.

@@ -344,6 +344,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             shortcut::change_auto_submit_key_setting,
             shortcut::change_experimental_enabled_setting,
             shortcut::update_custom_words,
+            commands::custom_words::export_custom_words,
+            commands::custom_words::preview_custom_words_import,
             shortcut::suspend_all_bindings,
             shortcut::resume_all_bindings,
             shortcut::change_mute_while_recording_setting,

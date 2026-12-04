@@ -391,7 +391,42 @@
         "placeholder": "Agregar una palabra",
         "add": "Agregar",
         "remove": "Eliminar {{word}}",
-        "duplicate": "\"{{word}}\" ya existe"
+        "duplicate": "\"{{word}}\" ya existe",
+        "export": {
+          "button": "Exportar",
+          "done_one": "Se exportó {{count}} palabra personalizada",
+          "done_other": "Se exportaron {{count}} palabras personalizadas",
+          "error": "No se pudieron exportar las palabras personalizadas."
+        },
+        "import": {
+          "button": "Importar",
+          "filterJson": "Archivos JSON",
+          "filterAll": "Todos los archivos",
+          "done_one": "Se importó {{count}} palabra personalizada",
+          "done_other": "Se importaron {{count}} palabras personalizadas",
+          "empty": "Este archivo no contiene palabras personalizadas.",
+          "allDuplicates": "Todas las palabras de este archivo ya están en tu lista.",
+          "limitReached": "Tu lista ya alcanzó el límite de {{limit}} palabras personalizadas.",
+          "dialog": {
+            "title": "Importar palabras personalizadas",
+            "summary_one": "Se agregará {{count}} palabra a tus palabras personalizadas.",
+            "summary_other": "Se agregarán {{count}} palabras a tus palabras personalizadas.",
+            "duplicates_one": "Se omitirá {{count}} palabra que ya está en tu lista.",
+            "duplicates_other": "Se omitirán {{count}} palabras que ya están en tu lista.",
+            "skippedLimit_one": "Se omitirá {{count}} palabra debido al límite de {{limit}} palabras.",
+            "skippedLimit_other": "Se omitirán {{count}} palabras debido al límite de {{limit}} palabras.",
+            "confirm": "Importar"
+          },
+          "errors": {
+            "read_failed": "No se pudo leer ese archivo.",
+            "too_large": "Ese archivo es demasiado grande para ser una lista de palabras personalizadas.",
+            "invalid_format": "Ese archivo no es un archivo válido de palabras personalizadas de Murmur.",
+            "unsupported_version": "Esta versión del archivo de palabras personalizadas no es compatible.",
+            "too_many_words": "Ese archivo contiene más de {{limit}} palabras.",
+            "invalid_word": "Ese archivo contiene una palabra personalizada no válida.",
+            "failed": "No se pudieron importar las palabras personalizadas."
+          }
+        }
       },
       "mcp": {
         "label": "Dejar a agentes de IA leer reuniones (MCP)",
