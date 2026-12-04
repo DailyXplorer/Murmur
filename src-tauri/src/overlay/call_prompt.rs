@@ -25,6 +25,8 @@ pub(super) fn create_call_prompt(app_handle: &AppHandle) {
     .focusable(false)
     .focused(false)
     .visible(false)
+    // Screen shares and screenshots leave it out.
+    .content_protected(true)
     .build()
     {
         log::error!("Failed to create the call prompt window: {}", e);
@@ -60,7 +62,13 @@ pub(super) fn create_call_prompt(app_handle: &AppHandle) {
                 .full_screen_auxiliary(),
         )
         .build()
-        .map(|panel| panel.hide())
+        .map(|panel| {
+            panel.hide();
+            // Screen shares and screenshots leave it out.
+            if let Some(window) = app_handle.get_webview_window(CALL_PROMPT_WINDOW) {
+                let _ = window.set_content_protected(true);
+            }
+        })
     {
         log::error!("Failed to create the call prompt panel: {}", e);
     }

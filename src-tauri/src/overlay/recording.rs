@@ -29,6 +29,8 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     .focusable(false)
     .focused(false)
     .visible(false)
+    // Screen shares and screenshots leave it out.
+    .content_protected(true)
     // A native load hook also runs when the old page cannot send unload IPC.
     .on_page_load(|window, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
@@ -98,6 +100,8 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
             panel.hide();
             if let Some(window) = app_handle.get_webview_window("recording_overlay") {
                 let _ = window.set_ignore_cursor_events(true);
+                // Screen shares and screenshots leave it out.
+                let _ = window.set_content_protected(true);
                 let app = app_handle.clone();
                 window.on_window_event(move |event| {
                     if matches!(event, tauri::WindowEvent::Destroyed) {
