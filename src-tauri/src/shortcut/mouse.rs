@@ -338,11 +338,22 @@ pub fn unregister(shortcut: MouseShortcut) -> Result<(), String> {
     unregister_from(&mut hook_slot, &REGISTERED, shortcut, |hook| hook.stop())
 }
 
+/// Generation token for one macOS local mouse-capture session.
+#[cfg(target_os = "macos")]
+pub use platform::CaptureToken;
+
+/// Reserves a local mouse-button capture session on macOS before global
+/// shortcuts are suspended so a concurrent stop cancels the subsequent install.
+#[cfg(target_os = "macos")]
+pub fn begin_capture() -> CaptureToken {
+    platform::begin_capture()
+}
+
 /// Starts local mouse-button capture on macOS while a Settings shortcut field
 /// waits for input, because WKWebView does not forward side buttons to the DOM.
 #[cfg(target_os = "macos")]
-pub fn start_capture(app: &AppHandle) {
-    platform::start_capture(app);
+pub fn start_capture(app: &AppHandle, token: CaptureToken) {
+    platform::start_capture(app, token);
 }
 
 /// Stops local mouse-button capture on macOS.

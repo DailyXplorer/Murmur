@@ -397,9 +397,11 @@ static BINDINGS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 #[specta::specta]
 pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
     let _registrations = hold_registrations();
+    #[cfg(target_os = "macos")]
+    let capture_token = mouse::begin_capture();
     suspend_all_shortcuts(&app);
     #[cfg(target_os = "macos")]
-    mouse::start_capture(&app);
+    mouse::start_capture(&app, capture_token);
     #[cfg(target_os = "windows")]
     BINDINGS_SUSPENDED.store(true, Ordering::SeqCst);
     Ok(())

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 
@@ -24,7 +24,7 @@ use log::{error, info, warn};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::mouse::{Binding, HookDispatch, MouseButton, MouseShortcut, ALT, CONTROL, SHIFT, SUPER};
 
@@ -238,61 +238,195 @@ pub(super) fn start(app: AppHandle) -> Result<PlatformHook, String> {
     }
 }
 
+/// Generation token for one local mouse-capture session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureToken(u64);
+
+/// Coordinates start/stop ordering across threads so a queued main-thread
+/// install never outlives a later stop, and a delayed stop never removes a
+/// monitor started afterwards. Odd states are active, even states are stopped.
+struct CaptureGate(AtomicU64);
+
+impl CaptureGate {
+    const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    fn begin(&self) -> CaptureToken {
+        let mut current = self.0.load(Ordering::Acquire);
+        loop {
+            let next = if current & 1 == 0 {
+                current.wrapping_add(1)
+            } else {
+                current.wrapping_add(2)
+            };
+            match self
+                .0
+                .compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return CaptureToken(next),
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
+    fn stop(&self) {
+        let mut current = self.0.load(Ordering::Acquire);
+        loop {
+            let next = if current & 1 == 0 {
+                current.wrapping_add(2)
+            } else {
+                current.wrapping_add(1)
+            };
+            match self
+                .0
+                .compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return,
+                Err(actual) => current = actual,
+            }
+        }
+    }
+
+    fn cancel_if_current(&self, token: CaptureToken) {
+        let _ = self.0.compare_exchange(
+            token.0,
+            token.0.wrapping_add(1),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+
+    fn is_current(&self, token: CaptureToken) -> bool {
+        token.0 & 1 == 1 && self.0.load(Ordering::Acquire) == token.0
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.0.load(Ordering::Acquire) & 1 == 0
+    }
+}
+
+fn apply_capture_install<M>(
+    gate: &CaptureGate,
+    token: CaptureToken,
+    slot: &mut Option<M>,
+    window_open: bool,
+    install: impl FnOnce() -> Option<M>,
+    remove: impl FnOnce(M),
+) {
+    if !window_open {
+        gate.cancel_if_current(token);
+        if gate.is_stopped() {
+            if let Some(monitor) = slot.take() {
+                remove(monitor);
+            }
+        }
+        return;
+    }
+    if !gate.is_current(token) || slot.is_some() {
+        return;
+    }
+    let Some(monitor) = install() else {
+        return;
+    };
+    if gate.is_current(token) {
+        *slot = Some(monitor);
+    } else {
+        remove(monitor);
+    }
+}
+
+fn apply_capture_stop<M>(gate: &CaptureGate, slot: &mut Option<M>, remove: impl FnOnce(M)) {
+    if !gate.is_stopped() {
+        return;
+    }
+    if let Some(monitor) = slot.take() {
+        remove(monitor);
+    }
+}
+
+static CAPTURE_GATE: CaptureGate = CaptureGate::new();
+
 thread_local! {
     static CAPTURE_MONITOR: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
+}
+
+/// Reserves a capture session before global shortcuts are suspended so a stop
+/// triggered in the meantime (such as Settings closing) cancels the install.
+pub(super) fn begin_capture() -> CaptureToken {
+    CAPTURE_GATE.begin()
 }
 
 /// Installs a local AppKit monitor for `OtherMouseDown` while a shortcut field
 /// in Settings is waiting for input, because WKWebView does not forward side
 /// buttons (buttonNumber >= 3) to DOM `mousedown`.
-pub(super) fn start_capture(app: &AppHandle) {
+pub(super) fn start_capture(app: &AppHandle, token: CaptureToken) {
+    if !CAPTURE_GATE.is_current(token) {
+        return;
+    }
     let app_handle = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
+        let window_open = app_handle
+            .get_webview_window(crate::settings_window::MAIN_WINDOW)
+            .is_some();
         CAPTURE_MONITOR.with(|slot| {
             let mut slot = slot.borrow_mut();
-            if slot.is_some() {
-                return;
-            }
-            let emitter = app_handle.clone();
-            let handler = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
-                // SAFETY: AppKit hands the block a valid NSEvent reference.
-                let event_ref = unsafe { event.as_ref() };
-                let Some(button) = MouseButton::from_macos_button(event_ref.buttonNumber() as i64)
-                else {
-                    return event.as_ptr();
-                };
-                let modifiers = ns_modifiers(event_ref.modifierFlags());
-                let shortcut = MouseShortcut { modifiers, button }.format_binding();
-                let _ = emitter.emit_to(
-                    crate::settings_window::MAIN_WINDOW,
-                    MOUSE_SHORTCUT_CAPTURED_EVENT,
-                    shortcut,
-                );
-                // Swallow the local event during capture so WKWebView does not
-                // also deliver a duplicate middle-click or navigate back/forward.
-                std::ptr::null_mut()
-            });
-            // SAFETY: called on the main thread; monitor is removed in `stop_capture`.
-            *slot = unsafe {
-                NSEvent::addLocalMonitorForEventsMatchingMask_handler(
-                    NSEventMask::OtherMouseDown,
-                    &handler,
-                )
-            };
+            apply_capture_install(
+                &CAPTURE_GATE,
+                token,
+                &mut slot,
+                window_open,
+                || {
+                    let emitter = app_handle.clone();
+                    let handler = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
+                        // SAFETY: AppKit hands the block a valid NSEvent reference.
+                        let event_ref = unsafe { event.as_ref() };
+                        let Some(button) =
+                            MouseButton::from_macos_button(event_ref.buttonNumber() as i64)
+                        else {
+                            return event.as_ptr();
+                        };
+                        let modifiers = ns_modifiers(event_ref.modifierFlags());
+                        let shortcut = MouseShortcut { modifiers, button }.format_binding();
+                        let _ = emitter.emit_to(
+                            crate::settings_window::MAIN_WINDOW,
+                            MOUSE_SHORTCUT_CAPTURED_EVENT,
+                            shortcut,
+                        );
+                        // Swallow the local event during capture so WKWebView does not
+                        // also deliver a duplicate middle-click or navigate back/forward.
+                        std::ptr::null_mut()
+                    });
+                    // SAFETY: called on the main thread; monitor is removed in `stop_capture`.
+                    unsafe {
+                        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+                            NSEventMask::OtherMouseDown,
+                            &handler,
+                        )
+                    }
+                },
+                |monitor| {
+                    // SAFETY: `monitor` was returned by `addLocalMonitorForEventsMatchingMask_handler`.
+                    unsafe { NSEvent::removeMonitor(&monitor) };
+                },
+            );
         });
     }) {
         warn!("Couldn't start local mouse capture monitor: {error}");
     }
 }
 
-/// Removes the local AppKit capture monitor if active.
+/// Cancels any pending capture install and removes the local AppKit capture
+/// monitor if active.
 pub(super) fn stop_capture(app: &AppHandle) {
+    CAPTURE_GATE.stop();
     if let Err(error) = app.run_on_main_thread(|| {
         CAPTURE_MONITOR.with(|slot| {
-            if let Some(monitor) = slot.borrow_mut().take() {
+            let mut slot = slot.borrow_mut();
+            apply_capture_stop(&CAPTURE_GATE, &mut slot, |monitor| {
                 // SAFETY: `monitor` was returned by `addLocalMonitorForEventsMatchingMask_handler`.
                 unsafe { NSEvent::removeMonitor(&monitor) };
-            }
+            });
         });
     }) {
         warn!("Couldn't stop local mouse capture monitor: {error}");
@@ -348,5 +482,137 @@ mod tests {
             ),
             CONTROL | SHIFT | ALT | SUPER
         );
+    }
+
+    #[test]
+    fn stop_before_queued_install_prevents_stale_monitor() {
+        let gate = CaptureGate::new();
+        let mut slot: Option<usize> = None;
+        let mut installs = 0usize;
+        let mut removes = 0usize;
+
+        let token = gate.begin();
+        gate.stop();
+
+        // Even if the stop closure ran first and the queued install runs later,
+        // no stale monitor is installed.
+        apply_capture_stop(&gate, &mut slot, |_| removes += 1);
+        apply_capture_install(
+            &gate,
+            token,
+            &mut slot,
+            true,
+            || {
+                installs += 1;
+                Some(installs)
+            },
+            |_| removes += 1,
+        );
+
+        assert_eq!(installs, 0);
+        assert_eq!(removes, 0);
+        assert_eq!(slot, None);
+    }
+
+    #[test]
+    fn stop_during_install_removes_monitor_immediately() {
+        let gate = CaptureGate::new();
+        let mut slot: Option<usize> = None;
+        let mut installs = 0usize;
+        let mut removes = 0usize;
+
+        let token = gate.begin();
+        apply_capture_install(
+            &gate,
+            token,
+            &mut slot,
+            true,
+            || {
+                installs += 1;
+                gate.stop();
+                Some(installs)
+            },
+            |_| removes += 1,
+        );
+
+        assert_eq!(installs, 1);
+        assert_eq!(removes, 1);
+        assert_eq!(slot, None);
+    }
+
+    #[test]
+    fn stale_stop_does_not_remove_monitor_from_later_start() {
+        let gate = CaptureGate::new();
+        let mut slot: Option<usize> = None;
+        let mut installs = 0usize;
+        let mut removes = 0usize;
+
+        let first = gate.begin();
+        apply_capture_install(
+            &gate,
+            first,
+            &mut slot,
+            true,
+            || {
+                installs += 1;
+                Some(installs)
+            },
+            |_| removes += 1,
+        );
+        assert_eq!(slot, Some(1));
+
+        // Stop requested, then a new capture starts before the stop closure runs.
+        gate.stop();
+        let second = gate.begin();
+
+        apply_capture_stop(&gate, &mut slot, |_| removes += 1);
+        assert_eq!(slot, Some(1));
+        assert_eq!(removes, 0);
+
+        apply_capture_install(
+            &gate,
+            second,
+            &mut slot,
+            true,
+            || {
+                installs += 1;
+                Some(installs)
+            },
+            |_| removes += 1,
+        );
+        assert_eq!(installs, 1);
+        assert_eq!(slot, Some(1));
+
+        // Stopping the second capture removes the monitor.
+        gate.stop();
+        apply_capture_stop(&gate, &mut slot, |_| removes += 1);
+        assert_eq!(removes, 1);
+        assert_eq!(slot, None);
+    }
+
+    #[test]
+    fn closed_window_skips_install_and_clears_active_state() {
+        let gate = CaptureGate::new();
+        let mut slot: Option<usize> = None;
+        let mut installs = 0usize;
+        let mut removes = 0usize;
+
+        let token = gate.begin();
+        apply_capture_install(
+            &gate,
+            token,
+            &mut slot,
+            false,
+            || {
+                installs += 1;
+                Some(installs)
+            },
+            |_| removes += 1,
+        );
+
+        assert_eq!(installs, 0);
+        assert_eq!(removes, 0);
+        assert_eq!(slot, None);
+        assert!(gate.is_stopped());
     }
 }
