@@ -307,6 +307,15 @@
       "volume": {
         "title": "Volume",
         "description": "Regola il volume del feedback audio"
+      },
+      "mediaDuringDictation": {
+        "title": "Media durante dettatura",
+        "description": "Mette in pausa i media in riproduzione o abbassa il volume delle altre app mentre detti, poi lo ripristina dopo aver incollato. Mai attivo durante la registrazione di una riunione.",
+        "options": {
+          "off": "Disattivato",
+          "pause": "Metti in pausa",
+          "lower_volume": "Abbassa volume"
+        }
       }
     },
     "advanced": {
