@@ -139,6 +139,7 @@ permissions = [
   "allow-delete-local-model",
   "allow-copy-meeting-markdown",
   "allow-export-meeting-markdown",
+  "allow-export-meeting-transcript",
   "allow-get-meeting-capabilities",
   "allow-get-system-audio-permission",
   "allow-open-system-audio-privacy-settings",

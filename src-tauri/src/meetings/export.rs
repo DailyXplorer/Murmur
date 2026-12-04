@@ -1,5 +1,5 @@
-//! The Markdown of a meeting's transcript. Copy and Export both use it, so
-//! the copied and the saved text are always the same.
+//! Export formats for a meeting: Markdown (summary and transcript, shared with
+//! Copy so copied and saved text always match) and SRT / WebVTT subtitles.
 
 use chrono::{DateTime, FixedOffset, TimeZone};
 use std::collections::HashMap;
@@ -156,9 +156,150 @@ fn transcript_section(transcript: &Transcript) -> String {
     out
 }
 
+/// `00:04:07,500` (SRT) or `00:04:07.500` (WebVTT).
+fn subtitle_clock(milliseconds: i64, separator: char) -> String {
+    let total_ms = milliseconds.max(0);
+    let total_seconds = total_ms / 1000;
+    let ms = total_ms % 1000;
+    let hours = total_seconds / 3600;
+    let minutes = (total_seconds % 3600) / 60;
+    let seconds = total_seconds % 60;
+    format!("{hours:02}:{minutes:02}:{seconds:02}{separator}{ms:03}")
+}
+
+fn clean_speaker_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Normalizes line endings and drops empty lines so a cue never splits into
+/// two blocks in SRT or WebVTT.
+fn clean_cue_text(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Escapes characters that WebVTT cue parsers treat as markup or timing
+/// arrows (`-->`).
+fn escape_vtt(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            _ => escaped.push(c),
+        }
+    }
+    escaped
+}
+
+struct SubtitleCue {
+    start_ms: i64,
+    end_ms: i64,
+    speaker: String,
+    text: String,
+}
+
+fn subtitle_cues(transcript: &Transcript) -> Vec<SubtitleCue> {
+    let names: HashMap<&str, &str> = transcript
+        .speakers
+        .iter()
+        .map(|speaker| (speaker.key.as_str(), speaker.name.as_str()))
+        .collect();
+    transcript
+        .turns
+        .iter()
+        .filter(|turn| turn.speaker_key != PLACEHOLDER)
+        .filter_map(|turn| {
+            let text = clean_cue_text(&turn.text);
+            if text.is_empty() {
+                return None;
+            }
+            let speaker = clean_speaker_name(
+                names
+                    .get(turn.speaker_key.as_str())
+                    .copied()
+                    .unwrap_or(turn.speaker_key.as_str()),
+            );
+            let start_ms = turn.start_ms.max(0);
+            let end_ms = turn.end_ms.max(start_ms.saturating_add(1));
+            Some(SubtitleCue {
+                start_ms,
+                end_ms,
+                speaker,
+                text,
+            })
+        })
+        .collect()
+}
+
+fn cue_payload(cue: &SubtitleCue, vtt: bool) -> String {
+    let raw = if cue.speaker.is_empty() {
+        cue.text.clone()
+    } else {
+        format!("{}: {}", cue.speaker, cue.text)
+    };
+    if vtt {
+        escape_vtt(&raw)
+    } else {
+        raw
+    }
+}
+
+/// SubRip (`.srt`) subtitles: one numbered cue per spoken turn, with its
+/// timestamps and speaker name.
+pub fn transcript_srt(transcript: &Transcript) -> String {
+    let mut out = String::new();
+    for (index, cue) in subtitle_cues(transcript).iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        let _ = writeln!(
+            out,
+            "{}\n{} --> {}\n{}",
+            index + 1,
+            subtitle_clock(cue.start_ms, ','),
+            subtitle_clock(cue.end_ms, ','),
+            cue_payload(cue, false),
+        );
+    }
+    out
+}
+
+/// WebVTT (`.vtt`) subtitles: one cue per spoken turn, with its timestamps
+/// and speaker name.
+pub fn transcript_vtt(transcript: &Transcript) -> String {
+    let mut out = String::from("WEBVTT\n");
+    for cue in subtitle_cues(transcript) {
+        let _ = writeln!(
+            out,
+            "\n{} --> {}\n{}",
+            subtitle_clock(cue.start_ms, '.'),
+            subtitle_clock(cue.end_ms, '.'),
+            cue_payload(&cue, true),
+        );
+    }
+    out
+}
+
 /// `2026-10-17 Weekly sync.md`, with characters that file systems refuse
 /// replaced.
 pub fn file_name(started_at: &DateTime<FixedOffset>, title: Option<&str>) -> String {
+    file_name_with_extension(started_at, title, "md")
+}
+
+/// `2026-10-17 Weekly sync.<extension>`, with characters that file systems
+/// refuse replaced.
+pub fn file_name_with_extension(
+    started_at: &DateTime<FixedOffset>,
+    title: Option<&str>,
+    extension: &str,
+) -> String {
     let title: String = title
         .unwrap_or("Meeting")
         .chars()
@@ -172,7 +313,7 @@ pub fn file_name(started_at: &DateTime<FixedOffset>, title: Option<&str>) -> Str
         .collect();
     let stem = format!("{} {}", started_at.format("%Y-%m-%d"), title.trim());
     let stem: String = stem.chars().take(MAX_FILE_STEM_CHARS).collect();
-    format!("{}.md", stem.trim_end_matches(['.', ' ']))
+    format!("{}.{}", stem.trim_end_matches(['.', ' ']), extension)
 }
 
 #[cfg(test)]
@@ -363,5 +504,182 @@ Suivi entre Me et Camille\\_R.
         let long = file_name(&start, Some(&"x".repeat(200)));
         assert_eq!(long.chars().count(), 80 + 3);
         assert_eq!(file_name(&start, Some("Notes...")), "2026-10-17 Notes.md");
+        assert_eq!(
+            file_name_with_extension(&start, Some("Weekly sync"), "srt"),
+            "2026-10-17 Weekly sync.srt"
+        );
+        assert_eq!(
+            file_name_with_extension(&start, Some("Weekly sync"), "vtt"),
+            "2026-10-17 Weekly sync.vtt"
+        );
+    }
+
+    #[test]
+    fn the_transcript_exports_as_golden_srt() {
+        let (speakers, turns) = french_meeting();
+        let srt = transcript_srt(&Transcript {
+            title: Some("Point hebdo"),
+            started_at: at("2026-10-17T14:05:00+02:00"),
+            duration_ms: 3_732_000,
+            speakers: &speakers,
+            turns: &turns,
+        });
+        assert_eq!(
+            srt,
+            "1
+00:00:12,000 --> 00:00:15,000
+Me: Bonjour à tous, on commence ?
+
+2
+00:00:19,000 --> 00:00:22,000
+Me: Premier point : le budget.
+
+3
+00:00:41,000 --> 00:00:44,000
+Speaker 2: Oui, il est validé.
+
+4
+00:20:03,000 --> 00:20:06,000
+Speaker 2: Et le planning glisse d’une semaine.
+
+5
+01:01:40,000 --> 01:01:42,000
+Me: Merci, à jeudi.
+"
+        );
+    }
+
+    #[test]
+    fn the_transcript_exports_as_golden_vtt() {
+        let (speakers, turns) = french_meeting();
+        let vtt = transcript_vtt(&Transcript {
+            title: Some("Point hebdo"),
+            started_at: at("2026-10-17T14:05:00+02:00"),
+            duration_ms: 3_732_000,
+            speakers: &speakers,
+            turns: &turns,
+        });
+        assert_eq!(
+            vtt,
+            "WEBVTT
+
+00:00:12.000 --> 00:00:15.000
+Me: Bonjour à tous, on commence ?
+
+00:00:19.000 --> 00:00:22.000
+Me: Premier point : le budget.
+
+00:00:41.000 --> 00:00:44.000
+Speaker 2: Oui, il est validé.
+
+00:20:03.000 --> 00:20:06.000
+Speaker 2: Et le planning glisse d’une semaine.
+
+01:01:40.000 --> 01:01:42.000
+Me: Merci, à jeudi.
+"
+        );
+    }
+
+    #[test]
+    fn subtitle_cues_preserve_milliseconds_overlaps_and_renamed_speakers() {
+        let speakers = vec![speaker("me", "Me"), speaker("s1", "Sam_K")];
+        let turns = vec![
+            turn("me", 5, 4_850, "Starting now."),
+            turn("s1", 4_200, 5_125, "Sounds good."),
+            turn("s2", 3_723_456, 3_725_009, "Fallback speaker key."),
+        ];
+        let transcript = Transcript {
+            title: None,
+            started_at: at("2026-10-17T14:05:00+02:00"),
+            duration_ms: 3_730_000,
+            speakers: &speakers,
+            turns: &turns,
+        };
+        assert_eq!(
+            transcript_srt(&transcript),
+            "1
+00:00:00,005 --> 00:00:04,850
+Me: Starting now.
+
+2
+00:00:04,200 --> 00:00:05,125
+Sam_K: Sounds good.
+
+3
+01:02:03,456 --> 01:02:05,009
+s2: Fallback speaker key.
+"
+        );
+        assert_eq!(
+            transcript_vtt(&transcript),
+            "WEBVTT
+
+00:00:00.005 --> 00:00:04.850
+Me: Starting now.
+
+00:00:04.200 --> 00:00:05.125
+Sam_K: Sounds good.
+
+01:02:03.456 --> 01:02:05.009
+s2: Fallback speaker key.
+"
+        );
+    }
+
+    #[test]
+    fn subtitle_cues_sanitize_edge_cases_and_escape_vtt_markup() {
+        let speakers = vec![speaker("s1", "A & B\n<dev>")];
+        let turns = vec![
+            turn("s1", -500, -100, "Line 1\r\n\r\n  Line 2  "),
+            turn("s1", 10_000, 10_000, "Zero length --> fixed <tag> & more"),
+            turn("s1", 15_000, 14_000, "   \n  "),
+            turn(PLACEHOLDER, 20_000, 25_000, ""),
+        ];
+        let transcript = Transcript {
+            title: None,
+            started_at: at("2026-10-17T14:05:00+02:00"),
+            duration_ms: 30_000,
+            speakers: &speakers,
+            turns: &turns,
+        };
+        assert_eq!(
+            transcript_srt(&transcript),
+            "1
+00:00:00,000 --> 00:00:00,001
+A & B <dev>: Line 1
+Line 2
+
+2
+00:00:10,000 --> 00:00:10,001
+A & B <dev>: Zero length --> fixed <tag> & more
+"
+        );
+        assert_eq!(
+            transcript_vtt(&transcript),
+            "WEBVTT
+
+00:00:00.000 --> 00:00:00.001
+A &amp; B &lt;dev&gt;: Line 1
+Line 2
+
+00:00:10.000 --> 00:00:10.001
+A &amp; B &lt;dev&gt;: Zero length --&gt; fixed &lt;tag&gt; &amp; more
+"
+        );
+    }
+
+    #[test]
+    fn empty_or_placeholder_only_transcripts_export_cleanly() {
+        let turns = vec![turn(PLACEHOLDER, 0, 10_000, "")];
+        let transcript = Transcript {
+            title: None,
+            started_at: at("2026-10-17T14:05:00+02:00"),
+            duration_ms: 10_000,
+            speakers: &[],
+            turns: &turns,
+        };
+        assert_eq!(transcript_srt(&transcript), "");
+        assert_eq!(transcript_vtt(&transcript), "WEBVTT\n");
     }
 }

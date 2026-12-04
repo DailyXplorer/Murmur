@@ -921,7 +921,12 @@
       "copy": "Copiar transcrição",
       "copied": "Transcrição copiada.",
       "copyError": "Não foi possível copiar a transcrição.",
-      "export": "Exportar como Markdown",
+      "export": "Exportar transcrição",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "Legendas SRT",
+        "vtt": "Legendas VTT"
+      },
       "exported": "Transcrição salva.",
       "exportError": "Não foi possível salvar a transcrição.",
       "renameSpeakers": "Renomear participantes",

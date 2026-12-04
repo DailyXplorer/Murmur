@@ -921,7 +921,12 @@
       "copy": "Copiar transcripción",
       "copied": "Transcripción copiada.",
       "copyError": "No se pudo copiar la transcripción.",
-      "export": "Exportar como Markdown",
+      "export": "Exportar transcripción",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "Subtítulos SRT",
+        "vtt": "Subtítulos VTT"
+      },
       "exported": "Transcripción guardada.",
       "exportError": "No se pudo guardar la transcripción.",
       "renameSpeakers": "Renombrar participantes",

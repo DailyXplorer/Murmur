@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { commands, type MeetingMarkdownKind } from "@/bindings";
+import {
+  commands,
+  type MeetingMarkdownKind,
+  type MeetingTranscriptFormat,
+} from "@/bindings";
 
 /**
  * Copy and Export for a tab: the backend writes the Markdown for both, so
@@ -31,5 +35,16 @@ export const useMeetingMarkdown = (id: number, kind: MeetingMarkdownKind) => {
     }
   };
 
-  return { copy, exportMarkdown };
+  const exportTranscript = async (format: MeetingTranscriptFormat) => {
+    try {
+      const result = await commands.exportMeetingTranscript(id, format);
+      if (result.status === "error") throw new Error(result.error);
+      if (result.data) toast.success(t("meetings.transcript.exported"));
+    } catch (error) {
+      console.error(`Failed to export the transcript as ${format}:`, error);
+      toast.error(t("meetings.transcript.exportError"));
+    }
+  };
+
+  return { copy, exportMarkdown, exportTranscript };
 };

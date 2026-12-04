@@ -1152,6 +1152,18 @@ async exportMeetingMarkdown(id: number, kind: MeetingMarkdownKind) : Promise<Res
     else return { status: "error", error: String(e) };
 }
 },
+/**
+ * Asks where to save the transcript in `format` (Markdown, SRT or VTT) and
+ * writes it there. Returns the path, or `None` when the user cancels.
+ */
+async exportMeetingTranscript(id: number, format: MeetingTranscriptFormat) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_meeting_transcript", { id, format }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async getMeetingCapabilities() : Promise<MeetingCapabilities> {
     return await TAURI_INVOKE("get_meeting_capabilities");
 },
@@ -1958,6 +1970,10 @@ export type MeetingStatus = "recording" |
  * Which tracks a meeting recorded.
  */
 export type MeetingTracks = "both" | "system" | "mic"
+/**
+ * Which file format a meeting's transcript is exported in.
+ */
+export type MeetingTranscriptFormat = "markdown" | "srt" | "vtt"
 /**
  * One bubble of the transcript. A `_system` speaker marks a part that
  * could not be transcribed.

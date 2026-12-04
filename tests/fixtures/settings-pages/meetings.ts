@@ -313,6 +313,14 @@ export const handleMeetingCommand = (
     case "delete_meeting_audio":
       if (meeting) Object.assign(meeting, { audio: "deleted", audio_bytes: 0 });
       return { handled: true, value: null };
+    case "export_meeting_transcript": {
+      const ext =
+        args.format === "srt" ? "srt" : args.format === "vtt" ? "vtt" : "md";
+      return {
+        handled: true,
+        value: `/Users/user/Documents/2025-10-08 Point hebdo.${ext}`,
+      };
+    }
     case "get_live_transcript":
       return {
         handled: true,

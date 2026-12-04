@@ -921,7 +921,12 @@
       "copy": "Transkript kopieren",
       "copied": "Transkript kopiert.",
       "copyError": "Das Transkript konnte nicht kopiert werden.",
-      "export": "Als Markdown exportieren",
+      "export": "Transkript exportieren",
+      "exportFormats": {
+        "markdown": "Markdown",
+        "srt": "SRT-Untertitel",
+        "vtt": "VTT-Untertitel"
+      },
       "exported": "Transkript gespeichert.",
       "exportError": "Das Transkript konnte nicht gespeichert werden.",
       "renameSpeakers": "Sprecher umbenennen",
