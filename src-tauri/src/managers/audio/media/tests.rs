@@ -29,8 +29,10 @@ impl MediaBackend for FakeBackend {
         }
         self.events.borrow_mut().push("pause".into());
         Some(PausedMedia {
+            #[cfg(target_os = "macos")]
             probe: PlaybackProbe::NowPlaying,
-            paused_at: Instant::now(),
+            #[cfg(target_os = "macos")]
+            paused_at: std::time::Instant::now(),
         })
     }
 

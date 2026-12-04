@@ -2,7 +2,9 @@ use crate::settings::{get_settings, MediaBehavior};
 use log::debug;
 use std::sync::atomic::Ordering;
 #[cfg(any(target_os = "macos", test))]
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(target_os = "macos")]
+use std::time::Instant;
 
 use super::*;
 
@@ -26,7 +28,7 @@ const VOLUME_CHANGE_TOLERANCE: f32 = 0.03;
 const MIN_STOP_OBSERVE_DELAY: Duration = Duration::from_millis(500);
 
 /// How playback was detected before Murmur sent a pause command.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PlaybackProbe {
     /// macOS 14+: non-Murmur media PIDs that had `kAudioProcessPropertyIsRunningOutput == 1`.
@@ -37,9 +39,9 @@ pub(super) enum PlaybackProbe {
 
 #[derive(Debug, Clone)]
 pub(super) struct PausedMedia {
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(target_os = "macos")]
     pub(super) probe: PlaybackProbe,
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(target_os = "macos")]
     pub(super) paused_at: Instant,
 }
 
