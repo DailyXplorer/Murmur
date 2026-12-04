@@ -18,6 +18,17 @@ pub fn get_default_settings() -> AppSettings {
         },
     );
     bindings.insert(
+        crate::actions::RAW_BINDING_ID.to_string(),
+        ShortcutBinding {
+            id: crate::actions::RAW_BINDING_ID.to_string(),
+            name: "Raw dictation".to_string(),
+            description: "Dictates without custom words, text formatting, or AI cleanup."
+                .to_string(),
+            default_binding: String::new(),
+            current_binding: String::new(),
+        },
+    );
+    bindings.insert(
         "cancel".to_string(),
         ShortcutBinding {
             id: "cancel".to_string(),

@@ -231,6 +231,10 @@
             "name": "Transcribe shortcut",
             "description": "Hold to talk and release to finish. Double-tap to record hands-free, then press once to stop."
           },
+          "transcribe_raw": {
+            "name": "Raw dictation shortcut",
+            "description": "Dictates without custom words, text formatting, or AI cleanup. Uses the same hold and double-tap gestures as the transcribe shortcut."
+          },
           "cancel": {
             "name": "Cancel shortcut",
             "description": "The keyboard shortcut to cancel the current recording."
@@ -472,6 +476,7 @@
       "noSpeech": "No speech was found in the recording.",
       "cleanupFailed": "AI cleanup was unavailable, so the raw transcript was pasted.",
       "shortDictation": "Short dictation, pasted right away without AI cleanup.",
+      "rawDictation": "Dictated without processing.",
       "showOriginal": "Show original transcript",
       "hideOriginal": "Hide original transcript",
       "retranscribeIn": "Transcribe again in a chosen language",

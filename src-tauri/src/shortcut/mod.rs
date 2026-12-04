@@ -881,4 +881,17 @@ mod tests {
         settings.meetings_enabled = true;
         assert!(!binding_registers(&settings, PASTE_BINDING_ID));
     }
+
+    #[test]
+    fn the_raw_dictation_shortcut_ships_unbound_and_registers_when_bound() {
+        let mut settings = crate::settings::get_default_settings();
+        let raw_id = crate::actions::RAW_BINDING_ID;
+        assert!(super::may_be_unbound(raw_id));
+        assert!(!binding_registers(&settings, raw_id));
+
+        bound(&mut settings, raw_id, "ctrl+shift+r");
+        assert!(binding_registers(&settings, raw_id));
+        let conflict = conflicting_binding(&settings, "transcribe", "ctrl+shift+r");
+        assert_eq!(conflict.map(|b| b.id.as_str()), Some(raw_id));
+    }
 }

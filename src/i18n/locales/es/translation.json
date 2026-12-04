@@ -231,6 +231,10 @@
             "name": "Atajo de transcripción",
             "description": "Mantén pulsado para hablar y suelta para terminar. Pulsa dos veces para grabar con manos libres y luego pulsa una vez para detener."
           },
+          "transcribe_raw": {
+            "name": "Atajo de dictado sin procesar",
+            "description": "Dicta sin palabras personalizadas, formato de texto ni limpieza con IA. Usa los mismos gestos (mantener o doble pulsación) que el atajo de transcripción."
+          },
           "cancel": {
             "name": "Atajo de cancelar",
             "description": "El atajo de teclado para cancelar la grabación actual."
@@ -472,6 +476,7 @@
       "noSpeech": "No se encontró voz en la grabación.",
       "cleanupFailed": "La limpieza con IA no estaba disponible, así que se pegó la transcripción sin procesar.",
       "shortDictation": "Dictado corto: se pegó al instante, sin limpieza con IA.",
+      "rawDictation": "Dictado sin procesar.",
       "showOriginal": "Mostrar transcripción original",
       "hideOriginal": "Ocultar transcripción original",
       "retranscribeIn": "Transcribir de nuevo en un idioma a elegir",

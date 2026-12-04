@@ -17,6 +17,15 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
+/// How much post-engine processing a dictation runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProcessingMode {
+    Standard,
+    /// Skips custom-word boosting/correction, stutter normalization, text
+    /// passes, and AI cleanup.
+    Raw,
+}
+
 /// Final dictation text plus how many dictionary replacements produced it.
 #[derive(Debug, Default)]
 pub struct Transcript {
@@ -25,6 +34,49 @@ pub struct Transcript {
     pub source: EngineUsed,
     /// The language the text passes ran in, if they ran.
     pub pass_language: Option<PassLanguage>,
+}
+
+fn boost_terms_for(settings: &AppSettings, mode: ProcessingMode) -> Vec<String> {
+    match mode {
+        ProcessingMode::Standard => boost_terms(&settings.custom_words),
+        ProcessingMode::Raw => Vec::new(),
+    }
+}
+
+/// Applies post-engine shaping for `mode`. Raw dictations keep the engine's
+/// words untouched (outer whitespace trimmed only).
+fn shape_transcript(
+    text: &str,
+    settings: &AppSettings,
+    source: EngineUsed,
+    mode: ProcessingMode,
+) -> Transcript {
+    match mode {
+        ProcessingMode::Raw => Transcript {
+            text: text.trim().to_string(),
+            dictionary_fixes: 0,
+            source,
+            pass_language: None,
+        },
+        ProcessingMode::Standard => {
+            let (processed, dictionary_fixes) = apply_custom_words_counted(
+                &normalize_transcription_output(text),
+                &settings.custom_words,
+                settings.word_correction_threshold,
+            );
+            let pass_language = text_passes::detect(&settings.selected_language, &processed);
+            let processed = match pass_language {
+                Some(language) => text_passes::before_cleanup(&processed, language),
+                None => processed,
+            };
+            Transcript {
+                text: processed,
+                dictionary_fixes,
+                source,
+                pass_language,
+            }
+        }
+    }
 }
 
 /// The stream of the recording being transcribed.
@@ -205,7 +257,7 @@ impl TranscriptionManager {
         audio: Arc<Vec<f32>>,
         operation: ProcessingOperation,
     ) -> Result<Transcript> {
-        self.transcribe_samples_in(audio, operation, None, None)
+        self.transcribe_samples_in(audio, operation, None, None, ProcessingMode::Standard)
             .await
     }
 
@@ -221,6 +273,7 @@ impl TranscriptionManager {
         operation: ProcessingOperation,
         language: Option<&str>,
         live: Option<LiveDictation>,
+        mode: ProcessingMode,
     ) -> Result<Transcript> {
         let _active_operation = self.requests.register(&operation)?;
         #[cfg(debug_assertions)]
@@ -253,7 +306,7 @@ impl TranscriptionManager {
 
         let local = self.app_handle.try_state::<Arc<LocalEngine>>();
         let local = local.as_deref().map(Arc::as_ref);
-        let terms = boost_terms(&settings.custom_words);
+        let terms = boost_terms_for(&settings, mode);
         let (text, source) = engine::transcribe(
             settings.transcription_engine,
             conditions,
@@ -277,28 +330,13 @@ impl TranscriptionManager {
             return Err(anyhow::anyhow!("Transcription cancelled"));
         }
 
-        let (processed, dictionary_fixes) = apply_custom_words_counted(
-            &normalize_transcription_output(&text),
-            &settings.custom_words,
-            settings.word_correction_threshold,
-        );
-        let pass_language = text_passes::detect(&settings.selected_language, &processed);
-        let processed = match pass_language {
-            Some(language) => text_passes::before_cleanup(&processed, language),
-            None => processed,
-        };
-
+        let transcript = shape_transcript(&text, &settings, source, mode);
         info!(
             "The {} engine produced {} characters",
-            source.engine.as_str(),
-            processed.len()
+            transcript.source.engine.as_str(),
+            transcript.text.len()
         );
-        Ok(Transcript {
-            text: processed,
-            dictionary_fixes,
-            source,
-            pass_language,
-        })
+        Ok(transcript)
     }
 
     fn conditions<'a>(&self, settings: &'a AppSettings) -> Conditions<'a> {
@@ -393,11 +431,16 @@ impl TranscriptionManager {
 
 #[cfg(test)]
 mod tests {
-    use super::{settle_without_engine, stream_or_upload, with_language, ActiveRequests};
+    use super::{
+        boost_terms_for, settle_without_engine, shape_transcript, stream_or_upload, with_language,
+        ActiveRequests, ProcessingMode,
+    };
+    use crate::audio_toolkit::text_passes::PassLanguage;
     use crate::codex_stream::fake_server::{closed, serve, started, transcript_failed, Script};
     use crate::codex_stream::{self, LiveDictation, Stop};
     use crate::codex_transcribe::tests::{serve_bodies, signed_in, TRANSCRIBED};
     use crate::codex_transcribe::{self, to_pcm16, uploaded};
+    use crate::engine::EngineUsed;
     use crate::settings::get_default_settings;
     use crate::{OperationId, ProcessingOperation};
     use std::time::Duration;
@@ -614,5 +657,48 @@ mod tests {
 
         assert!(text.unwrap_err().to_string().contains("cancelled"));
         assert!(uploads.is_empty());
+    }
+
+    #[test]
+    fn raw_mode_skips_dictionary_stutters_text_passes_and_boost_terms() {
+        let mut settings = get_default_settings();
+        settings.selected_language = "en".to_string();
+        settings.custom_words = vec!["Murmur".to_string(), "Kubernetes".to_string()];
+
+        assert_eq!(
+            boost_terms_for(&settings, ProcessingMode::Standard),
+            vec!["Murmur".to_string(), "Kubernetes".to_string()]
+        );
+        assert!(boost_terms_for(&settings, ProcessingMode::Raw).is_empty());
+
+        let spoken = "  um open quote hello close quote murmur no no no  ";
+        let standard = shape_transcript(
+            spoken,
+            &settings,
+            EngineUsed::default(),
+            ProcessingMode::Standard,
+        );
+        assert_eq!(standard.text, "“hello” Murmur no");
+        assert_eq!(standard.dictionary_fixes, 1);
+        assert_eq!(standard.pass_language, Some(PassLanguage::En));
+
+        let raw = shape_transcript(
+            spoken,
+            &settings,
+            EngineUsed::default(),
+            ProcessingMode::Raw,
+        );
+        assert_eq!(raw.text, "um open quote hello close quote murmur no no no");
+        assert_eq!(raw.dictionary_fixes, 0);
+        assert_eq!(raw.pass_language, None);
+
+        // Issue #481 acceptance phrase stays untouched.
+        let phrase = shape_transcript(
+            "um open quote hello",
+            &settings,
+            EngineUsed::default(),
+            ProcessingMode::Raw,
+        );
+        assert_eq!(phrase.text, "um open quote hello");
     }
 }

@@ -501,9 +501,36 @@ fn a_binding_removed_by_a_release_is_dropped_and_missing_ones_are_added() {
             "meeting_paste_new",
             "meeting_toggle",
             "paste_last",
-            "transcribe"
+            "transcribe",
+            "transcribe_raw"
         ]
     );
+}
+
+#[test]
+fn raw_dictation_shortcut_ships_unbound_and_stays_valid_when_empty() {
+    let defaults = get_default_settings();
+    let raw = &defaults.bindings[crate::actions::RAW_BINDING_ID];
+    assert!(raw.default_binding.is_empty());
+    assert!(raw.current_binding.is_empty());
+
+    let (parsed, updated) = parse_stored_settings(&default_settings_json());
+    assert!(!updated);
+    assert!(parsed.bindings[crate::actions::RAW_BINDING_ID]
+        .current_binding
+        .is_empty());
+
+    // An older store without `transcribe_raw` backfills it unbound.
+    let mut older = default_settings_json();
+    older["bindings"]
+        .as_object_mut()
+        .unwrap()
+        .remove(crate::actions::RAW_BINDING_ID);
+    let (migrated, updated) = parse_stored_settings(&older);
+    assert!(updated);
+    assert!(migrated.bindings[crate::actions::RAW_BINDING_ID]
+        .current_binding
+        .is_empty());
 }
 
 #[test]
