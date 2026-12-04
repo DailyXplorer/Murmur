@@ -44,6 +44,7 @@
     "overlayNotPasted": "There was no text field to paste into.",
     "overlayMicDisconnected": "Recording stopped early: your microphone disconnected.",
     "overlayCancelled": "Dictation cancelled",
+    "overlayConfirmCancel": "Press {{shortcut}} again to cancel",
     "overlayRestore": "Restore",
     "restoreCancelled": "Restore cancelled dictation ({{duration}})",
     "callRecordQuestion": "Record this meeting?",

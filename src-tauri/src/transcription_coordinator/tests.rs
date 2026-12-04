@@ -1,12 +1,31 @@
 use super::*;
 
 fn recording_stage(deadline: Instant) -> Stage {
+    recording_stage_started(
+        deadline
+            .checked_sub(MAX_RECORDING_DURATION)
+            .unwrap_or(deadline),
+        deadline,
+    )
+}
+
+fn recording_stage_started(started_at: Instant, deadline: Instant) -> Stage {
     Stage::Recording(ActiveRecording {
         binding_id: "transcribe".to_string(),
         hotkey_string: "CLI".to_string(),
+        started_at,
         deadline,
         limit_warned: false,
+        cancel_confirm: None,
     })
+}
+
+fn processing_stage(id: u64, confirm_cancel: bool) -> Stage {
+    Stage::Processing {
+        operation: ProcessingOperation::new(OperationId(id)),
+        confirm_cancel,
+        cancel_confirm: None,
+    }
 }
 
 fn pending_start(deadline: Instant) -> PendingStart {
@@ -30,9 +49,7 @@ fn remote_cancel_after_toggle_returns_the_coordinator_to_idle() {
 
 #[test]
 fn processing_cancel_returns_to_idle_while_audio_is_still_stopping() {
-    let mut stage = Stage::Processing {
-        operation: ProcessingOperation::new(OperationId(1)),
-    };
+    let mut stage = processing_stage(1, false);
 
     finish_cancel(&mut stage, &mut None);
 
@@ -43,7 +60,11 @@ fn processing_cancel_returns_to_idle_while_audio_is_still_stopping() {
 fn late_cancel_waits_for_paste_release_before_admitting_another_recording() {
     let operation = ProcessingOperation::new(OperationId(1));
     assert!(operation.try_enter_paste().is_some());
-    let stage = Stage::Processing { operation };
+    let stage = Stage::Processing {
+        operation,
+        confirm_cancel: false,
+        cancel_confirm: None,
+    };
 
     assert!(!request_cancel(&stage));
     assert!(matches!(stage, Stage::Processing { .. }));
@@ -56,10 +77,12 @@ fn restore_is_ignored_unless_the_coordinator_is_idle() {
 
     assert!(admits_restore(&Stage::Idle));
     assert!(!admits_restore(&recording_stage(Instant::now())));
+    assert!(!admits_restore(&processing_stage(2, false)));
     assert!(!admits_restore(&Stage::Processing {
-        operation: ProcessingOperation::new(OperationId(2)),
+        operation,
+        confirm_cancel: false,
+        cancel_confirm: None,
     }));
-    assert!(!admits_restore(&Stage::Processing { operation }));
 }
 
 /// `begin_shutdown` needs a live app, so this pins its calls instead: the
@@ -84,7 +107,11 @@ fn the_tray_quit_closes_the_cancelled_dictation_before_it_cancels() {
 fn quit_waits_for_a_fake_modifier_release_receipt() {
     let operation = ProcessingOperation::new(OperationId(1));
     assert!(operation.try_enter_paste().is_some());
-    let stage = Stage::Processing { operation };
+    let stage = Stage::Processing {
+        operation,
+        confirm_cancel: false,
+        cancel_confirm: None,
+    };
     assert!(!request_cancel(&stage));
 
     let drain = Arc::new(ShutdownDrain::new());
@@ -109,9 +136,7 @@ fn quit_waits_for_a_fake_modifier_release_receipt() {
 fn stale_completion_cannot_finish_a_later_operation() {
     let first = OperationId(1);
     let second = OperationId(2);
-    let stage = Stage::Processing {
-        operation: ProcessingOperation::new(second),
-    };
+    let stage = processing_stage(second.0, false);
 
     assert!(!is_current_processing(&stage, first));
     assert!(is_current_processing(&stage, second));
@@ -197,12 +222,7 @@ fn a_gesture_outlives_neither_its_recording_nor_its_queued_start() {
         Some(&pending_start(now))
     ));
     assert!(!gesture_has_recording(&Stage::Idle, None));
-    assert!(!gesture_has_recording(
-        &Stage::Processing {
-            operation: ProcessingOperation::new(OperationId(1)),
-        },
-        None
-    ));
+    assert!(!gesture_has_recording(&processing_stage(1, false), None));
 }
 
 /// Feeds the queue through `next_step` the way `Worker::run` does, at a
@@ -311,9 +331,7 @@ fn raw_binding_shares_the_dictation_coordinator_and_active_recordings_ignore_the
         None,
         crate::actions::RAW_BINDING_ID
     ));
-    let processing = Stage::Processing {
-        operation: ProcessingOperation::new(OperationId(1)),
-    };
+    let processing = processing_stage(1, false);
     assert!(accepts_key(&processing, None, "transcribe"));
     assert!(accepts_key(
         &processing,
@@ -342,8 +360,10 @@ fn raw_binding_shares_the_dictation_coordinator_and_active_recordings_ignore_the
     let raw_stage = Stage::Recording(ActiveRecording {
         binding_id: crate::actions::RAW_BINDING_ID.to_string(),
         hotkey_string: "Option+Shift+Space".to_string(),
+        started_at: now,
         deadline: now + MAX_RECORDING_DURATION,
         limit_warned: false,
+        cancel_confirm: None,
     });
     assert!(accepts_key(
         &raw_stage,
@@ -351,4 +371,146 @@ fn raw_binding_shares_the_dictation_coordinator_and_active_recordings_ignore_the
         crate::actions::RAW_BINDING_ID
     ));
     assert!(!accepts_key(&raw_stage, None, "transcribe"));
+}
+
+#[test]
+fn short_recording_cancels_on_first_escape() {
+    let t0 = Instant::now();
+    let mut stage = recording_stage_started(t0, t0 + MAX_RECORDING_DURATION);
+
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, t0 + Duration::from_secs(5), true),
+        CancelShortcutDecision::CancelNow
+    );
+    assert_eq!(
+        decide_cancel_shortcut(
+            &mut stage,
+            t0 + LONG_CANCEL_THRESHOLD - Duration::from_millis(1),
+            true
+        ),
+        CancelShortcutDecision::CancelNow
+    );
+    assert_eq!(cancel_confirm_deadline(&stage), None);
+}
+
+#[test]
+fn long_recording_requires_two_escapes_within_confirmation_window() {
+    let t0 = Instant::now();
+    let mut stage = recording_stage_started(t0, t0 + MAX_RECORDING_DURATION);
+
+    let first = t0 + Duration::from_secs(15);
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, first, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    let expires = first + CANCEL_CONFIRM_WINDOW;
+    assert_eq!(cancel_confirm_deadline(&stage), Some(expires));
+    assert_eq!(next_deadline(&stage, Gesture::Idle, None), Some(expires));
+
+    // A key bounce right after arming does not confirm the cancel.
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, first + Duration::from_millis(10), true),
+        CancelShortcutDecision::IgnoreBounce
+    );
+    assert_eq!(cancel_confirm_deadline(&stage), Some(expires));
+
+    // A second press inside the confirmation window cancels immediately.
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, first + Duration::from_secs(1), true),
+        CancelShortcutDecision::CancelNow
+    );
+    assert_eq!(cancel_confirm_deadline(&stage), None);
+}
+
+#[test]
+fn expired_confirmation_clears_and_a_later_escape_asks_again() {
+    let t0 = Instant::now();
+    let mut stage = recording_stage_started(t0, t0 + MAX_RECORDING_DURATION);
+
+    let first = t0 + LONG_CANCEL_THRESHOLD;
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, first, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    let expires = first + CANCEL_CONFIRM_WINDOW;
+
+    assert!(!take_due_cancel_confirm_expiry(
+        &mut stage,
+        expires - Duration::from_millis(1)
+    ));
+    assert!(take_due_cancel_confirm_expiry(&mut stage, expires));
+    assert!(!take_due_cancel_confirm_expiry(&mut stage, expires));
+    assert_eq!(cancel_confirm_deadline(&stage), None);
+
+    // Another Escape after expiry asks once again rather than cancelling.
+    let later = expires + Duration::from_secs(2);
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, later, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    assert_eq!(
+        cancel_confirm_deadline(&stage),
+        Some(later + CANCEL_CONFIRM_WINDOW)
+    );
+}
+
+#[test]
+fn escape_after_window_elapsed_before_expiry_tick_asks_again() {
+    let t0 = Instant::now();
+    let mut stage = recording_stage_started(t0, t0 + MAX_RECORDING_DURATION);
+
+    let first = t0 + Duration::from_secs(12);
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, first, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    let at_expiry = first + CANCEL_CONFIRM_WINDOW;
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, at_expiry, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    assert_eq!(
+        cancel_confirm_deadline(&stage),
+        Some(at_expiry + CANCEL_CONFIRM_WINDOW)
+    );
+}
+
+#[test]
+fn disabled_overlay_cancels_long_dictation_immediately() {
+    let t0 = Instant::now();
+    let mut stage = recording_stage_started(t0, t0 + MAX_RECORDING_DURATION);
+
+    assert_eq!(
+        decide_cancel_shortcut(&mut stage, t0 + Duration::from_secs(15), false),
+        CancelShortcutDecision::CancelNow
+    );
+    assert_eq!(cancel_confirm_deadline(&stage), None);
+}
+
+#[test]
+fn processing_stage_confirms_only_for_long_dictations() {
+    let t0 = Instant::now();
+    let mut short = processing_stage(1, false);
+    assert_eq!(
+        decide_cancel_shortcut(&mut short, t0, true),
+        CancelShortcutDecision::CancelNow
+    );
+
+    let mut long = processing_stage(2, true);
+    assert_eq!(
+        decide_cancel_shortcut(&mut long, t0, true),
+        CancelShortcutDecision::AskConfirm
+    );
+    assert_eq!(
+        decide_cancel_shortcut(&mut long, t0 + Duration::from_millis(500), true),
+        CancelShortcutDecision::CancelNow
+    );
+}
+
+#[test]
+fn cancel_shortcut_queues_distinct_command_from_direct_cancel() {
+    let (tx, rx) = mpsc::channel();
+    let now = Instant::now();
+    assert!(queue_cancel_shortcut(&tx, now).is_ok());
+    assert!(matches!(rx.try_recv(), Ok(Command::CancelShortcut { at }) if at == now));
 }

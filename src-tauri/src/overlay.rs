@@ -31,6 +31,7 @@ use meeting_notice::MeetingNews;
 pub use meeting_notice::{announce_meeting, meeting_updated, settings_meeting_changed};
 
 mod call_prompt;
+mod cancel_confirm;
 mod live_text;
 mod notices;
 mod placement;
@@ -38,6 +39,8 @@ mod recording;
 
 use call_prompt::*;
 pub use call_prompt::{hide_call_prompt, show_call_prompt};
+use cancel_confirm::*;
+pub use cancel_confirm::{clear_cancel_confirm_overlay, show_cancel_confirm_overlay};
 pub(crate) use live_text::listener as live_text_listener;
 use live_text::*;
 pub(crate) use notices::copy_held_notice;
@@ -278,6 +281,7 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
         return;
     }
     let generation = OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    CANCEL_CONFIRM_EPOCH.fetch_add(1, Ordering::SeqCst);
     let epoch = DictationEpoch(DICTATION_EPOCH.fetch_add(1, Ordering::SeqCst) + 1);
     let recording = recording_shown(state, epoch, recording_epoch());
     RECORDING_EPOCH.store(recording.0, Ordering::SeqCst);

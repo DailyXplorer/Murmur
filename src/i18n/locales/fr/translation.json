@@ -44,6 +44,7 @@
     "overlayNotPasted": "Il n’y avait pas de champ de texte où coller.",
     "overlayMicDisconnected": "L'enregistrement s'est arrêté : votre micro s'est déconnecté.",
     "overlayCancelled": "Dictée annulée",
+    "overlayConfirmCancel": "Appuyez encore sur {{shortcut}} pour annuler",
     "overlayRestore": "Restaurer",
     "restoreCancelled": "Restaurer la dictée annulée ({{duration}})",
     "callRecordQuestion": "Enregistrer cette réunion ?",

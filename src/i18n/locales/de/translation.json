@@ -44,6 +44,7 @@
     "overlayNotPasted": "Es gab kein Textfeld zum Einfügen.",
     "overlayMicDisconnected": "Die Aufnahme wurde vorzeitig beendet: Dein Mikrofon wurde getrennt.",
     "overlayCancelled": "Diktat abgebrochen",
+    "overlayConfirmCancel": "Drücke {{shortcut}} erneut zum Abbrechen",
     "overlayRestore": "Wiederherstellen",
     "restoreCancelled": "Abgebrochenes Diktat wiederherstellen ({{duration}})",
     "callRecordQuestion": "Dieses Meeting aufnehmen?",
