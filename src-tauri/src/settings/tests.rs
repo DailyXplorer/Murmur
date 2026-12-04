@@ -672,6 +672,35 @@ fn settings_saved_before_audio_retention_keep_meeting_audio() {
 }
 
 #[test]
+fn media_during_dictation_defaults_to_off_and_round_trips_all_choices() {
+    let mut stored = default_settings_json();
+    stored
+        .as_object_mut()
+        .unwrap()
+        .remove("media_during_dictation");
+
+    let (settings, _) = parse_stored_settings(&stored);
+    assert_eq!(settings.media_during_dictation, MediaBehavior::Off);
+    assert_eq!(
+        get_default_settings().media_during_dictation,
+        MediaBehavior::Off
+    );
+
+    for (sent, mode) in [
+        ("off", MediaBehavior::Off),
+        ("pause", MediaBehavior::Pause),
+        ("lower_volume", MediaBehavior::LowerVolume),
+    ] {
+        stored["media_during_dictation"] = serde_json::json!(sent);
+        assert_eq!(
+            parse_stored_settings(&stored).0.media_during_dictation,
+            mode
+        );
+        assert_eq!(serde_json::to_value(mode).unwrap(), sent);
+    }
+}
+
+#[test]
 fn a_stored_shortcut_the_hotkey_parser_rejects_is_reset_to_its_default() {
     let mut stored = default_settings_json();
     stored["bindings"]["cancel"]["current_binding"] = serde_json::json!("page up");

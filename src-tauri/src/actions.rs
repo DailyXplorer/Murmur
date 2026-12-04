@@ -78,9 +78,15 @@ struct TranscriptionErrorEvent {
 struct FinishGuard {
     app: AppHandle,
     operation: ProcessingOperation,
+    media_session: Option<u64>,
 }
 impl Drop for FinishGuard {
     fn drop(&mut self) {
+        if let Some(session) = self.media_session {
+            if let Some(audio) = self.app.try_state::<Arc<AudioRecordingManager>>() {
+                audio.restore_media_for(session);
+            }
+        }
         if let Some(c) = self.app.try_state::<TranscriptionCoordinator>() {
             c.notify_processing_finished(self.operation.id());
         }
@@ -359,6 +365,7 @@ impl ShortcutAction for TranscribeAction {
                     if rm_clone.is_recording_readiness_current(generation) {
                         play_feedback_sound_blocking(&app_clone, SoundType::Start);
                     }
+                    rm_clone.apply_media(generation);
                     rm_clone.apply_mute(generation);
                 });
             }
@@ -428,7 +435,9 @@ impl ShortcutAction for TranscribeAction {
         show_transcribing_overlay(app);
 
         // Unmute before playing audio feedback so the stop sound is audible
-        app.state::<Arc<AudioRecordingManager>>().remove_mute();
+        let audio = app.state::<Arc<AudioRecordingManager>>();
+        audio.remove_mute();
+        let media_session = audio.current_recording_session();
 
         play_feedback_sound(app, SoundType::Stop);
 
@@ -438,6 +447,7 @@ impl ShortcutAction for TranscribeAction {
             Input::Recording {
                 binding_id: binding_id.to_string(),
             },
+            Some(media_session),
         );
 
         debug!(
@@ -468,7 +478,7 @@ pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kep
     change_tray_icon(app, TrayIconState::Transcribing);
     show_transcribing_overlay(app);
     shortcut::register_cancel_shortcut(app);
-    TranscribeAction::run_pipeline(app, operation, Input::Restored(kept));
+    TranscribeAction::run_pipeline(app, operation, Input::Restored(kept), None);
 }
 
 /// The engine needs more than a second of audio, so a shorter capture is
@@ -510,7 +520,12 @@ fn keep_cancelled(
 }
 
 impl TranscribeAction {
-    fn run_pipeline(app: &AppHandle, operation: ProcessingOperation, input: Input) {
+    fn run_pipeline(
+        app: &AppHandle,
+        operation: ProcessingOperation,
+        input: Input,
+        media_session: Option<u64>,
+    ) {
         let ah = app.clone();
         let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
         let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
@@ -525,6 +540,7 @@ impl TranscribeAction {
             let _guard = FinishGuard {
                 app: ah.clone(),
                 operation: operation.clone(),
+                media_session,
             };
             debug!("Starting async transcription task");
 
@@ -825,6 +841,12 @@ impl TranscribeAction {
                                         false
                                     }
                                 };
+                                // Resume paused media or restore lowered volume
+                                // right after the paste finishes, without
+                                // waiting for WAV settlement or history save.
+                                if let Some(session) = media_session {
+                                    rm.restore_media_for(session);
+                                }
                                 // Only a delivered dictation counts: the
                                 // frontmost app is then the one that got it.
                                 if delivered {

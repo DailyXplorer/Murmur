@@ -35,6 +35,7 @@ permissions = [
   "allow-suspend-all-bindings",
   "allow-resume-all-bindings",
   "allow-change-mute-while-recording-setting",
+  "allow-change-media-during-dictation-setting",
   "allow-change-leading-space-setting",
   "allow-change-append-trailing-space-setting",
   "allow-change-lazy-stream-close-setting",

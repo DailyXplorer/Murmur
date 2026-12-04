@@ -101,6 +101,8 @@ pub struct AppSettings {
     pub auto_submit_key: AutoSubmitKey,
     #[serde(default)]
     pub mute_while_recording: bool,
+    #[serde(default)]
+    pub media_during_dictation: MediaBehavior,
     #[serde(default = "default_leading_space")]
     pub leading_space: bool,
     #[serde(default)]

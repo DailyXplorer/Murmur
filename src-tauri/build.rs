@@ -31,6 +31,7 @@ const APP_COMMANDS: &[&str] = &[
     "suspend_all_bindings",
     "resume_all_bindings",
     "change_mute_while_recording_setting",
+    "change_media_during_dictation_setting",
     "change_leading_space_setting",
     "change_append_trailing_space_setting",
     "change_lazy_stream_close_setting",
