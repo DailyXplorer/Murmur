@@ -66,7 +66,7 @@ fn fillers_corpus_en() {
 
 #[test]
 fn fillers_corpus_fr() {
-    let pass = |text: &str| before_cleanup(text, PassLanguage::Fr);
+    let pass = |text: &str| before_cleanup(text, PassLanguage::FR);
     check(
         pass,
         &[
@@ -119,7 +119,7 @@ fn fillers_corpus_fr() {
 #[test]
 fn breaks_corpus() {
     let en = |text: &str| before_cleanup(text, PassLanguage::En);
-    let fr = |text: &str| before_cleanup(text, PassLanguage::Fr);
+    let fr = |text: &str| before_cleanup(text, PassLanguage::FR);
     check(
         en,
         &[
@@ -210,7 +210,7 @@ fn breaks_corpus() {
 #[test]
 fn punctuation_corpus() {
     let en = |text: &str| raw_only(text, PassLanguage::En);
-    let fr = |text: &str| raw_only(text, PassLanguage::Fr);
+    let fr = |text: &str| raw_only(text, PassLanguage::FR);
     check(
         en,
         &[
@@ -312,7 +312,7 @@ fn punctuation_corpus() {
 #[test]
 fn symbols_corpus() {
     let en = |text: &str| before_cleanup(text, PassLanguage::En);
-    let fr = |text: &str| before_cleanup(text, PassLanguage::Fr);
+    let fr = |text: &str| before_cleanup(text, PassLanguage::FR);
     check(
         en,
         &[
@@ -434,7 +434,7 @@ fn symbols_corpus() {
 #[test]
 fn quotes_corpus() {
     let en = |text: &str| before_cleanup(text, PassLanguage::En);
-    let fr = |text: &str| before_cleanup(text, PassLanguage::Fr);
+    let fr = |text: &str| before_cleanup(text, PassLanguage::FR);
     check(
         en,
         &[
@@ -539,7 +539,7 @@ fn symbols_and_punctuation_compose() {
     assert_eq!(
         run(
             "écris jean arobase exemple virgule puis hashtag lancement",
-            PassLanguage::Fr
+            PassLanguage::FR
         ),
         "écris jean@exemple, puis #lancement"
     );
@@ -550,7 +550,39 @@ fn detect_uses_setting_first() {
     let french = "je pense que la réunion est demain et que les notes sont prêtes";
     assert_eq!(detect("en", french), Some(PassLanguage::En));
     assert_eq!(detect("en-US", french), Some(PassLanguage::En));
-    assert_eq!(detect("fr", "the cat and the dog"), Some(PassLanguage::Fr));
+    assert_eq!(detect("fr", "the cat and the dog"), Some(PassLanguage::FR));
+    assert_eq!(
+        detect("fr-FR", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Standard))
+    );
+    assert_eq!(
+        detect("fr-BE", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Standard))
+    );
+    assert_eq!(
+        detect("fr-CA", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Canada))
+    );
+    assert_eq!(
+        detect("fr_ca", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Canada))
+    );
+    assert_eq!(
+        detect("fr-Latn-CA", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Canada))
+    );
+    assert_eq!(
+        detect("fr-CH", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Switzerland))
+    );
+    assert_eq!(
+        detect("fr_CH", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Switzerland))
+    );
+    assert_eq!(
+        detect("fr-FR-u-ca-gregory", "the cat and the dog"),
+        Some(PassLanguage::Fr(FrenchVariant::Standard))
+    );
     assert_eq!(detect("de", french), None);
     assert_eq!(detect("zh-Hans", french), None);
 }
@@ -566,7 +598,7 @@ fn detect_auto_votes_on_stopwords() {
     );
     assert_eq!(
         detect("auto", "Je pense que la réunion est demain, c'est pas sûr"),
-        Some(PassLanguage::Fr)
+        Some(PassLanguage::FR)
     );
     assert_eq!(detect("auto", "the end"), None, "fewer than 3 hits");
     assert_eq!(

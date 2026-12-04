@@ -59,7 +59,7 @@ const FR_NUMBERS: &[&str] = &[
 pub(super) fn apply(words: &mut Words, language: PassLanguage) {
     let marks = match language {
         PassLanguage::En => EN,
-        PassLanguage::Fr => FR,
+        PassLanguage::Fr(_) => FR,
     };
     let mut index = 1;
     while index < words.items.len() {
@@ -76,7 +76,7 @@ pub(super) fn apply(words: &mut Words, language: PassLanguage) {
             index += 1;
             continue;
         };
-        let space_before = language == PassLanguage::Fr && matches!(*mark, "?" | "!");
+        let space_before = language.is_fr() && matches!(*mark, "?" | "!");
         words.splice(index, index + phrase.len(), |before, after, has_next| {
             let before = before.trim_end_matches([' ', '\t', ',', '.', ';', ':', '!', '?']);
             let after = after.trim_start_matches([' ', '\t', ',', '.', ';', ':']);
@@ -99,7 +99,7 @@ fn decimal(words: &Words, index: usize, len: usize, language: PassLanguage) -> b
     let number = |at: Option<usize>| {
         at.and_then(|at| words.key(at)).is_some_and(|word| {
             word.chars().all(|c| c.is_ascii_digit())
-                || (language == PassLanguage::Fr && FR_NUMBERS.contains(&word.as_str()))
+                || (language.is_fr() && FR_NUMBERS.contains(&word.as_str()))
         })
     };
     number(index.checked_sub(1)) && number(Some(index + len))

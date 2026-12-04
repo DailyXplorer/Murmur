@@ -40,7 +40,7 @@ const FR: &[Command] = &[
 pub(super) fn apply(words: &mut Words, language: PassLanguage) {
     let commands = match language {
         PassLanguage::En => EN,
-        PassLanguage::Fr => FR,
+        PassLanguage::Fr(_) => FR,
     };
     let mut index = 0;
     while index < words.items.len() {

@@ -127,7 +127,7 @@ const EN_OBJECT_STARTS: &[&str] = &[
 pub(super) fn apply(words: &mut Words, language: PassLanguage) {
     let symbols = match language {
         PassLanguage::En => EN,
-        PassLanguage::Fr => FR,
+        PassLanguage::Fr(_) => FR,
     };
     let mut index = 0;
     while index < words.items.len() {
@@ -156,7 +156,7 @@ fn fires(words: &Words, index: usize, symbol: &Symbol, language: PassLanguage) -
     }
     let (named, articles) = match language {
         PassLanguage::En => (EN_NAMED, EN_ARTICLES),
-        PassLanguage::Fr => (FR_NAMED, FR_ARTICLES),
+        PassLanguage::Fr(_) => (FR_NAMED, FR_ARTICLES),
     };
     if words
         .key(next)
@@ -208,7 +208,7 @@ fn has_word_before(words: &Words, index: usize) -> bool {
 pub(super) fn after_article(words: &Words, index: usize, language: PassLanguage) -> bool {
     let articles = match language {
         PassLanguage::En => EN_ARTICLES,
-        PassLanguage::Fr => FR_ARTICLES,
+        PassLanguage::Fr(_) => FR_ARTICLES,
     };
     index > 0
         && only_spaces(words, index)
