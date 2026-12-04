@@ -1,13 +1,14 @@
 use super::{
     captured_audio, cleanup_plan, complete_unless_cancelled, context_reads, deliver, language_for,
-    pad_short_capture, paste_outcome_commits_history, settle_wav, CleanupPlan, PendingWav,
-    SHORT_DICTATION_WORDS,
+    pad_short_capture, paste_outcome_commits_history, processing_mode_for, raw_output, settle_wav,
+    CleanupPlan, PendingWav, ACTION_MAP, RAW_BINDING_ID, SHORT_DICTATION_WORDS,
 };
 use crate::audio_toolkit::text_passes::PassLanguage;
 use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
 use crate::clipboard::PasteOutcome;
 use crate::field_excerpt::FieldExcerpt;
 use crate::insights::categories::AppCategory;
+use crate::managers::transcription::ProcessingMode;
 use crate::settings::{get_default_settings, AppSettings, CategoryStyle, DictationStyle};
 use crate::window_names::{ContextReads, WindowContext};
 use std::cell::Cell;
@@ -64,7 +65,7 @@ fn the_window_is_read_only_with_cleanup_and_the_setting_on() {
         settings.window_names_enabled = setting;
         settings.ai_cleanup_enabled = cleanup;
         assert_eq!(
-            context_reads(&settings),
+            context_reads(&settings, ProcessingMode::Standard),
             ContextReads {
                 kind: false,
                 names: read,
@@ -406,34 +407,88 @@ fn plan_for(settings: &AppSettings, text: &str, category: AppCategory) -> Cleanu
 #[test]
 fn a_dictation_reads_the_kind_of_app_only_when_a_kind_has_a_style() {
     let mut settings = get_default_settings();
-    assert!(!context_reads(&settings).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
 
     settings
         .category_styles
         .insert(AppCategory::Emails, CategoryStyle::Formal);
-    assert!(context_reads(&settings).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
 
     // The window names switch does not gate it: the kind is not window text.
     settings.window_names_enabled = false;
-    assert!(context_reads(&settings).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
 
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
 }
 
 #[test]
 fn a_language_for_a_kind_of_app_reads_the_kind_even_without_cleanup() {
     let mut settings = get_default_settings();
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
 
     settings
         .category_languages
         .insert(AppCategory::Coding, "en".to_string());
-    let reads = context_reads(&settings);
+    let reads = context_reads(&settings, ProcessingMode::Standard);
     assert!(reads.kind);
     // The language needs no window text.
     assert!(!reads.names && !reads.field);
+}
+
+#[test]
+fn raw_dictation_skips_cleanup_window_reads_but_keeps_category_languages() {
+    let mut settings = get_default_settings();
+    settings.window_names_enabled = true;
+    settings.ai_cleanup_enabled = true;
+    settings
+        .category_styles
+        .insert(AppCategory::Emails, CategoryStyle::Formal);
+
+    assert_eq!(
+        context_reads(&settings, ProcessingMode::Raw),
+        ContextReads {
+            names: false,
+            field: false,
+            kind: false,
+        }
+    );
+
+    settings
+        .category_languages
+        .insert(AppCategory::Coding, "en".to_string());
+    assert_eq!(
+        context_reads(&settings, ProcessingMode::Raw),
+        ContextReads {
+            names: false,
+            field: false,
+            kind: true,
+        }
+    );
+}
+
+#[test]
+fn raw_dictation_output_keeps_text_verbatim_and_marks_history_raw() {
+    let processed = raw_output("um open quote hello comma world".to_string());
+    assert_eq!(
+        processed,
+        ProcessedText {
+            text: "um open quote hello comma world".to_string(),
+            raw: "um open quote hello comma world".to_string(),
+            cleanup: Some(CleanupOutcome::Raw),
+        }
+    );
+
+    let empty = raw_output("   ".to_string());
+    assert_eq!(empty.cleanup, None);
+}
+
+#[test]
+fn raw_binding_is_registered_and_selects_raw_processing() {
+    assert!(ACTION_MAP.contains_key(RAW_BINDING_ID));
+    assert_eq!(processing_mode_for(RAW_BINDING_ID), ProcessingMode::Raw);
+    assert_eq!(processing_mode_for("transcribe"), ProcessingMode::Standard);
 }
 
 #[test]

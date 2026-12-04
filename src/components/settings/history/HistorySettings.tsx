@@ -763,6 +763,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {t("settings.history.shortDictation")}
         </p>
       )}
+      {!retrying && entry.cleanup === "raw" && (
+        <p className="-mt-3 text-xs text-text/50">
+          {t("settings.history.rawDictation")}
+        </p>
+      )}
       {!retrying && original && (
         <div className="-mt-3 flex flex-col gap-1">
           <button

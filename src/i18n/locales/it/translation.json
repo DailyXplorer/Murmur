@@ -231,6 +231,10 @@
             "name": "Scorciatoia trascrizione",
             "description": "Tieni premuto per parlare e rilascia per terminare. Premi due volte per registrare a mani libere, poi premi una volta per fermare."
           },
+          "transcribe_raw": {
+            "name": "Scorciatoia dettatura grezza",
+            "description": "Detta senza parole personalizzate, formattazione del testo né pulizia IA. Usa gli stessi gesti (tieni premuto o doppio tocco) della scorciatoia trascrizione."
+          },
           "cancel": {
             "name": "Scorciatoia annulla",
             "description": "La scorciatoia da tastiera per annullare la registrazione in corso."
@@ -472,6 +476,7 @@
       "noSpeech": "Nessun parlato rilevato nella registrazione.",
       "cleanupFailed": "La pulizia IA non era disponibile, quindi è stata incollata la trascrizione grezza.",
       "shortDictation": "Dettatura breve: incollata subito, senza pulizia IA.",
+      "rawDictation": "Dettato senza elaborazione.",
       "showOriginal": "Mostra trascrizione originale",
       "hideOriginal": "Nascondi trascrizione originale",
       "retranscribeIn": "Trascrivi di nuovo in una lingua a scelta",

@@ -231,6 +231,10 @@
             "name": "Atalho de transcrição",
             "description": "Mantenha pressionado para falar e solte para terminar. Toque duas vezes para gravar em mãos-livres e depois pressione uma vez para parar."
           },
+          "transcribe_raw": {
+            "name": "Atalho de ditado bruto",
+            "description": "Dita sem palavras personalizadas, formatação de texto nem limpeza com IA. Usa os mesmos gestos (manter pressionado ou toque duplo) do atalho de transcrição."
+          },
           "cancel": {
             "name": "Atalho de cancelar",
             "description": "O atalho de teclado para cancelar a gravação atual."
@@ -472,6 +476,7 @@
       "noSpeech": "Nenhuma fala foi encontrada na gravação.",
       "cleanupFailed": "A limpeza com IA estava indisponível, então a transcrição bruta foi colada.",
       "shortDictation": "Ditado curto: colado na hora, sem limpeza com IA.",
+      "rawDictation": "Ditado sem processamento.",
       "showOriginal": "Mostrar transcrição original",
       "hideOriginal": "Ocultar transcrição original",
       "retranscribeIn": "Transcrever novamente num idioma à escolha",

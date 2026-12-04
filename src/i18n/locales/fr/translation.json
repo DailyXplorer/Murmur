@@ -231,6 +231,10 @@
             "name": "Raccourci de transcription",
             "description": "Maintenez pour parler et relâchez pour terminer. Appuyez deux fois pour enregistrer en mains libres, puis une fois pour arrêter."
           },
+          "transcribe_raw": {
+            "name": "Raccourci de dictée brute",
+            "description": "Dicte sans mots personnalisés, mise en forme ni nettoyage IA. Utilise les mêmes gestes (maintenir ou double appui) que le raccourci de transcription."
+          },
           "cancel": {
             "name": "Raccourci d'Annulation",
             "description": "Le raccourci clavier pour annuler l'enregistrement en cours."
@@ -472,6 +476,7 @@
       "noSpeech": "Aucune parole n’a été détectée dans l’enregistrement.",
       "cleanupFailed": "Le nettoyage IA était indisponible : la transcription brute a été collée.",
       "shortDictation": "Dictée courte : collée tout de suite, sans nettoyage IA.",
+      "rawDictation": "Dictée sans traitement.",
       "showOriginal": "Afficher la transcription d’origine",
       "hideOriginal": "Masquer la transcription d’origine",
       "retranscribeIn": "Retranscrire dans une langue au choix",

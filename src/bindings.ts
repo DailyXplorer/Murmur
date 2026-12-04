@@ -1533,7 +1533,11 @@ export type CleanupOutcome = "cleaned" |
 /**
  * Too short for the default cleanup to be worth the wait: pasted as is.
  */
-"short_dictation"
+"short_dictation" | 
+/**
+ * Dictated with the raw shortcut: no dictionary, text passes, or AI cleanup.
+ */
+"raw"
 export type ClipboardHandling = 
 /**
  * Put the user's previous clipboard back after a bounded paste window,

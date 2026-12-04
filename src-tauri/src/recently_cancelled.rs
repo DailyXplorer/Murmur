@@ -23,6 +23,8 @@ pub struct Kept {
     pub samples: Vec<f32>,
     /// Its transcript, when the engine had answered before the cancel.
     pub transcript: Option<Transcript>,
+    /// True when the dictation started from the raw shortcut.
+    pub raw: bool,
 }
 
 impl Kept {
@@ -125,11 +127,13 @@ pub fn keep(
     app: &AppHandle,
     samples: Vec<f32>,
     transcript: Option<Transcript>,
+    raw: bool,
     shown: DictationEpoch,
 ) {
     let kept = Kept {
         samples,
         transcript,
+        raw,
     };
     // A recording that started since owns the overlay.
     let recording = app
@@ -208,6 +212,7 @@ mod tests {
         Kept {
             samples: vec![0.25; (seconds * TARGET_SAMPLE_RATE as f64) as usize],
             transcript: None,
+            raw: false,
         }
     }
 

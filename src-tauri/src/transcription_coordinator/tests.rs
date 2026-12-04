@@ -296,3 +296,59 @@ fn local_cancel_queues_once_without_waiting_for_the_coordinator() {
     assert!(matches!(rx.try_recv(), Ok(Command::Cancel)));
     assert!(matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
 }
+
+#[test]
+fn raw_binding_shares_the_dictation_coordinator_and_active_recordings_ignore_the_other_shortcut() {
+    assert!(is_transcribe_binding("transcribe"));
+    assert!(is_transcribe_binding(crate::actions::RAW_BINDING_ID));
+    assert!(!is_transcribe_binding("cancel"));
+
+    let now = Instant::now();
+    // Idle and Processing admit either dictation shortcut.
+    assert!(accepts_key(&Stage::Idle, None, "transcribe"));
+    assert!(accepts_key(
+        &Stage::Idle,
+        None,
+        crate::actions::RAW_BINDING_ID
+    ));
+    let processing = Stage::Processing {
+        operation: ProcessingOperation::new(OperationId(1)),
+    };
+    assert!(accepts_key(&processing, None, "transcribe"));
+    assert!(accepts_key(
+        &processing,
+        None,
+        crate::actions::RAW_BINDING_ID
+    ));
+
+    // While standard recording (or its pending start) is active, raw key events are ignored.
+    let standard = recording_stage(now + MAX_RECORDING_DURATION);
+    assert!(accepts_key(&standard, None, "transcribe"));
+    assert!(!accepts_key(
+        &standard,
+        None,
+        crate::actions::RAW_BINDING_ID
+    ));
+
+    let pending = pending_start(now);
+    assert!(accepts_key(&Stage::Idle, Some(&pending), "transcribe"));
+    assert!(!accepts_key(
+        &Stage::Idle,
+        Some(&pending),
+        crate::actions::RAW_BINDING_ID
+    ));
+
+    // While raw recording is active, standard key events are ignored.
+    let raw_stage = Stage::Recording(ActiveRecording {
+        binding_id: crate::actions::RAW_BINDING_ID.to_string(),
+        hotkey_string: "Option+Shift+Space".to_string(),
+        deadline: now + MAX_RECORDING_DURATION,
+        limit_warned: false,
+    });
+    assert!(accepts_key(
+        &raw_stage,
+        None,
+        crate::actions::RAW_BINDING_ID
+    ));
+    assert!(!accepts_key(&raw_stage, None, "transcribe"));
+}
