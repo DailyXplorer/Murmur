@@ -30,7 +30,7 @@ fn word_key(word: &str) -> String {
 }
 
 /// Everyday English and French words, lowercase.
-fn is_everyday_word(word: &str) -> bool {
+pub(crate) fn is_everyday_word(word: &str) -> bool {
     static WORDS: OnceLock<HashSet<&'static str>> = OnceLock::new();
     WORDS
         .get_or_init(|| include_str!("common_words.txt").lines().collect())
@@ -312,7 +312,7 @@ const ELISIONS: [&str; 12] = [
 /// A French elision written against a word, with any punctuation before
 /// it, and the rest of the word: "«l'" and "iPhone" for "«l'iPhone".
 /// "O'Brien" has none: "o" is not an elision.
-fn split_elision(word: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_elision(word: &str) -> Option<(&str, &str)> {
     let (at, apostrophe) = word.char_indices().find(|(_, c)| matches!(c, '\'' | '’'))?;
     let (elision, rest) = word.split_at(at + apostrophe.len_utf8());
     let head = word[..at].trim_start_matches(|c: char| !c.is_alphanumeric());

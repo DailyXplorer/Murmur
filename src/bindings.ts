@@ -220,6 +220,14 @@ async updateCustomWords(words: string[]) : Promise<Result<null, string>> {
     else return { status: "error", error: String(e) };
 }
 },
+async changeLearnWordsModeSetting(mode: LearnWordsMode) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_learn_words_mode_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 /**
  * Asks where to save the custom words JSON file and writes it atomically.
  * Returns the number of exported words, or `None` when the user cancels.
@@ -490,6 +498,24 @@ async copyMeetingNotice() : Promise<Result<null, string>> {
 },
 async openMeetingNotice() : Promise<void> {
     await TAURI_INVOKE("open_meeting_notice");
+},
+/**
+ * Accepts the currently suggested word, adding it to `custom_words`, and lets
+ * the pill briefly show "Added" before hiding.
+ */
+async acceptWordSuggestion() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("accept_word_suggestion") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
+ * Dismisses the currently suggested word so Murmur does not offer it again.
+ */
+async dismissWordSuggestion() : Promise<void> {
+    await TAURI_INVOKE("dismiss_word_suggestion");
 },
 /**
  * Fits a fitted pill's window, the copy pill's or the microphone
@@ -1431,7 +1457,11 @@ prefer_builtin_microphone?: boolean;
  * Which input channel to use on the selected microphone device.
  * None means "average all channels".
  */
-selected_channel?: number | null; clamshell_microphone?: string | null; selected_output_device?: string | null; selected_language?: string; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; mute_while_recording?: boolean; leading_space?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; accent_color?: AccentColor; experimental_enabled?: boolean; lazy_stream_close?: boolean; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
+selected_channel?: number | null; clamshell_microphone?: string | null; selected_output_device?: string | null; selected_language?: string; overlay_position?: OverlayPosition; debug_mode?: boolean; log_level?: LogLevel; custom_words?: string[]; 
+/**
+ * How Murmur handles a misheard word fixed the same way twice.
+ */
+learn_words_mode?: LearnWordsMode; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; mute_while_recording?: boolean; leading_space?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; accent_color?: AccentColor; experimental_enabled?: boolean; lazy_stream_close?: boolean; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
 /**
  * Required guarded paste path. AppKit does not identify the process
  * reading promised data, so settlement waits a bounded window. macOS only.
@@ -1806,6 +1836,10 @@ categories: CategoryUsage[];
  */
 categorized_dictations: number; apps_used: number; streaks: Streaks; heatmap: HeatmapDay[] }
 export type InsightsUpdated = null
+/**
+ * How Murmur handles a misheard word the user fixes the same way twice.
+ */
+export type LearnWordsMode = "off" | "suggest" | "auto"
 /**
  * One sentence of the draft, on the meeting timeline.
  */

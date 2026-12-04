@@ -85,6 +85,9 @@ pub struct AppSettings {
     pub log_level: LogLevel,
     #[serde(default)]
     pub custom_words: Vec<String>,
+    /// How Murmur handles a misheard word fixed the same way twice.
+    #[serde(default)]
+    pub learn_words_mode: LearnWordsMode,
     #[serde(default = "default_word_correction_threshold")]
     pub word_correction_threshold: f64,
     #[serde(default = "default_history_limit")]

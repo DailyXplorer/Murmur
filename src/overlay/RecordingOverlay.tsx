@@ -49,7 +49,17 @@ type View =
       labels: MeetingNoticeLabels;
       copiedUntil: number | null;
     }
+  | { kind: "wordSuggestion"; labels: WordSuggestionLabels; added: boolean }
   | { kind: "meeting"; startedAtMs: number; stopsAtMs: number };
+
+/** Payload of `show-overlay-word-suggestion`, from `overlay::word_suggestion::WordSuggestionLabels`. */
+export interface WordSuggestionLabels {
+  word: string;
+  prompt: string;
+  add: string;
+  added: string;
+  dismiss: string;
+}
 
 export interface MeetingNoticeLabels {
   tone: "ready" | "failed";
@@ -282,6 +292,19 @@ const RecordingOverlay: React.FC = () => {
       refreshPosition();
     }).then(storeUnlistener, () => undefined);
 
+    // A repeatedly corrected word is offered as a custom word.
+    void listen<WordSuggestionLabels>(
+      "show-overlay-word-suggestion",
+      (event) => {
+        setView({
+          kind: "wordSuggestion",
+          labels: event.payload,
+          added: false,
+        });
+        refreshPosition();
+      },
+    ).then(storeUnlistener, () => undefined);
+
     const hideListener = listen("hide-overlay", () => {
       setView({ kind: "hidden" });
     }).then(storeUnlistener);
@@ -357,7 +380,8 @@ const RecordingOverlay: React.FC = () => {
     view.kind === "copy" ||
     view.kind === "warning" ||
     view.kind === "cancelled" ||
-    view.kind === "meetingNotice"
+    view.kind === "meetingNotice" ||
+    view.kind === "wordSuggestion"
       ? view
       : null;
   useLayoutEffect(() => {
@@ -491,6 +515,78 @@ const RecordingOverlay: React.FC = () => {
                       {copied ? view.labels.copy : view.labels.copied}
                     </span>
                   </span>
+                </button>
+              )}
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (view.kind === "wordSuggestion") {
+    const addWord = () => {
+      if (view.added) return;
+      void commands
+        .acceptWordSuggestion()
+        .then((result) => {
+          if (result.status !== "ok") throw new Error(result.error);
+          setView((current) =>
+            current.kind === "wordSuggestion" &&
+            current.labels.word === view.labels.word
+              ? { ...current, added: true }
+              : current,
+          );
+        })
+        .catch((error: unknown) => {
+          console.warn("Adding the suggested custom word failed:", error);
+        });
+    };
+    const dismissWord = () => {
+      void commands.dismissWordSuggestion().catch((error: unknown) => {
+        console.warn("Dismissing the suggested custom word failed:", error);
+      });
+    };
+    return (
+      <div className={`ov-stage ${position}`}>
+        <div
+          ref={setPill}
+          className={`ov-capsule ov-meeting-notice${view.added ? " copied" : ""}`}
+          role="status"
+          dir="auto"
+        >
+          <span ref={noticeBodyRef} className="ov-meeting-notice-body">
+            <Glyph kind={view.added ? "done" : "ring"} />
+            <span id={`${noticeId}-note`} className="ov-copy-note">
+              {view.labels.prompt}
+            </span>
+            <span className="ov-meeting-notice-actions">
+              <button
+                type="button"
+                className="ov-call-button ov-copy-action"
+                aria-labelledby={`${noticeId}-action`}
+                aria-describedby={`${noticeId}-note`}
+                onClick={addWord}
+              >
+                {view.added && (
+                  <CheckIcon size={14} weight="bold" aria-hidden="true" />
+                )}
+                <span className="ov-copy-label">
+                  <span id={`${noticeId}-action`} aria-live="polite">
+                    {view.added ? view.labels.added : view.labels.add}
+                  </span>
+                  <span className="ov-copy-label-spare" aria-hidden="true">
+                    {view.added ? view.labels.add : view.labels.added}
+                  </span>
+                </span>
+              </button>
+              {!view.added && (
+                <button
+                  type="button"
+                  className="ov-call-button"
+                  onClick={dismissWord}
+                >
+                  {view.labels.dismiss}
                 </button>
               )}
             </span>

@@ -11,6 +11,7 @@ const expectedListenerCounts = {
   "show-overlay-copy": 2,
   "show-overlay-warning": 2,
   "show-overlay-cancelled": 2,
+  "show-overlay-word-suggestion": 2,
   "hide-overlay": 2,
   "recording-ready": 2,
   "mic-level": 2,

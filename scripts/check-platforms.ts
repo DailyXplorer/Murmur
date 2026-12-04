@@ -504,6 +504,8 @@ export function checkMacos(root: string = defaultRoot): PlatformResult {
         "allow-copy-notice-again",
         "allow-copy-meeting-notice",
         "allow-open-meeting-notice",
+        "allow-accept-word-suggestion",
+        "allow-dismiss-word-suggestion",
         "allow-fit-copy-notice",
         "allow-restore-cancelled-dictation",
       ],

@@ -46,6 +46,10 @@
     "overlayCancelled": "Dictée annulée",
     "overlayConfirmCancel": "Appuyez encore sur {{shortcut}} pour annuler",
     "overlayRestore": "Restaurer",
+    "overlaySuggestWord": "Ajouter « {{word}} » aux mots personnalisés ?",
+    "overlayAddWord": "Ajouter",
+    "overlayAddedWord": "Ajouté",
+    "overlayDismissWord": "Ignorer",
     "restoreCancelled": "Restaurer la dictée annulée ({{duration}})",
     "callRecordQuestion": "Enregistrer cette réunion ?",
     "callRecord": "Enregistrer",
@@ -713,6 +717,16 @@
           "formal": "Formel",
           "normal": "Normal",
           "casual": "Détendu"
+        }
+      },
+      "learnWords": {
+        "title": "Apprendre des corrections",
+        "description": "Observe le champ où le texte a été collé pendant quelques minutes et propose un mot après deux corrections identiques. Les champs de mot de passe et les grandes réécritures sont ignorés, et aucune phrase n’est stockée.",
+        "error": "Impossible de changer l’apprentissage des mots.",
+        "options": {
+          "suggest": "Suggérer",
+          "auto": "Ajouter automatiquement",
+          "off": "Désactivé"
         }
       },
       "windowNames": {

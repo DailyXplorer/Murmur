@@ -46,6 +46,10 @@
     "overlayCancelled": "Dettatura annullata",
     "overlayConfirmCancel": "Premi di nuovo {{shortcut}} per annullare",
     "overlayRestore": "Ripristina",
+    "overlaySuggestWord": "Aggiungere «{{word}}» alle parole personalizzate?",
+    "overlayAddWord": "Aggiungi",
+    "overlayAddedWord": "Aggiunto",
+    "overlayDismissWord": "Ignora",
     "restoreCancelled": "Ripristina la dettatura annullata ({{duration}})",
     "callRecordQuestion": "Registrare questa riunione?",
     "callRecord": "Registra",
@@ -713,6 +717,16 @@
           "formal": "Formale",
           "normal": "Normale",
           "casual": "Informale"
+        }
+      },
+      "learnWords": {
+        "title": "Impara dalle correzioni",
+        "description": "Osserva il campo in cui hai incollato per alcuni minuti e propone una parola dopo due correzioni identiche. I campi password e le riscritture estese vengono ignorati e non viene memorizzata alcuna frase.",
+        "error": "Impossibile cambiare l’impostazione di apprendimento delle parole.",
+        "options": {
+          "suggest": "Suggerisci",
+          "auto": "Aggiungi automaticamente",
+          "off": "Disattivato"
         }
       },
       "windowNames": {

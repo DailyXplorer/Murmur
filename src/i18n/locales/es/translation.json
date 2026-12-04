@@ -46,6 +46,10 @@
     "overlayCancelled": "Dictado cancelado",
     "overlayConfirmCancel": "Pulse {{shortcut}} de nuevo para cancelar",
     "overlayRestore": "Restaurar",
+    "overlaySuggestWord": "¿Añadir «{{word}}» a palabras personalizadas?",
+    "overlayAddWord": "Añadir",
+    "overlayAddedWord": "Añadido",
+    "overlayDismissWord": "Descartar",
     "restoreCancelled": "Restaurar el dictado cancelado ({{duration}})",
     "callRecordQuestion": "¿Grabar esta reunión?",
     "callRecord": "Grabar",
@@ -713,6 +717,16 @@
           "formal": "Formal",
           "normal": "Normal",
           "casual": "Informal"
+        }
+      },
+      "learnWords": {
+        "title": "Aprender de correcciones",
+        "description": "Observa el campo donde pegaste durante unos minutos y sugiere una palabra tras corregir dos veces el mismo error. Se ignoran los campos de contraseña y las grandes reescrituras, y nunca se guardan frases.",
+        "error": "No se pudo cambiar el aprendizaje de palabras.",
+        "options": {
+          "suggest": "Sugerir",
+          "auto": "Añadir automáticamente",
+          "off": "Desactivado"
         }
       },
       "windowNames": {

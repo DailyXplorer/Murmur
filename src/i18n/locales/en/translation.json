@@ -46,6 +46,10 @@
     "overlayCancelled": "Dictation cancelled",
     "overlayConfirmCancel": "Press {{shortcut}} again to cancel",
     "overlayRestore": "Restore",
+    "overlaySuggestWord": "Add “{{word}}” to custom words?",
+    "overlayAddWord": "Add",
+    "overlayAddedWord": "Added",
+    "overlayDismissWord": "Dismiss",
     "restoreCancelled": "Restore cancelled dictation ({{duration}})",
     "callRecordQuestion": "Record this meeting?",
     "callRecord": "Record",
@@ -713,6 +717,16 @@
           "formal": "Formal",
           "normal": "Normal",
           "casual": "Casual"
+        }
+      },
+      "learnWords": {
+        "title": "Learn from edits",
+        "description": "Watches the field you pasted into for a few minutes and offers a word after you fix the same mishearing twice. Password fields and large rewrites are ignored, and no sentences are stored.",
+        "error": "Couldn't change the word learning setting.",
+        "options": {
+          "suggest": "Suggest",
+          "auto": "Add automatically",
+          "off": "Off"
         }
       },
       "windowNames": {

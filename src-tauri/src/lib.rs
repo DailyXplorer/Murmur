@@ -34,6 +34,7 @@ mod http;
 mod input;
 mod insights;
 mod leading_space;
+mod learn_words;
 pub mod local_models;
 mod logging;
 mod managers;
@@ -344,6 +345,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             shortcut::change_auto_submit_key_setting,
             shortcut::change_experimental_enabled_setting,
             shortcut::update_custom_words,
+            shortcut::change_learn_words_mode_setting,
             commands::custom_words::export_custom_words,
             commands::custom_words::preview_custom_words_import,
             shortcut::suspend_all_bindings,
@@ -380,6 +382,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             overlay::copy_notice_again,
             overlay::meeting_notice::copy_meeting_notice,
             overlay::meeting_notice::open_meeting_notice,
+            overlay::word_suggestion::accept_word_suggestion,
+            overlay::word_suggestion::dismiss_word_suggestion,
             overlay::fit_copy_notice,
             recently_cancelled::restore_cancelled_dictation,
             commands::get_app_dir_path,

@@ -59,6 +59,7 @@ export async function openOverlay(
     const copyFits: Array<{ width: number; height: number }> = [];
     const callAnswers: string[] = [];
     let restoreCalls = 0;
+    const wordSuggestionCalls: string[] = [];
     const meetingNoticeCalls: string[] = [];
     const pendingMeetingCopies: Array<() => void> = [];
     const pageRequests: string[] = [];
@@ -79,6 +80,7 @@ export async function openOverlay(
       copyFits: () => copyFits,
       callAnswers: () => callAnswers,
       restoreCalls: () => restoreCalls,
+      wordSuggestionCalls: () => wordSuggestionCalls,
       meetingNoticeCalls: () => meetingNoticeCalls,
       releaseMeetingCopy: () =>
         pendingMeetingCopies.splice(0).forEach((resolve) => resolve()),
@@ -167,6 +169,13 @@ export async function openOverlay(
         }
         if (command === "restore_cancelled_dictation") {
           restoreCalls += 1;
+          return Promise.resolve(null);
+        }
+        if (
+          command === "accept_word_suggestion" ||
+          command === "dismiss_word_suggestion"
+        ) {
+          wordSuggestionCalls.push(command);
           return Promise.resolve(null);
         }
         if (command === "get_call_prompt") {

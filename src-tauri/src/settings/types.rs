@@ -239,3 +239,13 @@ pub enum MeetingAudioRetention {
     #[serde(rename = "days90")]
     Days90,
 }
+
+/// How Murmur handles a misheard word the user fixes the same way twice.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LearnWordsMode {
+    Off,
+    #[default]
+    Suggest,
+    Auto,
+}

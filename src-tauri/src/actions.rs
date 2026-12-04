@@ -288,6 +288,7 @@ impl ShortcutAction for TranscribeAction {
                     recording_start_time.elapsed()
                 );
                 recently_cancelled::wipe(app);
+                crate::learn_words::stop_observing();
                 crate::window_names::capture(context_reads(
                     &settings,
                     processing_mode_for(&binding_id),
@@ -746,6 +747,12 @@ impl TranscribeAction {
                                         return;
                                     }
                                     Ok(outcome) => {
+                                        if outcome == crate::clipboard::PasteOutcome::Injected {
+                                            crate::learn_words::watch_pasted_text(
+                                                &ah,
+                                                final_text.clone(),
+                                            );
+                                        }
                                         // The warning follows the copy pill
                                         // (`Notice::Copy { mic_lost_next }`),
                                         // and a failed paste shows its error.

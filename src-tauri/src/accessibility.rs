@@ -353,6 +353,14 @@ pub fn focus_in(pid: i32, app: &Element) -> Option<Element> {
         .or_else(|| app.element("AXFocusedUIElement"))
 }
 
+/// The keyboard focus anywhere on screen, when it is a readable, non-secure
+/// element of an app that is not Murmur or a password manager.
+pub fn focused_text_element() -> Option<Element> {
+    let (pid, app) = frontmost_app()?;
+    let focused = focus_in(pid, &app)?;
+    (!focused.is_secure()).then_some(focused)
+}
+
 /// Characters before the keyboard target's caret, excluding secure fields and
 /// password managers. `frontmost` is captured on the main thread; Accessibility
 /// and the thread-safe NSRunningApplication metadata are read on the worker.

@@ -121,6 +121,7 @@ export const SETTINGS: AppSettings = {
   clipboard_handling: "dont_modify",
   cloud_stream_enabled: true,
   custom_words: ["Murmur", "Tauri", "Playwright"],
+  learn_words_mode: "suggest",
   debug_mode: params.get("debug") !== "0",
   dictation_live_text: params.get("liveText") === "1",
   dictation_style: dictationStyle,
