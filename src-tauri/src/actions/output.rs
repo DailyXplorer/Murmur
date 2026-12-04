@@ -67,7 +67,8 @@ pub(super) enum CleanupPlan {
 }
 
 /// Runs the plan. Text cleanup did not edit gets the spoken punctuation
-/// pass; cleaned text already has its punctuation.
+/// pass; cleaned text already has its punctuation. Both then get the
+/// post-cleanup pass (French typography spacing) before paste.
 pub(super) async fn deliver<F, Fut>(
     text: String,
     plan: CleanupPlan,
@@ -86,16 +87,23 @@ where
         }
         CleanupPlan::Run(context) => clean(text, context).await,
     };
-    match pass_language {
-        Some(language) if processed.cleanup != Some(CleanupOutcome::Cleaned) => {
-            let text = text_passes::raw_only(&processed.text, language);
-            ProcessedText {
-                raw: text.clone(),
-                text,
-                ..processed
-            }
+    let Some(language) = pass_language else {
+        return processed;
+    };
+    let cleaned = processed.cleanup == Some(CleanupOutcome::Cleaned);
+    let text = if cleaned {
+        text_passes::after_cleanup(&processed.text, language)
+    } else {
+        text_passes::after_cleanup(&text_passes::raw_only(&processed.text, language), language)
+    };
+    if cleaned {
+        ProcessedText { text, ..processed }
+    } else {
+        ProcessedText {
+            raw: text.clone(),
+            text,
+            ..processed
         }
-        _ => processed,
     }
 }
 

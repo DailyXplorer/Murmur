@@ -1,6 +1,7 @@
 //! Instant, deterministic text fixes for English and French dictations:
 //! fillers, spoken line breaks, spoken symbols and quote marks on every
-//! dictation, spoken punctuation on the ones AI cleanup did not edit. They run
+//! dictation, spoken punctuation on the ones AI cleanup did not edit, and
+//! French punctuation spacing as the last text step before paste. They run
 //! only when the language is known, because filler words are real words
 //! elsewhere ("um" in Portuguese, "er" in German).
 
@@ -9,20 +10,60 @@ mod fillers;
 mod punctuation;
 mod quotes;
 mod symbols;
+mod typography;
 mod words;
 
 use words::Words;
 
+/// Regional typography rules for French dictations, selected from the
+/// dictation language code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrenchVariant {
+    /// France, Belgium, and unspecified French (`fr`, `fr-FR`, `fr-BE`, `auto`).
+    Standard,
+    /// Canadian French (`fr-CA`): spaces before `:` and inside `« »` only.
+    Canada,
+    /// Swiss French (`fr-CH`): U+202F before `?`, `!`, `;`, `:` and inside `« »`.
+    Switzerland,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PassLanguage {
     En,
-    Fr,
+    Fr(FrenchVariant),
+}
+
+impl PassLanguage {
+    /// Standard French (`fr`, `fr-FR`, `fr-BE`, or French detected in `auto`).
+    pub const FR: Self = Self::Fr(FrenchVariant::Standard);
+
+    pub(crate) fn is_fr(self) -> bool {
+        matches!(self, Self::Fr(_))
+    }
 }
 
 const EN_STOPWORDS: &[&str] = &["the", "and", "is", "you", "to", "of", "that", "it"];
 const FR_STOPWORDS: &[&str] = &[
     "le", "la", "les", "et", "est", "je", "pas", "que", "une", "des",
 ];
+
+fn french_variant(setting: &str) -> FrenchVariant {
+    for part in setting.split(['-', '_']).skip(1) {
+        if part.len() == 1 {
+            // BCP-47 extension or private-use singleton (`-u-`, `-x-`, …).
+            break;
+        }
+        if part.len() == 2 {
+            if part.eq_ignore_ascii_case("ca") {
+                return FrenchVariant::Canada;
+            }
+            if part.eq_ignore_ascii_case("ch") {
+                return FrenchVariant::Switzerland;
+            }
+        }
+    }
+    FrenchVariant::Standard
+}
 
 /// The language from the dictation setting, or in `auto` a stopword vote on
 /// the text: at least 3 hits and twice the other side. Any other language,
@@ -31,7 +72,7 @@ pub fn detect(setting: &str, text: &str) -> Option<PassLanguage> {
     let primary = setting.split(['-', '_']).next().unwrap_or_default();
     match primary.to_ascii_lowercase().as_str() {
         "en" => return Some(PassLanguage::En),
-        "fr" => return Some(PassLanguage::Fr),
+        "fr" => return Some(PassLanguage::Fr(french_variant(setting))),
         "auto" => {}
         _ => return None,
     }
@@ -47,7 +88,7 @@ pub fn detect(setting: &str, text: &str) -> Option<PassLanguage> {
     if en >= 3 && en >= 2 * fr {
         Some(PassLanguage::En)
     } else if fr >= 3 && fr >= 2 * en {
-        Some(PassLanguage::Fr)
+        Some(PassLanguage::FR)
     } else {
         None
     }
@@ -70,6 +111,16 @@ pub fn raw_only(text: &str, language: PassLanguage) -> String {
     let mut words = Words::parse(text);
     punctuation::apply(&mut words, language);
     words.join()
+}
+
+/// Final typography pass that runs after cleanup (and after `raw_only` when
+/// cleanup did not edit the text), right before paste. Currently applies
+/// French punctuation spacing only; English text is returned unchanged.
+pub fn after_cleanup(text: &str, language: PassLanguage) -> String {
+    match language {
+        PassLanguage::En => text.to_string(),
+        PassLanguage::Fr(variant) => typography::apply(text, variant),
+    }
 }
 
 const EN_DETERMINERS: &[&str] = &[
@@ -108,7 +159,7 @@ fn inside_noun_phrase(words: &Words, index: usize, len: usize, language: PassLan
 fn after_opener(words: &Words, index: usize, language: PassLanguage) -> bool {
     let (determiners, intensifiers) = match language {
         PassLanguage::En => (EN_DETERMINERS, EN_INTENSIFIERS),
-        PassLanguage::Fr => (FR_DETERMINERS, FR_INTENSIFIERS),
+        PassLanguage::Fr(_) => (FR_DETERMINERS, FR_INTENSIFIERS),
     };
     only_spaces(words, index)
         && index
@@ -125,7 +176,7 @@ fn after_opener(words: &Words, index: usize, language: PassLanguage) -> bool {
 fn before_continuation(words: &Words, next: usize, language: PassLanguage) -> bool {
     let continuations = match language {
         PassLanguage::En => EN_CONTINUATIONS,
-        PassLanguage::Fr => FR_CONTINUATIONS,
+        PassLanguage::Fr(_) => FR_CONTINUATIONS,
     };
     next < words.items.len()
         && only_spaces(words, next)
@@ -145,3 +196,5 @@ fn only_spaces(words: &Words, at: usize) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typography_tests;
