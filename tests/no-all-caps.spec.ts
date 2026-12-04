@@ -17,6 +17,7 @@ const ACRONYMS = [
   "FLAC", // an audio file format, in the audio import hint
   "GB",
   "GGUF", // the file format of the Intel model
+  "JSON", // the custom words file format
   "M4A", // an audio file format, in the audio import hint
   "MB",
   "MCP", // Model Context Protocol, the name of the AI assistants' connector
