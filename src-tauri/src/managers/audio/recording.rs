@@ -271,8 +271,9 @@ impl AudioRecordingManager {
         }
     }
 
-    /// Cancels any ongoing recording and returns what it captured, for Restore.
-    pub fn cancel_recording(&self) -> Option<Vec<f32>> {
+    /// Cancels any ongoing recording and returns what it captured plus the
+    /// binding ID that started it, for Restore.
+    pub fn cancel_recording(&self) -> Option<(Vec<f32>, String)> {
         self.invalidate_recording_readiness();
         // An always-on or lazily closed stream stays open after a cancel, so
         // the stream teardown would not restore the user's audio.
@@ -280,8 +281,9 @@ impl AudioRecordingManager {
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
 
-        match *state {
-            RecordingState::Recording { .. } => {
+        match &*state {
+            RecordingState::Recording { binding_id } => {
+                let binding_id = binding_id.clone();
                 self.set_state(&mut state, RecordingState::Idle);
                 drop(state);
 
@@ -302,7 +304,7 @@ impl AudioRecordingManager {
                         self.stop_microphone_stream();
                     }
                 }
-                captured
+                captured.map(|samples| (samples, binding_id))
             }
             RecordingState::Stopping => {
                 debug!("Cancellation requested while recording is stopping");

@@ -33,6 +33,8 @@ pub enum CleanupOutcome {
     Failed,
     /// Too short for the default cleanup to be worth the wait: pasted as is.
     ShortDictation,
+    /// Dictated with the raw shortcut: no dictionary, text passes, or AI cleanup.
+    Raw,
 }
 
 impl CleanupOutcome {
@@ -41,6 +43,7 @@ impl CleanupOutcome {
             Self::Cleaned => "cleaned",
             Self::Failed => "failed",
             Self::ShortDictation => "short_dictation",
+            Self::Raw => "raw",
         }
     }
 
@@ -49,6 +52,7 @@ impl CleanupOutcome {
             "cleaned" => Some(Self::Cleaned),
             "failed" => Some(Self::Failed),
             "short_dictation" => Some(Self::ShortDictation),
+            "raw" => Some(Self::Raw),
             _ => None,
         }
     }
@@ -83,6 +87,13 @@ impl ProcessedText {
     pub fn short_dictation(text: String) -> Self {
         Self {
             cleanup: Some(CleanupOutcome::ShortDictation),
+            ..Self::unprocessed(text)
+        }
+    }
+
+    pub fn raw_dictation(text: String) -> Self {
+        Self {
+            cleanup: Some(CleanupOutcome::Raw),
             ..Self::unprocessed(text)
         }
     }
@@ -474,6 +485,7 @@ mod tests {
             CleanupOutcome::Cleaned,
             CleanupOutcome::Failed,
             CleanupOutcome::ShortDictation,
+            CleanupOutcome::Raw,
         ] {
             assert_eq!(CleanupOutcome::parse(outcome.as_str()), Some(outcome));
         }

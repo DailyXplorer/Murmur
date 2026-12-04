@@ -169,6 +169,24 @@ mockIPC(
         error: null,
       };
     }
+    if (command === "reset_binding" && savesBindings) {
+      const { id } = args as { id: string };
+      const bindings = SETTINGS.bindings ?? {};
+      return {
+        success: true,
+        binding: {
+          ...bindings[id],
+          current_binding: bindings[id]?.default_binding ?? "",
+        },
+        error: null,
+      };
+    }
+    if (
+      command === "suspend_all_bindings" ||
+      command === "resume_all_bindings"
+    ) {
+      return null;
+    }
     // The backend emits the models' new state before the command returns.
     const models = MODEL_COMMANDS[command];
     if (models) setModel(models);

@@ -6,7 +6,7 @@ use crate::managers::{
         HistoryEntry, HistoryHit, HistoryManager, HistoryVersion, PaginatedHistory,
         RECORDING_UNAVAILABLE_ERROR,
     },
-    transcription::TranscriptionManager,
+    transcription::{ProcessingMode, TranscriptionManager},
 };
 use crate::window_names::WindowContext;
 use crate::{OperationId, ProcessingOperation};
@@ -219,6 +219,7 @@ pub async fn retry_history_entry_transcription(
                     operation.clone(),
                     language.as_deref(),
                     None,
+                    ProcessingMode::Standard,
                 )
                 .await
                 .map_err(|e| e.to_string())?;

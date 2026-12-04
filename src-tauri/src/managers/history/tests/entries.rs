@@ -27,6 +27,26 @@ fn cleanup_columns_keep_the_raw_transcript_only_when_cleanup_changed_it() {
         cleanup_columns(&ProcessedText::unprocessed("plain".to_string())),
         (None, None)
     );
+    assert_eq!(
+        cleanup_columns(&ProcessedText::raw_dictation(
+            "um open quote hello".to_string()
+        )),
+        (None, Some(CleanupOutcome::Raw))
+    );
+}
+
+#[test]
+fn raw_dictation_outcome_round_trips_through_history() {
+    let conn = setup_conn();
+    let text = ProcessedText::raw_dictation("um open quote hello".to_string());
+    let id = insert_row(&conn, "raw.wav", 10, "t", &text, EngineUsed::default()).unwrap();
+
+    let entry = HistoryManager::get_entry_by_id_with_conn(&conn, id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(entry.transcription_text, "um open quote hello");
+    assert_eq!(entry.raw_text, None);
+    assert_eq!(entry.cleanup, Some(CleanupOutcome::Raw));
 }
 
 #[test]

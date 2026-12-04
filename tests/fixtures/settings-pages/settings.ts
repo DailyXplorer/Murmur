@@ -108,6 +108,14 @@ export const SETTINGS: AppSettings = {
       id: "transcribe",
       name: "Transcribe",
     },
+    transcribe_raw: {
+      current_binding: "",
+      default_binding: "",
+      description:
+        "Dictates without custom words, text formatting, or AI cleanup.",
+      id: "transcribe_raw",
+      name: "Raw dictation",
+    },
   },
   clamshell_microphone: null,
   clipboard_handling: "dont_modify",
