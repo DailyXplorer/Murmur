@@ -392,7 +392,42 @@
         "placeholder": "Ajouter un mot",
         "add": "Ajouter",
         "remove": "Supprimer {{word}}",
-        "duplicate": "\"{{word}}\" existe déjà"
+        "duplicate": "\"{{word}}\" existe déjà",
+        "export": {
+          "button": "Exporter",
+          "done_one": "{{count}} mot personnalisé exporté",
+          "done_other": "{{count}} mots personnalisés exportés",
+          "error": "Impossible d’exporter les mots personnalisés."
+        },
+        "import": {
+          "button": "Importer",
+          "filterJson": "Fichiers JSON",
+          "filterAll": "Tous les fichiers",
+          "done_one": "{{count}} mot personnalisé importé",
+          "done_other": "{{count}} mots personnalisés importés",
+          "empty": "Ce fichier ne contient aucun mot personnalisé.",
+          "allDuplicates": "Tous les mots de ce fichier sont déjà dans votre liste.",
+          "limitReached": "Votre liste atteint déjà la limite de {{limit}} mots personnalisés.",
+          "dialog": {
+            "title": "Importer des mots personnalisés",
+            "summary_one": "{{count}} mot sera ajouté à vos mots personnalisés.",
+            "summary_other": "{{count}} mots seront ajoutés à vos mots personnalisés.",
+            "duplicates_one": "{{count}} mot déjà présent dans votre liste sera ignoré.",
+            "duplicates_other": "{{count}} mots déjà présents dans votre liste seront ignorés.",
+            "skippedLimit_one": "{{count}} mot sera ignoré en raison de la limite de {{limit}} mots.",
+            "skippedLimit_other": "{{count}} mots seront ignorés en raison de la limite de {{limit}} mots.",
+            "confirm": "Importer"
+          },
+          "errors": {
+            "read_failed": "Impossible de lire ce fichier.",
+            "too_large": "Ce fichier est trop volumineux pour être une liste de mots personnalisés.",
+            "invalid_format": "Ce fichier n’est pas un fichier de mots personnalisés Murmur valide.",
+            "unsupported_version": "Cette version de fichier de mots personnalisés n’est pas prise en charge.",
+            "too_many_words": "Ce fichier contient plus de {{limit}} mots.",
+            "invalid_word": "Ce fichier contient un mot personnalisé non valide.",
+            "failed": "Impossible d’importer les mots personnalisés."
+          }
+        }
       },
       "mcp": {
         "label": "Laisser les agents IA lire vos réunions (MCP)",

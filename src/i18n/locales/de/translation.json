@@ -392,7 +392,42 @@
         "placeholder": "Wort hinzufügen",
         "add": "Hinzufügen",
         "remove": "{{word}} entfernen",
-        "duplicate": "\"{{word}}\" existiert bereits"
+        "duplicate": "\"{{word}}\" existiert bereits",
+        "export": {
+          "button": "Exportieren",
+          "done_one": "{{count}} benutzerdefiniertes Wort exportiert",
+          "done_other": "{{count}} benutzerdefinierte Wörter exportiert",
+          "error": "Benutzerdefinierte Wörter konnten nicht exportiert werden."
+        },
+        "import": {
+          "button": "Importieren",
+          "filterJson": "JSON-Dateien",
+          "filterAll": "Alle Dateien",
+          "done_one": "{{count}} benutzerdefiniertes Wort importiert",
+          "done_other": "{{count}} benutzerdefinierte Wörter importiert",
+          "empty": "Diese Datei enthält keine benutzerdefinierten Wörter.",
+          "allDuplicates": "Alle Wörter in dieser Datei sind bereits in deiner Liste.",
+          "limitReached": "Deine Liste hat das Limit von {{limit}} Wörtern bereits erreicht.",
+          "dialog": {
+            "title": "Benutzerdefinierte Wörter importieren",
+            "summary_one": "{{count}} Wort wird zu deinen benutzerdefinierten Wörtern hinzugefügt.",
+            "summary_other": "{{count}} Wörter werden zu deinen benutzerdefinierten Wörtern hinzugefügt.",
+            "duplicates_one": "{{count}} Wort, das bereits in deiner Liste ist, wird übersprungen.",
+            "duplicates_other": "{{count}} Wörter, die bereits in deiner Liste sind, werden übersprungen.",
+            "skippedLimit_one": "{{count}} Wort wird wegen des Limits von {{limit}} Wörtern übersprungen.",
+            "skippedLimit_other": "{{count}} Wörter werden wegen des Limits von {{limit}} Wörtern übersprungen.",
+            "confirm": "Importieren"
+          },
+          "errors": {
+            "read_failed": "Die Datei konnte nicht gelesen werden.",
+            "too_large": "Diese Datei ist zu groß für eine Liste benutzerdefinierter Wörter.",
+            "invalid_format": "Diese Datei ist keine gültige Murmur-Datei für benutzerdefinierte Wörter.",
+            "unsupported_version": "Diese Dateiversion für benutzerdefinierte Wörter wird nicht unterstützt.",
+            "too_many_words": "Diese Datei enthält mehr als {{limit}} Wörter.",
+            "invalid_word": "Diese Datei enthält ein ungültiges benutzerdefiniertes Wort.",
+            "failed": "Benutzerdefinierte Wörter konnten nicht importiert werden."
+          }
+        }
       },
       "mcp": {
         "label": "KI-Agenten Meetings lesen lassen (MCP)",

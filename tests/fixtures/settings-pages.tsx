@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type {
+  CustomWordsImportError,
+  CustomWordsImportPreview,
   HistoryHit,
   MeetingImport,
   MeetingLiveUpdated,
@@ -77,9 +79,28 @@ declare global {
       holdKeyboard: (held: boolean) => void;
       /** Answers the held reads with the layout as it was when asked. */
       releaseKeyboard: () => void;
+      /** Overrides the next `preview_custom_words_import` response. */
+      setCustomWordsImportResult: (
+        result:
+          CustomWordsImportPreview | null | { error: CustomWordsImportError },
+      ) => void;
+      /** Overrides the next `export_custom_words` response. */
+      setCustomWordsExportResult: (
+        result: number | null | { error: string },
+      ) => void;
     };
   }
 }
+
+let customWordsImportResult:
+  CustomWordsImportPreview | null | { error: CustomWordsImportError } = {
+  added: ["Codex", "Parakeet"],
+  duplicate_count: 1,
+  skipped_limit_count: 0,
+  file_word_count: 3,
+};
+let customWordsExportResult: number | null | { error: string } =
+  SETTINGS.custom_words?.length ?? 0;
 
 let importResolve: ((id: number | null) => void) | null = null;
 /** `busy`: another window's import is running, so the call is refused. */
@@ -132,6 +153,12 @@ window.settingsPages = {
     const reads = heldKeyboardReads;
     heldKeyboardReads = [];
     reads.forEach((answer) => answer());
+  },
+  setCustomWordsImportResult: (result) => {
+    customWordsImportResult = result;
+  },
+  setCustomWordsExportResult: (result) => {
+    customWordsExportResult = result;
   },
 };
 
@@ -283,6 +310,24 @@ mockIPC(
         const ranges = findMatches(entry.transcription_text, query);
         return ranges.length > 0 ? [{ entry, ranges }] : [];
       });
+    }
+    if (command === "export_custom_words") {
+      if (
+        customWordsExportResult !== null &&
+        typeof customWordsExportResult === "object"
+      ) {
+        return Promise.reject(customWordsExportResult.error);
+      }
+      return customWordsExportResult;
+    }
+    if (command === "preview_custom_words_import") {
+      if (
+        customWordsImportResult !== null &&
+        "error" in customWordsImportResult
+      ) {
+        return Promise.reject(customWordsImportResult.error);
+      }
+      return customWordsImportResult;
     }
     if (command in RESPONSES) return RESPONSES[command];
     if (!window.settingsPages.unhandledCommands.includes(command)) {
