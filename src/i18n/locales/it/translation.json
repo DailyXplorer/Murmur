@@ -1193,6 +1193,9 @@
     "up": "Su",
     "down": "Giù",
     "left": "Sinistra",
-    "right": "Destra"
+    "right": "Destra",
+    "mouse3": "Clic centrale",
+    "mouse4": "Mouse 4",
+    "mouse5": "Mouse 5"
   }
 }

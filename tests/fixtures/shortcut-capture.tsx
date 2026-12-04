@@ -3,11 +3,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AppSettings, ShortcutBinding } from "../../src/bindings";
 import { GlobalShortcutInput } from "../../src/components/settings/GlobalShortcutInput";
 import { useSettingsStore } from "../../src/stores/settingsStore";
 import enTranslation from "../../src/i18n/locales/en/translation.json";
+import frTranslation from "../../src/i18n/locales/fr/translation.json";
 import "../../src/App.css";
 
 const binding = (id: string, name: string, keys: string): ShortcutBinding => ({
@@ -44,6 +46,7 @@ declare global {
   interface Window {
     shortcutCapture: {
       calls: () => string[];
+      emitMouseCapture: (shortcut: string) => Promise<void>;
       unmount: () => void;
     };
   }
@@ -89,12 +92,16 @@ const ShortcutCaptureFixture: React.FC = () => (
 );
 
 const renderFixture = async () => {
+  const lang = new URLSearchParams(window.location.search).get("lang") || "en";
   await i18n.use(initReactI18next).init({
     fallbackLng: "en",
     interpolation: { escapeValue: false },
-    lng: "en",
+    lng: lang,
     react: { useSuspense: false },
-    resources: { en: { translation: enTranslation } },
+    resources: {
+      en: { translation: enTranslation },
+      fr: { translation: frTranslation },
+    },
   });
 
   useSettingsStore.setState({
@@ -110,6 +117,7 @@ const renderFixture = async () => {
   const root = ReactDOM.createRoot(rootElement);
   window.shortcutCapture = {
     calls: () => [...calls],
+    emitMouseCapture: (shortcut) => emit("mouse-shortcut-captured", shortcut),
     unmount: () => root.unmount(),
   };
   root.render(<ShortcutCaptureFixture />);

@@ -160,11 +160,15 @@ fn display_shortcut(shortcut: &str) -> String {
     shortcut
         .split('+')
         .map(|part| {
+            let trimmed = part.trim();
+            if let Some(button) = crate::shortcut::mouse::MouseButton::parse_token(trimmed) {
+                return button.display_name().to_string();
+            }
             #[cfg(target_os = "windows")]
-            if let Some(name) = windows_key_name(part.trim()) {
+            if let Some(name) = windows_key_name(trimmed) {
                 return name.to_string();
             }
-            let mut characters = part.trim().chars();
+            let mut characters = trimmed.chars();
             characters
                 .next()
                 .map(|first| first.to_uppercase().chain(characters).collect())
@@ -314,6 +318,13 @@ mod tests {
         };
         assert!(message.contains(expected), "{message}");
         assert!(!message.contains("{{"));
+    }
+
+    #[test]
+    fn display_shortcut_formats_mouse_buttons_readably() {
+        assert_eq!(display_shortcut("mouse3"), "Middle click");
+        assert_eq!(display_shortcut("mouse4"), "Mouse 4");
+        assert_eq!(display_shortcut("ctrl+mouse5"), "Ctrl+Mouse 5");
     }
 
     #[cfg(target_os = "windows")]

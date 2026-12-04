@@ -15,6 +15,7 @@ use crate::settings::{self, get_settings, AppSettings, ShortcutBinding};
 use super::handler::handle_shortcut_event;
 #[cfg(target_os = "windows")]
 use super::modifier_chord::{self, Chord};
+use super::mouse::{self, MouseShortcut};
 
 // Registration happens on the async runtime because global-shortcut callbacks
 // must not register or unregister themselves. The epoch and mutex ensure an
@@ -59,6 +60,9 @@ struct TauriCancelShortcutRegistry<'a> {
 
 impl CancelShortcutRegistry for TauriCancelShortcutRegistry<'_> {
     fn is_registered(&self, binding: &ShortcutBinding) -> bool {
+        if let Some(mouse_shortcut) = MouseShortcut::parse(&binding.current_binding) {
+            return mouse::is_registered(mouse_shortcut);
+        }
         #[cfg(target_os = "windows")]
         if let Some(chord) = Chord::parse(&binding.current_binding) {
             return modifier_chord::is_registered(chord);
@@ -491,9 +495,12 @@ pub fn parse_shortcut(raw: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
-/// Checks that `raw` can register: a global shortcut, or on Windows a chord
-/// of modifiers alone (see `modifier_chord`).
+/// Checks that `raw` can register: a global keyboard shortcut, a mouse-button
+/// shortcut, or on Windows a chord of modifiers alone (see `modifier_chord`).
 pub fn validate_binding(raw: &str) -> Result<(), String> {
+    if MouseShortcut::parse(raw).is_some() {
+        return Ok(());
+    }
     #[cfg(target_os = "windows")]
     if Chord::parse(raw).is_some() {
         return Ok(());
@@ -511,6 +518,14 @@ pub fn conflicting_binding<'a>(
     id: &str,
     raw: &str,
 ) -> Option<&'a ShortcutBinding> {
+    if let Some(mouse_shortcut) = MouseShortcut::parse(raw) {
+        return settings.bindings.iter().find_map(|(other_id, other)| {
+            (other_id != id
+                && super::binding_active(settings, other_id)
+                && MouseShortcut::parse(&other.current_binding) == Some(mouse_shortcut))
+            .then_some(other)
+        });
+    }
     #[cfg(target_os = "windows")]
     if let Some(chord) = Chord::parse(raw) {
         return settings.bindings.iter().find_map(|(other_id, other)| {
@@ -529,8 +544,12 @@ pub fn conflicting_binding<'a>(
     })
 }
 
-/// Register a shortcut using Tauri's global-shortcut plugin
+/// Register a shortcut using Tauri's global-shortcut plugin (or the mouse
+/// hook / Windows modifier chord hook when applicable).
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    if let Some(mouse_shortcut) = MouseShortcut::parse(&binding.current_binding) {
+        return mouse::register(app, &binding.id, &binding.current_binding, mouse_shortcut);
+    }
     #[cfg(target_os = "windows")]
     if let Some(chord) = Chord::parse(&binding.current_binding) {
         return modifier_chord::register(app, &binding.id, &binding.current_binding, chord);
@@ -577,8 +596,12 @@ pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<()
     Ok(())
 }
 
-/// Unregister a shortcut from Tauri's global-shortcut plugin
+/// Unregister a shortcut from Tauri's global-shortcut plugin (or the mouse
+/// hook / Windows modifier chord hook when applicable).
 pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    if let Some(mouse_shortcut) = MouseShortcut::parse(&binding.current_binding) {
+        return mouse::unregister(mouse_shortcut);
+    }
     #[cfg(target_os = "windows")]
     if let Some(chord) = Chord::parse(&binding.current_binding) {
         return modifier_chord::unregister(chord);

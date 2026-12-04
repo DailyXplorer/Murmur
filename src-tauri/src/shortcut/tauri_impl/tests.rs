@@ -1,8 +1,8 @@
 use super::{
     apply_cancel_shortcut_lifecycle_operation, conflicting_binding, parse_shortcut,
     register_tracked_cancel_binding, replace_active_cancel_shortcut, replace_cancel_binding,
-    CancelShortcutLifecycleOperation, CancelShortcutPersistence, CancelShortcutRegistry,
-    CancelShortcutSettingsState,
+    validate_binding, CancelShortcutLifecycleOperation, CancelShortcutPersistence,
+    CancelShortcutRegistry, CancelShortcutSettingsState,
 };
 use crate::settings::ShortcutBinding;
 use std::cell::RefCell;
@@ -235,6 +235,55 @@ fn only_shortcuts_the_hotkey_parser_accepts_are_valid() {
     assert!(!accepted("command+shift"));
     assert!(!accepted("fn+space"));
     assert!(!accepted(""));
+}
+
+#[test]
+fn validate_binding_accepts_middle_and_side_mouse_buttons_and_rejects_left_and_right() {
+    for accepted in [
+        "mouse3",
+        "mouse4",
+        "mouse5",
+        "ctrl+mouse4",
+        "option+shift+mouse5",
+        "command+mouse3",
+    ] {
+        assert!(validate_binding(accepted).is_ok(), "{accepted}");
+    }
+    for rejected in [
+        "mouse0",
+        "mouse1",
+        "mouse2",
+        "ctrl+mouse1",
+        "ctrl+mouse2",
+        "mouse4+mouse5",
+        "ctrl+a+mouse4",
+        "fn+mouse4",
+    ] {
+        assert!(validate_binding(rejected).is_err(), "{rejected}");
+    }
+}
+
+#[test]
+fn mouse_shortcut_conflicts_match_across_modifier_spellings_and_order() {
+    let mut settings = crate::settings::get_default_settings();
+    settings.bindings = std::collections::HashMap::from([
+        (
+            "transcribe".to_string(),
+            transcribe_binding("option+mouse4"),
+        ),
+        ("cancel".to_string(), cancel_binding("mouse5")),
+    ]);
+
+    let conflict = |id: &str, raw: &str| {
+        conflicting_binding(&settings, id, raw).map(|other| other.id.as_str())
+    };
+    assert_eq!(conflict("cancel", "alt+mouse4"), Some("transcribe"));
+    assert_eq!(conflict("cancel", "mouse4+option"), Some("transcribe"));
+    assert_eq!(conflict("transcribe", "mouse5"), Some("cancel"));
+    assert_eq!(conflict("transcribe", "option+mouse4"), None);
+    assert_eq!(conflict("cancel", "mouse4"), None);
+    assert_eq!(conflict("cancel", "ctrl+mouse4"), None);
+    assert_eq!(conflict("cancel", "option+space"), None);
 }
 
 #[test]

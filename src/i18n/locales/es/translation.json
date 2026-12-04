@@ -1193,6 +1193,9 @@
     "up": "Arriba",
     "down": "Abajo",
     "left": "Izquierda",
-    "right": "Derecha"
+    "right": "Derecha",
+    "mouse3": "Clic central",
+    "mouse4": "Ratón 4",
+    "mouse5": "Ratón 5"
   }
 }
