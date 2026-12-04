@@ -1,7 +1,8 @@
 use super::{
     captured_audio, cleanup_plan, complete_unless_cancelled, context_reads, deliver, language_for,
     pad_short_capture, paste_outcome_commits_history, processing_mode_for, raw_output, settle_wav,
-    CleanupPlan, PendingWav, ACTION_MAP, PROMPT_MIN_WORDS, RAW_BINDING_ID, SHORT_DICTATION_WORDS,
+    voice_command_for, CleanupPlan, PendingWav, ACTION_MAP, PROMPT_MIN_WORDS, RAW_BINDING_ID,
+    SHORT_DICTATION_WORDS,
 };
 use crate::audio_toolkit::text_passes::{FrenchVariant, PassLanguage};
 use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
@@ -714,4 +715,46 @@ fn settings_written_before_styles_by_kind_have_none() {
         .insert(AppCategory::AiPrompts, CategoryStyle::Off);
     let json = serde_json::to_value(&settings).unwrap();
     assert_eq!(json["category_styles"]["ai_prompts"], "off");
+}
+
+#[test]
+fn voice_commands_intercept_only_in_standard_mode_when_enabled() {
+    use crate::voice_commands::VoiceCommand;
+
+    let mut settings = get_default_settings();
+    // Off by default.
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Scroll down."),
+        None
+    );
+
+    settings.voice_commands_enabled = true;
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Scroll down."),
+        Some(VoiceCommand::ScrollDown)
+    );
+    assert_eq!(
+        voice_command_for(
+            &settings,
+            ProcessingMode::Standard,
+            None,
+            "Défiler vers le bas."
+        ),
+        Some(VoiceCommand::ScrollDown)
+    );
+    // Raw dictation bypasses command interception.
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Raw, None, "Scroll down."),
+        None
+    );
+    // Per-app language override takes precedence over the general language.
+    settings.selected_language = "fr".to_string();
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Go back."),
+        None
+    );
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, Some("en"), "Go back."),
+        Some(VoiceCommand::GoBack)
+    );
 }

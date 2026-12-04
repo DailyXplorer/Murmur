@@ -16,6 +16,7 @@ mod win32;
 #[cfg(target_os = "windows")]
 pub use win32::{
     release_paste_modifier_to_pid, send_paste_to_pid, send_return_to_pid, send_text_to_pid,
+    send_voice_command_to_pid,
 };
 
 #[cfg(target_os = "macos")]
@@ -143,29 +144,35 @@ mod macos {
             .collect())
     }
 
-    /// Resolves the physical key that macOS interprets as `v` while Command is
-    /// held.
-    fn resolve_command_v_keycode() -> Result<u16, String> {
+    /// Resolves the physical key that macOS interprets as `target` while
+    /// Command is held.
+    fn resolve_command_char_keycode(target: char) -> Result<u16, String> {
         command_chars()?
             .iter()
-            .position(|&typed| typed == Some('v'))
+            .position(|&typed| typed == Some(target))
             .map(|keycode| keycode as u16)
-            .ok_or_else(|| "could not map Cmd+V in the current macOS keyboard layout".to_string())
+            .ok_or_else(|| {
+                format!("could not map Cmd+{target} in the current macOS keyboard layout")
+            })
     }
 
-    pub(super) fn command_v_keycode() -> u16 {
-        match resolve_command_v_keycode() {
+    pub(super) fn command_char_keycode(target: char, ansi_fallback: u16) -> u16 {
+        match resolve_command_char_keycode(target) {
             Ok(keycode) => {
-                debug!("Resolved Cmd+V for the active macOS layout to keycode {keycode}");
+                debug!("Resolved Cmd+{target} for the active macOS layout to keycode {keycode}");
                 keycode
             }
             Err(error) => {
                 warn!(
-                    "Could not resolve Cmd+V for the active macOS layout ({error}); using ANSI V keycode {ANSI_V_KEYCODE}"
+                    "Could not resolve Cmd+{target} for the active macOS layout ({error}); using ANSI fallback keycode {ansi_fallback}"
                 );
-                ANSI_V_KEYCODE
+                ansi_fallback
             }
         }
+    }
+
+    pub(super) fn command_v_keycode() -> u16 {
+        command_char_keycode('v', ANSI_V_KEYCODE)
     }
 }
 
@@ -183,10 +190,27 @@ pub enum TargetedModifier {
 }
 
 #[cfg(target_os = "macos")]
-fn modifier_event(modifier: TargetedModifier) -> (u16, CGEventFlags) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChordModifier {
+    Command,
+    Control,
+    Shift,
+}
+
+#[cfg(target_os = "macos")]
+fn chord_modifier_event(modifier: ChordModifier) -> (u16, CGEventFlags) {
     match modifier {
-        TargetedModifier::Command => (KeyCode::COMMAND, CGEventFlags::CGEventFlagCommand),
-        TargetedModifier::Control => (KeyCode::CONTROL, CGEventFlags::CGEventFlagControl),
+        ChordModifier::Command => (KeyCode::COMMAND, CGEventFlags::CGEventFlagCommand),
+        ChordModifier::Control => (KeyCode::CONTROL, CGEventFlags::CGEventFlagControl),
+        ChordModifier::Shift => (KeyCode::SHIFT, CGEventFlags::CGEventFlagShift),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn targeted_to_chord_modifier(modifier: TargetedModifier) -> ChordModifier {
+    match modifier {
+        TargetedModifier::Command => ChordModifier::Command,
+        TargetedModifier::Control => ChordModifier::Control,
     }
 }
 
@@ -229,23 +253,28 @@ fn modifier_change_event(keycode: u16, flags: CGEventFlags, gap: Duration) -> Ch
     }
 }
 
-/// The events of `modifier` + `keycode`, in posting order. With
-/// `release_modifier` false the modifier stays down and the caller schedules
-/// `release_paste_modifier_to_pid` later.
+/// The events of `modifiers` + `keycode`, in posting order. With
+/// `release_modifiers` false the modifiers stay down and the caller schedules
+/// release later.
 #[cfg(target_os = "macos")]
-fn chord_plan(
-    modifier: Option<TargetedModifier>,
+fn multi_chord_plan(
+    modifiers: &[ChordModifier],
     keycode: u16,
-    release_modifier: bool,
+    release_modifiers: bool,
 ) -> Vec<ChordEvent> {
-    let modifier = modifier.map(modifier_event);
-    let flags = modifier.map_or(CGEventFlags::CGEventFlagNull, |(_, flags)| flags);
-    let mut plan = Vec::with_capacity(4);
-    if let Some((modifier_keycode, modifier_flags)) = modifier {
+    let mut plan = Vec::with_capacity(2 + modifiers.len() * 2);
+    let mut flags = CGEventFlags::CGEventFlagNull;
+    for &modifier in modifiers {
+        let (modifier_keycode, modifier_flag) = chord_modifier_event(modifier);
+        flags.insert(modifier_flag);
         plan.push(modifier_change_event(
             modifier_keycode,
-            modifier_flags,
-            Duration::ZERO,
+            flags,
+            if plan.is_empty() {
+                Duration::ZERO
+            } else {
+                CHORD_EVENT_GAP
+            },
         ));
     }
     plan.push(ChordEvent {
@@ -263,20 +292,43 @@ fn chord_plan(
         keycode,
         flags,
         // A bare key has no modifier to wait for: it goes out as before.
-        gap: if modifier.is_some() {
-            CHORD_EVENT_GAP
-        } else {
+        gap: if modifiers.is_empty() {
             Duration::ZERO
+        } else {
+            CHORD_EVENT_GAP
         },
     });
-    if let (Some((modifier_keycode, _)), true) = (modifier, release_modifier) {
-        plan.push(modifier_change_event(
-            modifier_keycode,
-            CGEventFlags::CGEventFlagNull,
-            CHORD_EVENT_GAP,
-        ));
+    if release_modifiers {
+        for &modifier in modifiers.iter().rev() {
+            let (modifier_keycode, modifier_flag) = chord_modifier_event(modifier);
+            flags.remove(modifier_flag);
+            plan.push(modifier_change_event(
+                modifier_keycode,
+                flags,
+                CHORD_EVENT_GAP,
+            ));
+        }
     }
     plan
+}
+
+/// The events of `modifier` + `keycode`, in posting order. With
+/// `release_modifier` false the modifier stays down and the caller schedules
+/// `release_paste_modifier_to_pid` later.
+#[cfg(target_os = "macos")]
+fn chord_plan(
+    modifier: Option<TargetedModifier>,
+    keycode: u16,
+    release_modifier: bool,
+) -> Vec<ChordEvent> {
+    match modifier {
+        Some(modifier) => multi_chord_plan(
+            &[targeted_to_chord_modifier(modifier)],
+            keycode,
+            release_modifier,
+        ),
+        None => multi_chord_plan(&[], keycode, release_modifier),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -411,6 +463,48 @@ pub fn release_paste_modifier_to_pid(pid: i32) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 pub fn send_return_to_pid(pid: i32, modifier: Option<TargetedModifier>) -> Result<(), String> {
     send_key_chord_to_pid(pid, KeyCode::RETURN, modifier)
+}
+
+#[cfg(target_os = "macos")]
+fn voice_command_shortcut(
+    command: crate::voice_commands::VoiceCommand,
+    resolve: impl FnOnce(char, u16) -> u16,
+) -> (&'static [ChordModifier], u16) {
+    use crate::voice_commands::VoiceCommand;
+    match command {
+        VoiceCommand::ScrollDown => (&[], KeyCode::PAGE_DOWN),
+        VoiceCommand::ScrollUp => (&[], KeyCode::PAGE_UP),
+        VoiceCommand::ScrollToTop => (&[ChordModifier::Command], KeyCode::UP_ARROW),
+        VoiceCommand::ScrollToBottom => (&[ChordModifier::Command], KeyCode::DOWN_ARROW),
+        VoiceCommand::GoBack => (
+            &[ChordModifier::Command],
+            resolve('[', KeyCode::ANSI_LEFT_BRACKET),
+        ),
+        VoiceCommand::GoForward => (
+            &[ChordModifier::Command],
+            resolve(']', KeyCode::ANSI_RIGHT_BRACKET),
+        ),
+        VoiceCommand::ReloadPage => (&[ChordModifier::Command], resolve('r', KeyCode::ANSI_R)),
+        VoiceCommand::NextTab => (&[ChordModifier::Control], KeyCode::TAB),
+        VoiceCommand::PreviousTab => (
+            &[ChordModifier::Control, ChordModifier::Shift],
+            KeyCode::TAB,
+        ),
+        VoiceCommand::SelectAll => (&[ChordModifier::Command], resolve('a', KeyCode::ANSI_A)),
+        VoiceCommand::ZoomIn => (&[ChordModifier::Command], resolve('=', KeyCode::ANSI_EQUAL)),
+        VoiceCommand::ZoomOut => (&[ChordModifier::Command], resolve('-', KeyCode::ANSI_MINUS)),
+    }
+}
+
+/// Sends a voice command's shortcut directly to one process. Must run on the
+/// macOS main thread so keyboard-layout resolution can query Carbon TIS APIs.
+#[cfg(target_os = "macos")]
+pub fn send_voice_command_to_pid(
+    pid: i32,
+    command: crate::voice_commands::VoiceCommand,
+) -> Result<(), String> {
+    let (modifiers, keycode) = voice_command_shortcut(command, macos::command_char_keycode);
+    post_chord_to_pid(pid, &multi_chord_plan(modifiers, keycode, true))
 }
 
 #[cfg(target_os = "macos")]
@@ -618,5 +712,64 @@ mod macos_targeted_input_tests {
             assert!(chunks[0].starts_with('\u{200b}'));
             assert_eq!(chunks[0].trim_start_matches('\u{200b}'), input);
         }
+    }
+
+    #[test]
+    fn scroll_down_voice_command_uses_bare_page_down() {
+        let (modifiers, keycode) = voice_command_shortcut(
+            crate::voice_commands::VoiceCommand::ScrollDown,
+            |_, fallback| fallback,
+        );
+        let plan = multi_chord_plan(modifiers, keycode, true);
+        let none = CGEventFlags::CGEventFlagNull;
+        assert_eq!(
+            shape(&plan),
+            vec![
+                (ChordEventKind::KeyDown, KeyCode::PAGE_DOWN, none),
+                (ChordEventKind::KeyUp, KeyCode::PAGE_DOWN, none),
+            ]
+        );
+        assert!(plan.iter().all(|event| event.gap.is_zero()));
+    }
+
+    #[test]
+    fn previous_tab_voice_command_nests_control_and_shift_flags() {
+        let (modifiers, keycode) = voice_command_shortcut(
+            crate::voice_commands::VoiceCommand::PreviousTab,
+            |_, fallback| fallback,
+        );
+        let plan = multi_chord_plan(modifiers, keycode, true);
+        let ctrl = CGEventFlags::CGEventFlagControl;
+        let ctrl_shift = ctrl | CGEventFlags::CGEventFlagShift;
+        assert_eq!(
+            shape(&plan),
+            vec![
+                (ChordEventKind::ModifierChange, KeyCode::CONTROL, ctrl),
+                (ChordEventKind::ModifierChange, KeyCode::SHIFT, ctrl_shift),
+                (ChordEventKind::KeyDown, KeyCode::TAB, ctrl_shift),
+                (ChordEventKind::KeyUp, KeyCode::TAB, ctrl_shift),
+                (ChordEventKind::ModifierChange, KeyCode::SHIFT, ctrl),
+                (
+                    ChordEventKind::ModifierChange,
+                    KeyCode::CONTROL,
+                    CGEventFlags::CGEventFlagNull
+                ),
+            ]
+        );
+        assert!(plan[0].gap.is_zero());
+        assert!(plan[1..].iter().all(|event| event.gap == CHORD_EVENT_GAP));
+    }
+
+    #[test]
+    fn go_back_voice_command_resolves_bracket_through_layout_lookup() {
+        let mut asked = None;
+        let (modifiers, keycode) =
+            voice_command_shortcut(crate::voice_commands::VoiceCommand::GoBack, |ch, _| {
+                asked = Some(ch);
+                42
+            });
+        assert_eq!(asked, Some('['));
+        assert_eq!(modifiers, &[ChordModifier::Command]);
+        assert_eq!(keycode, 42);
     }
 }

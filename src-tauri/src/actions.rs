@@ -41,6 +41,24 @@ pub(crate) fn processing_mode_for(binding_id: &str) -> ProcessingMode {
     }
 }
 
+/// Decides whether `transcription` should be intercepted as a standalone voice
+/// command instead of continuing to AI cleanup, paste, and History. Raw
+/// dictations never intercept commands.
+fn voice_command_for(
+    settings: &crate::settings::AppSettings,
+    mode: ProcessingMode,
+    language: Option<&str>,
+    transcription: &str,
+) -> Option<crate::voice_commands::VoiceCommand> {
+    if mode != ProcessingMode::Standard || !settings.voice_commands_enabled {
+        return None;
+    }
+    crate::voice_commands::match_command(
+        transcription,
+        language.unwrap_or(&settings.selected_language),
+    )
+}
+
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 #[derive(Clone, serde::Serialize)]
@@ -649,6 +667,48 @@ impl TranscribeAction {
                                 transcription_time.elapsed(),
                                 transcription.chars().count()
                             );
+
+                            if let Some(command) = voice_command_for(
+                                &get_settings(&ah),
+                                mode,
+                                language.as_deref(),
+                                &transcription,
+                            ) {
+                                match crate::voice_commands::execute(
+                                    command,
+                                    ah.clone(),
+                                    operation.clone(),
+                                )
+                                .await
+                                {
+                                    crate::voice_commands::CommandOutcome::Executed => {
+                                        log::info!("Executed voice command: {command:?}");
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                    crate::voice_commands::CommandOutcome::Cancelled => {
+                                        debug!("Voice command cancelled before execution");
+                                    }
+                                    crate::voice_commands::CommandOutcome::NoTarget => {
+                                        debug!(
+                                            "Skipped voice command {command:?}: no frontmost target"
+                                        );
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                    crate::voice_commands::CommandOutcome::Failed(error) => {
+                                        log::warn!(
+                                            "Failed to execute voice command {command:?}: {error}"
+                                        );
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                }
+                                return;
+                            }
 
                             let processed = match mode {
                                 ProcessingMode::Raw => raw_output(transcription.clone()),

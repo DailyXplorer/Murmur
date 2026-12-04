@@ -4,10 +4,13 @@
 //! checked right before injection, on top of the caller's own revalidation.
 
 use super::TargetedModifier;
+use crate::voice_commands::VoiceCommand;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
-    KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, VIRTUAL_KEY,
-    VK_CONTROL, VK_LWIN, VK_RETURN, VK_RWIN, VK_V,
+    KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC,
+    VIRTUAL_KEY, VK_A, VK_CONTROL, VK_END, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT,
+    VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR, VK_R, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB,
+    VK_V,
 };
 
 /// One keystroke to synthesize.
@@ -18,14 +21,27 @@ enum Stroke {
     Unit(u16),
 }
 
+fn is_extended_key(key: VIRTUAL_KEY) -> bool {
+    matches!(
+        key,
+        VK_PRIOR | VK_NEXT | VK_END | VK_HOME | VK_LEFT | VK_RIGHT
+    )
+}
+
 fn keyboard_input(stroke: Stroke, key_up: bool) -> INPUT {
     let (virtual_key, scan, mut flags) = match stroke {
         // SAFETY: plain lookup in the active keyboard layout.
-        Stroke::Key(key) => (
-            key,
-            unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) } as u16,
-            KEYBD_EVENT_FLAGS(0),
-        ),
+        Stroke::Key(key) => {
+            let mut flags = KEYBD_EVENT_FLAGS(0);
+            if is_extended_key(key) {
+                flags |= KEYEVENTF_EXTENDEDKEY;
+            }
+            (
+                key,
+                unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) } as u16,
+                flags,
+            )
+        }
         Stroke::Unit(unit) => (VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE),
     };
     if key_up {
@@ -114,6 +130,47 @@ pub fn send_return_to_pid(pid: i32, modifier: Option<TargetedModifier>) -> Resul
     send(&inputs)
 }
 
+fn voice_command_shortcut(command: VoiceCommand) -> (&'static [VIRTUAL_KEY], VIRTUAL_KEY) {
+    match command {
+        VoiceCommand::ScrollDown => (&[], VK_NEXT),
+        VoiceCommand::ScrollUp => (&[], VK_PRIOR),
+        VoiceCommand::ScrollToTop => (&[VK_CONTROL], VK_HOME),
+        VoiceCommand::ScrollToBottom => (&[VK_CONTROL], VK_END),
+        VoiceCommand::GoBack => (&[VK_MENU], VK_LEFT),
+        VoiceCommand::GoForward => (&[VK_MENU], VK_RIGHT),
+        VoiceCommand::ReloadPage => (&[VK_CONTROL], VK_R),
+        VoiceCommand::NextTab => (&[VK_CONTROL], VK_TAB),
+        VoiceCommand::PreviousTab => (&[VK_CONTROL, VK_SHIFT], VK_TAB),
+        VoiceCommand::SelectAll => (&[VK_CONTROL], VK_A),
+        VoiceCommand::ZoomIn => (&[VK_CONTROL], VK_OEM_PLUS),
+        VoiceCommand::ZoomOut => (&[VK_CONTROL], VK_OEM_MINUS),
+    }
+}
+
+fn voice_command_inputs(command: VoiceCommand) -> Vec<INPUT> {
+    let (modifiers, key) = voice_command_shortcut(command);
+    let mut inputs = Vec::with_capacity(2 + modifiers.len() * 2);
+    for &modifier in modifiers {
+        inputs.push(keyboard_input(Stroke::Key(modifier), false));
+    }
+    inputs.push(keyboard_input(Stroke::Key(key), false));
+    inputs.push(keyboard_input(Stroke::Key(key), true));
+    for &modifier in modifiers.iter().rev() {
+        inputs.push(keyboard_input(Stroke::Key(modifier), true));
+    }
+    inputs
+}
+
+/// Sends a voice command's shortcut directly to the foreground target process.
+pub fn send_voice_command_to_pid(pid: i32, command: VoiceCommand) -> Result<(), String> {
+    let (modifiers, _) = voice_command_shortcut(command);
+    if !modifiers.is_empty() && (is_down(VK_LWIN) || is_down(VK_RWIN)) {
+        return Err("a Windows key is still held".to_string());
+    }
+    require_foreground(pid)?;
+    send(&voice_command_inputs(command))
+}
+
 /// The keystrokes that type `text`: line breaks as Return, which apps treat
 /// as a new line where a typed control character is ignored, and everything
 /// else as UTF-16 units.
@@ -178,5 +235,42 @@ mod tests {
         assert_eq!(key.wVk, VIRTUAL_KEY(0));
         assert_eq!(key.wScan, 0x263A);
         assert_eq!(key.dwFlags, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+    }
+
+    #[test]
+    fn scroll_down_sets_extended_key_flag_on_page_down() {
+        let inputs = voice_command_inputs(VoiceCommand::ScrollDown);
+        assert_eq!(inputs.len(), 2);
+        // SAFETY: voice_command_inputs builds keyboard INPUTs only.
+        let down = unsafe { inputs[0].Anonymous.ki };
+        let up = unsafe { inputs[1].Anonymous.ki };
+        assert_eq!(down.wVk, VK_NEXT);
+        assert_eq!(down.dwFlags, KEYEVENTF_EXTENDEDKEY);
+        assert_eq!(up.wVk, VK_NEXT);
+        assert_eq!(up.dwFlags, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP);
+    }
+
+    #[test]
+    fn previous_tab_releases_modifiers_in_reverse_order() {
+        let inputs = voice_command_inputs(VoiceCommand::PreviousTab);
+        let keys: Vec<(VIRTUAL_KEY, bool)> = inputs
+            .into_iter()
+            .map(|input| {
+                // SAFETY: voice_command_inputs builds keyboard INPUTs only.
+                let ki = unsafe { input.Anonymous.ki };
+                (ki.wVk, ki.dwFlags.contains(KEYEVENTF_KEYUP))
+            })
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                (VK_CONTROL, false),
+                (VK_SHIFT, false),
+                (VK_TAB, false),
+                (VK_TAB, true),
+                (VK_SHIFT, true),
+                (VK_CONTROL, true),
+            ]
+        );
     }
 }
