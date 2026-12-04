@@ -932,3 +932,17 @@ fn prefer_builtin_microphone_is_on_by_default_and_for_existing_stores() {
     stored["prefer_builtin_microphone"] = serde_json::json!(false);
     assert!(!parse_stored_settings(&stored).0.prefer_builtin_microphone);
 }
+
+#[test]
+fn voice_commands_are_off_by_default_and_for_existing_stores() {
+    let mut stored = default_settings_json();
+    stored
+        .as_object_mut()
+        .unwrap()
+        .remove("voice_commands_enabled");
+
+    assert!(!parse_stored_settings(&stored).0.voice_commands_enabled);
+    assert!(!get_default_settings().voice_commands_enabled);
+    stored["voice_commands_enabled"] = serde_json::json!(true);
+    assert!(parse_stored_settings(&stored).0.voice_commands_enabled);
+}

@@ -723,6 +723,10 @@
         "title": "Modo susurro",
         "description": "Aumenta aún más la sensibilidad para voz muy baja e indica a la limpieza con IA que el habla puede ser débil. El silencio y el ruido de fondo nunca se amplifican."
       },
+      "voiceCommands": {
+        "title": "Comandos de voz",
+        "description": "Ejecuta frases cortas aisladas como «scroll down» o «go back» en la aplicación en primer plano en lugar de pegarlas. Solo en inglés y francés; los comandos no se guardan en el historial."
+      },
       "engine": {
         "local": {
           "title": "En este Mac",

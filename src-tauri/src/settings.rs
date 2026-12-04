@@ -214,6 +214,10 @@ pub struct AppSettings {
     /// the server hears them.
     #[serde(default)]
     pub dictation_live_text: bool,
+    /// Intercept short standalone voice commands (such as "scroll down" or
+    /// "go back") and run them on the frontmost app instead of pasting.
+    #[serde(default)]
+    pub voice_commands_enabled: bool,
 }
 
 impl AppSettings {

@@ -723,6 +723,10 @@
         "title": "Whisper mode",
         "description": "Raises sensitivity further for very quiet speech and tells AI cleanup that speech may be faint. Silence and background noise are never amplified."
       },
+      "voiceCommands": {
+        "title": "Voice commands",
+        "description": "Run short standalone phrases like \"scroll down\" or \"go back\" on the frontmost app instead of pasting them. English and French only; commands are not saved to History."
+      },
       "engine": {
         "local": {
           "title": "On this Mac",

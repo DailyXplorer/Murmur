@@ -102,6 +102,7 @@ permissions = [
   "allow-change-local-stt-card-dismissed-setting",
   "allow-change-cloud-stream-enabled-setting",
   "allow-change-dictation-live-text-setting",
+  "allow-change-voice-commands-enabled-setting",
   "allow-get-history-entries",
   "allow-search-history",
   "allow-get-insights",

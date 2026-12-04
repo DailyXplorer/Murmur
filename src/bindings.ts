@@ -815,6 +815,14 @@ async changeDictationLiveTextSetting(enabled: boolean) : Promise<Result<null, st
     else return { status: "error", error: String(e) };
 }
 },
+async changeVoiceCommandsEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_voice_commands_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async getHistoryEntries(cursor: number | null, limit: number | null) : Promise<Result<PaginatedHistory, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_history_entries", { cursor, limit }) };
@@ -1526,7 +1534,12 @@ cloud_stream_enabled?: boolean;
  * With ChatGPT transcription, the recording overlay shows the words as
  * the server hears them.
  */
-dictation_live_text?: boolean }
+dictation_live_text?: boolean; 
+/**
+ * Intercept short standalone voice commands (such as "scroll down" or
+ * "go back") and run them on the frontmost app instead of pasting.
+ */
+voice_commands_enabled?: boolean }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 /**
  * Where a meeting's audio is.
