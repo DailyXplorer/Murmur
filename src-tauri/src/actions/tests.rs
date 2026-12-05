@@ -1,7 +1,8 @@
 use super::{
     captured_audio, cleanup_plan, complete_unless_cancelled, context_reads, deliver, language_for,
     pad_short_capture, paste_outcome_commits_history, processing_mode_for, raw_output, settle_wav,
-    voice_command_for, CleanupPlan, PendingWav, ACTION_MAP, RAW_BINDING_ID, SHORT_DICTATION_WORDS,
+    voice_command_for, CleanupPlan, PendingWav, ACTION_MAP, PROMPT_MIN_WORDS, RAW_BINDING_ID,
+    SHORT_DICTATION_WORDS,
 };
 use crate::audio_toolkit::text_passes::{FrenchVariant, PassLanguage};
 use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
@@ -43,6 +44,7 @@ fn cleanup_follows_the_chosen_dictation_style() {
         DictationStyle::Formal,
         DictationStyle::Normal,
         DictationStyle::Casual,
+        DictationStyle::Prompt,
     ] {
         let mut settings = get_default_settings();
         settings.dictation_style = style;
@@ -659,6 +661,46 @@ fn a_short_dictation_is_cleaned_only_where_the_style_asks_for_it() {
     assert!(matches!(
         plan_for(&settings, SHORT, AppCategory::WorkMessages),
         CleanupPlan::Short { .. }
+    ));
+}
+
+#[test]
+fn prompt_style_applies_from_twelve_words_and_works_by_app_kind() {
+    let eleven = "one two three four five six seven eight nine ten eleven";
+    let twelve = "one two three four five six seven eight nine ten eleven twelve";
+    assert_eq!(eleven.unicode_words().count(), PROMPT_MIN_WORDS - 1);
+    assert_eq!(twelve.unicode_words().count(), PROMPT_MIN_WORDS);
+    const { assert!(PROMPT_MIN_WORDS < SHORT_DICTATION_WORDS) };
+
+    let mut settings = cleanup_on();
+    settings
+        .category_styles
+        .insert(AppCategory::Coding, CategoryStyle::Prompt);
+
+    // 11 words in Coding with Prompt style falls back to Normal -> short skip.
+    assert!(matches!(
+        plan_for(&settings, eleven, AppCategory::Coding),
+        CleanupPlan::Short { words: 11 }
+    ));
+
+    // With short-dictation cleanup enabled, 11 words gets Normal cleanup, not Prompt.
+    let mut short_on = settings.clone();
+    short_on.cleanup_short_dictations = true;
+    match plan_for(&short_on, eleven, AppCategory::Coding) {
+        CleanupPlan::Run(context) => assert_eq!(context.style, DictationStyle::Normal),
+        other => panic!("expected Normal cleanup, got {other:?}"),
+    }
+
+    // 12 words in Coding runs Prompt style even though 12 < SHORT_DICTATION_WORDS.
+    match plan_for(&settings, twelve, AppCategory::Coding) {
+        CleanupPlan::Run(context) => assert_eq!(context.style, DictationStyle::Prompt),
+        other => panic!("expected Prompt cleanup, got {other:?}"),
+    }
+
+    // Other app kinds stay unaffected (Normal -> short skip for 12 words).
+    assert!(matches!(
+        plan_for(&settings, twelve, AppCategory::Emails),
+        CleanupPlan::Short { words: 12 }
     ));
 }
 

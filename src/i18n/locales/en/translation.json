@@ -715,13 +715,14 @@
       },
       "style": {
         "title": "Dictation style",
-        "description": "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message.",
+        "description": "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message. Prompt: structures longer requests for an AI assistant into goal, constraints, done when, and open questions.",
         "cleanupOff": "Styles apply only when cleanup is on.",
         "error": "Couldn't change the dictation style.",
         "options": {
           "formal": "Formal",
           "normal": "Normal",
-          "casual": "Casual"
+          "casual": "Casual",
+          "prompt": "Prompt"
         }
       },
       "windowNames": {

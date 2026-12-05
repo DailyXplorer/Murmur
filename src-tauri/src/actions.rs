@@ -987,7 +987,7 @@ mod output;
 use kind_style::{language_for, style_for};
 pub(crate) use output::process_transcription_output_in;
 #[cfg(test)]
-use output::{cleanup_plan, deliver, CleanupPlan, SHORT_DICTATION_WORDS};
+use output::{cleanup_plan, deliver, CleanupPlan, PROMPT_MIN_WORDS, SHORT_DICTATION_WORDS};
 use output::{context_reads, raw_output};
 
 #[cfg(test)]

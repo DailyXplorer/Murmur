@@ -4,7 +4,10 @@ import type { DictationStyle } from "@/bindings";
 import { Button } from "../ui/Button";
 import { RadioOption } from "../ui/RadioOption";
 import MurmurTextLogo from "../icons/MurmurTextLogo";
-import { DICTATION_STYLES } from "../settings/DictationStyle";
+
+/** General writing tones offered at onboarding; specialized styles like Prompt
+ * are picked in Settings or By app type. */
+const ONBOARDING_STYLES: DictationStyle[] = ["formal", "normal", "casual"];
 
 interface StyleOnboardingProps {
   stored: DictationStyle;
@@ -49,7 +52,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
           aria-label={t("settings.transcription.style.title")}
           className="w-full divide-y divide-mid-gray/20 rounded-lg border border-mid-gray/20 bg-background"
         >
-          {DICTATION_STYLES.map((option) => (
+          {ONBOARDING_STYLES.map((option) => (
             <RadioOption
               key={option}
               name="dictation-style"

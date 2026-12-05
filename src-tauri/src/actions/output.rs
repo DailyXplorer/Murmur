@@ -58,6 +58,9 @@ pub(super) fn raw_output(transcription: String) -> ProcessedText {
 
 /// Below this many words, the default cleanup costs more wait than it adds.
 pub(super) const SHORT_DICTATION_WORDS: usize = 20;
+/// Prompt style structures only requests with enough words to fill sections;
+/// shorter dictations fall back to Normal (skipped unless short cleanup is on).
+pub(super) const PROMPT_MIN_WORDS: usize = 12;
 
 #[derive(Debug)]
 pub(super) enum CleanupPlan {
@@ -145,9 +148,10 @@ pub(super) fn context_reads(
 ///
 /// A short dictation skips the default cleanup unless the user asked for it
 /// (`cleanup_short_dictations`) or chose a transformation cleanup applies:
-/// a Formal or Casual style. Vocabulary, window names, the field excerpt, the
-/// language hint and whisper mode only help the default cleanup, so they do
-/// not keep it.
+/// a Formal or Casual style, or Prompt on at least `PROMPT_MIN_WORDS` words
+/// (shorter dictations in Prompt style behave as Normal). Vocabulary, window
+/// names, the field excerpt, the language hint and whisper mode only help the
+/// default cleanup, so they do not keep it.
 pub(super) fn cleanup_plan(
     settings: &AppSettings,
     available: bool,
@@ -161,6 +165,11 @@ pub(super) fn cleanup_plan(
         return CleanupPlan::Off;
     };
     let words = text.unicode_words().count();
+    let style = if style == DictationStyle::Prompt && words < PROMPT_MIN_WORDS {
+        DictationStyle::Normal
+    } else {
+        style
+    };
     let explicit_transform = style != DictationStyle::Normal;
     if (1..SHORT_DICTATION_WORDS).contains(&words)
         && !settings.cleanup_short_dictations

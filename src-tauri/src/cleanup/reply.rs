@@ -71,21 +71,32 @@ pub fn accept_output(dictation: &str, output: &str, context: &PromptContext) -> 
     {
         return None;
     }
-    if cleaned.chars().count() > max_output_chars(dictation.chars().count()) {
+    if cleaned.chars().count() > max_output_chars(dictation.chars().count(), context.style) {
         return None;
     }
-    is_an_edit(dictation, cleaned, context).then(|| cleaned.to_string())
+    let accepted = match context.style {
+        DictationStyle::Prompt => prompt::accept_prompt(dictation, cleaned, context),
+        DictationStyle::Formal | DictationStyle::Normal | DictationStyle::Casual => {
+            is_an_edit(dictation, cleaned, context)
+        }
+    };
+    accepted.then(|| cleaned.to_string())
 }
 
-/// Lists and line breaks add a little markup, never whole sentences.
-pub fn max_output_chars(input_chars: usize) -> usize {
-    input_chars + input_chars / 2 + 40
+/// Lists and line breaks add a little markup, never whole sentences. Prompt
+/// style also adds the four fixed section headings and empty-section markers.
+pub fn max_output_chars(input_chars: usize, style: DictationStyle) -> usize {
+    let overhead = match style {
+        DictationStyle::Prompt => 160,
+        DictationStyle::Formal | DictationStyle::Normal | DictationStyle::Casual => 40,
+    };
+    input_chars + input_chars / 2 + overhead
 }
 
 fn is_an_edit(dictation: &str, reply: &str, context: &PromptContext) -> bool {
     let register = |text| match context.style {
         DictationStyle::Formal => in_spoken_register(text),
-        DictationStyle::Normal | DictationStyle::Casual => text,
+        DictationStyle::Normal | DictationStyle::Casual | DictationStyle::Prompt => text,
     };
     let spoken = register(without_apostrophes(units(dictation)));
     let reply = units(reply);
@@ -327,6 +338,8 @@ fn aligned(reply: &[char], spoken: &[char], head: usize, tail: usize) -> (u32, u
     let tail_matched = claim(&before_tail, &after_tail, |_, after| after);
     (total, head_matched, tail_matched)
 }
+
+mod prompt;
 
 #[cfg(test)]
 mod tests;

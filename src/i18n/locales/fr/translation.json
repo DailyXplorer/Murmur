@@ -715,13 +715,14 @@
       },
       "style": {
         "title": "Style de dictée",
-        "description": "Formel : ponctuation complète et tournures écrites. Normal : un peu moins de ponctuation, vos mots restent les vôtres. Détendu : plus relâché, comme un message à un ami.",
+        "description": "Formel : ponctuation complète et tournures écrites. Normal : un peu moins de ponctuation, vos mots restent les vôtres. Détendu : plus relâché, comme un message à un ami. Prompt : structure les demandes longues pour un assistant IA en objectif, contraintes, critères de fin et questions ouvertes.",
         "cleanupOff": "Les styles s’appliquent seulement quand le nettoyage est activé.",
         "error": "Impossible de changer le style de dictée.",
         "options": {
           "formal": "Formel",
           "normal": "Normal",
-          "casual": "Détendu"
+          "casual": "Détendu",
+          "prompt": "Prompt"
         }
       },
       "windowNames": {

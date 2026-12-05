@@ -715,13 +715,14 @@
       },
       "style": {
         "title": "Stile di dettatura",
-        "description": "Formale: punteggiatura completa e forma scritta. Normale: punteggiatura più leggera, mantiene le tue parole. Informale: rilassato, come un messaggio in chat.",
+        "description": "Formale: punteggiatura completa e forma scritta. Normale: punteggiatura più leggera, mantiene le tue parole. Informale: rilassato, come un messaggio in chat. Prompt: struttura le richieste più lunghe per un assistente IA in obiettivo, vincoli, criteri di completamento e domande aperte.",
         "cleanupOff": "Gli stili si applicano solo con la pulizia attiva.",
         "error": "Impossibile cambiare lo stile di dettatura.",
         "options": {
           "formal": "Formale",
           "normal": "Normale",
-          "casual": "Informale"
+          "casual": "Informale",
+          "prompt": "Prompt"
         }
       },
       "windowNames": {

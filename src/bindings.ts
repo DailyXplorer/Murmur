@@ -1591,7 +1591,7 @@ position: OverlayPosition }
  * The style of dictations into one kind of app, when it is not the general
  * `DictationStyle`. `Off` pastes them without AI cleanup.
  */
-export type CategoryStyle = "formal" | "normal" | "casual" | "off"
+export type CategoryStyle = "formal" | "normal" | "casual" | "prompt" | "off"
 export type CategoryUsage = { category: AppCategory; count: number }
 /**
  * What happened to a transcript, as kept in history.
@@ -1659,7 +1659,7 @@ file_word_count: number }
  * How much AI cleanup reshapes the dictation. It applies only when cleanup
  * runs; `Normal` is the cleanup Murmur had before styles existed.
  */
-export type DictationStyle = "formal" | "normal" | "casual"
+export type DictationStyle = "formal" | "normal" | "casual" | "prompt"
 /**
  * Why a download stopped, as the user is told.
  */

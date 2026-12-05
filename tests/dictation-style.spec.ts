@@ -48,7 +48,7 @@ test.describe("the dictation style in Settings", () => {
 
     await expect(
       styleRow(page).getByRole("button", {
-        name: "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message.",
+        name: "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message. Prompt: structures longer requests for an AI assistant into goal, constraints, done when, and open questions.",
         exact: true,
       }),
     ).toBeVisible();
@@ -58,6 +58,7 @@ test.describe("the dictation style in Settings", () => {
       "Formal",
       "Normal",
       "Casual",
+      "Prompt",
     ]);
     expect(
       await page.evaluate(() => window.settingsPages.unhandledCommands),
@@ -68,10 +69,13 @@ test.describe("the dictation style in Settings", () => {
     await openTranscription(page);
     await choose(page, "Casual");
     await expect(picker(page)).toHaveText("Casual");
+    await choose(page, "Prompt");
+    await expect(picker(page)).toHaveText("Prompt");
     await choose(page, "Formal");
     await expect(picker(page)).toHaveText("Formal");
     expect(await styleWrites(page)).toEqual([
       { style: "casual" },
+      { style: "prompt" },
       { style: "formal" },
     ]);
   });
@@ -112,6 +116,7 @@ test.describe("the dictation style in Settings", () => {
       "Formel",
       "Normal",
       "Détendu",
+      "Prompt",
     ]);
   });
 });
@@ -217,6 +222,10 @@ test("each kind of app follows the general style until it gets its own", async (
   await expect(kindPicker(page, "emails")).toHaveText("Formal");
 
   await kindPicker(page, "coding").click();
+  await page.getByRole("option", { name: "Prompt", exact: true }).click();
+  await expect(kindPicker(page, "coding")).toHaveText("Prompt");
+
+  await kindPicker(page, "coding").click();
   await page.getByRole("option", { name: "No cleanup", exact: true }).click();
   await expect(kindPicker(page, "coding")).toHaveText("No cleanup");
 
@@ -230,6 +239,7 @@ test("each kind of app follows the general style until it gets its own", async (
 
   expect(await kindWrites(page)).toEqual([
     { styles: { emails: "formal" } },
+    { styles: { emails: "formal", coding: "prompt" } },
     { styles: { emails: "formal", coding: "off" } },
     { styles: { coding: "off" } },
   ]);
