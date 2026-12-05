@@ -63,7 +63,7 @@ export const MeetingAlertWords: React.FC = () => {
           else if (event.key === "Escape") setDraft(null);
         }}
         disabled={isUpdating("meeting_alert_words")}
-        className="min-w-0 flex-1"
+        className="w-full"
       />
     </SettingContainer>
   );
