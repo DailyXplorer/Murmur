@@ -113,6 +113,8 @@ fn french_commands_match_with_case_apostrophes_and_french_punctuation() {
         ("Sélectionner tout.", VoiceCommand::SelectAll),
         // Homophones the local model writes for the same spoken command.
         ("Tout sélectionné.", VoiceCommand::SelectAll),
+        ("Tout sélectionnée.", VoiceCommand::SelectAll),
+        ("Tout sélectionnés.", VoiceCommand::SelectAll),
         ("Tout sélectionnez.", VoiceCommand::SelectAll),
         ("Sélectionnez tout.", VoiceCommand::SelectAll),
         ("Sélectionne tout.", VoiceCommand::SelectAll),

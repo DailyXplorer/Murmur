@@ -99,6 +99,8 @@ const FR_COMMANDS: &[(&str, VoiceCommand)] = &[
     // imperative; a whole dictation of those words is still the command.
     ("tout sélectionner", VoiceCommand::SelectAll),
     ("tout sélectionné", VoiceCommand::SelectAll),
+    ("tout sélectionnée", VoiceCommand::SelectAll),
+    ("tout sélectionnés", VoiceCommand::SelectAll),
     ("tout sélectionnez", VoiceCommand::SelectAll),
     ("sélectionner tout", VoiceCommand::SelectAll),
     ("sélectionnez tout", VoiceCommand::SelectAll),
