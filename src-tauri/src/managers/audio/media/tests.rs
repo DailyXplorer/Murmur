@@ -189,36 +189,27 @@ fn lower_volume_skips_silent_output() {
 
 #[test]
 fn should_resume_after_pause_distinguishes_stopped_and_unpaused_processes() {
-    // Stopped process after the observe window -> resume.
-    assert!(should_resume_after_pause(
-        &[101],
-        Some(&[]),
-        Duration::from_secs(2),
-    ));
+    // Stopped process -> resume.
+    assert!(should_resume_after_pause(&[101], Some(&[])));
     // One of two stopped -> resume.
-    assert!(should_resume_after_pause(
-        &[101, 202],
-        Some(&[202]),
-        Duration::from_secs(2),
-    ));
-    // All processes kept playing past the observe window -> do not send Play.
-    assert!(!should_resume_after_pause(
-        &[101],
-        Some(&[101, 303]),
-        Duration::from_secs(2),
-    ));
-    // Quick cancel before the player tears down its output -> still resume.
-    assert!(should_resume_after_pause(
-        &[101],
-        Some(&[101]),
-        Duration::from_millis(150),
-    ));
+    assert!(should_resume_after_pause(&[101, 202], Some(&[202])));
+    // All processes kept outputting -> do not send Play.
+    assert!(!should_resume_after_pause(&[101], Some(&[101, 303])));
+    // A silent process that holds an output open (a web view with nothing
+    // playing) keeps outputting through Pause -> never Play.
+    assert!(!should_resume_after_pause(&[404], Some(&[404])));
     // Unreadable post-state -> err on the side of resuming what we paused.
-    assert!(should_resume_after_pause(
-        &[101],
-        None,
-        Duration::from_secs(2),
-    ));
+    assert!(should_resume_after_pause(&[101], None));
+}
+
+#[test]
+fn a_quick_cancel_waits_out_the_observe_window_before_reading_outputs() {
+    assert_eq!(
+        resume_wait(Duration::from_millis(150)),
+        Duration::from_millis(350)
+    );
+    assert_eq!(resume_wait(Duration::ZERO), MIN_STOP_OBSERVE_DELAY);
+    assert_eq!(resume_wait(Duration::from_secs(2)), Duration::ZERO);
 }
 
 #[test]

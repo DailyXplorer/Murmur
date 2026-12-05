@@ -24,8 +24,14 @@ use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::{
-    is_ignored_output_process, should_resume_after_pause, MediaBackend, PausedMedia, PlaybackProbe,
+    is_ignored_output_process, resume_wait, should_resume_after_pause, MediaBackend, PausedMedia,
+    PlaybackProbe,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Counts the pauses Murmur sent, so a delayed resume check that a newer pause
+/// overtook does nothing.
+static PAUSE_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 type AudioObjectId = u32;
 
@@ -434,6 +440,7 @@ impl MediaBackend for MacosMedia {
             debug!("MediaRemote pause command failed");
             return None;
         }
+        PAUSE_GENERATION.fetch_add(1, Ordering::SeqCst);
         Some(PausedMedia {
             probe,
             paused_at: Instant::now(),
@@ -441,18 +448,35 @@ impl MediaBackend for MacosMedia {
     }
 
     fn resume(&self, paused: &PausedMedia) {
-        let should_resume = match &paused.probe {
-            PlaybackProbe::NowPlaying => true,
-            PlaybackProbe::Processes(before_pids) => {
-                let after = running_output_pids();
-                should_resume_after_pause(before_pids, after.as_deref(), paused.paused_at.elapsed())
+        let before_pids = match &paused.probe {
+            PlaybackProbe::NowPlaying => {
+                let _ = send_media_command(MR_PLAY);
+                return;
+            }
+            PlaybackProbe::Processes(pids) => pids.clone(),
+        };
+        let check = move || {
+            let after = running_output_pids();
+            if should_resume_after_pause(&before_pids, after.as_deref()) {
+                let _ = send_media_command(MR_PLAY);
+            } else {
+                debug!("Media resume skipped: no output stopped after pause");
             }
         };
-        if should_resume {
-            let _ = send_media_command(MR_PLAY);
-        } else {
-            debug!("Media resume skipped: active output did not stop after pause");
+        let wait = resume_wait(paused.paused_at.elapsed());
+        if wait.is_zero() {
+            check();
+            return;
         }
+        // A quick cancel: read the outputs once the player had time to stop,
+        // without holding up the caller.
+        let generation = PAUSE_GENERATION.load(Ordering::SeqCst);
+        std::thread::spawn(move || {
+            std::thread::sleep(wait);
+            if PAUSE_GENERATION.load(Ordering::SeqCst) == generation {
+                check();
+            }
+        });
     }
 
     fn read_volume(&self) -> Option<f32> {
