@@ -14,7 +14,8 @@ use std::path::Path;
 /// (or adds) the word.
 pub const REQUIRED_FIXES: u32 = 2;
 const MAX_TRACKED_PAIRS: usize = 200;
-const MAX_DISMISSED_WORDS: usize = 200;
+/// Words that reached the threshold but could not be offered or added yet.
+const MAX_PENDING_WORDS: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TrackedPair {
@@ -27,8 +28,13 @@ pub struct TrackedPair {
 pub struct CorrectionStore {
     #[serde(default)]
     pub pairs: Vec<TrackedPair>,
+    /// Dismissed words stay dismissed: the list is never trimmed, and only
+    /// grows when the user clicks Dismiss.
     #[serde(default)]
     pub dismissed: Vec<String>,
+    /// Words that reached the threshold and wait to be offered (or added).
+    #[serde(default)]
+    pub pending: Vec<String>,
 }
 
 impl CorrectionStore {
@@ -87,7 +93,7 @@ impl CorrectionStore {
             {
                 continue;
             }
-            if self.is_dismissed(&correction.word) {
+            if self.is_dismissed(&correction.word) || self.pending.contains(&correction.word) {
                 continue;
             }
             let heard_key = correction.heard_as.to_lowercase();
@@ -112,22 +118,38 @@ impl CorrectionStore {
 
             if count >= REQUIRED_FIXES {
                 self.pairs.retain(|pair| pair.word != correction.word);
-                if !ready.iter().any(|word| word == &correction.word) {
-                    ready.push(correction.word.clone());
-                }
+                self.pending.push(correction.word.clone());
+                ready.push(correction.word.clone());
             }
         }
 
-        if self.pairs.len() > MAX_TRACKED_PAIRS {
-            let excess = self.pairs.len() - MAX_TRACKED_PAIRS;
-            self.pairs.drain(..excess);
-        }
+        self.trim();
         ready
+    }
+
+    /// The words waiting to be offered or added, oldest first. Words the user
+    /// added or dismissed meanwhile are dropped. A word stays here until
+    /// [`Self::delivered`], so a pill that could not show or a save that
+    /// failed is tried again at the next fix, without counting fixes anew.
+    pub fn due(&mut self, existing_custom_words: &[String]) -> Vec<String> {
+        let dismissed = &self.dismissed;
+        self.pending.retain(|word| {
+            let lower = word.to_lowercase();
+            !existing_custom_words.contains(word)
+                && !dismissed.iter().any(|known| known.to_lowercase() == lower)
+        });
+        self.pending.clone()
+    }
+
+    /// `word` was offered or added: it no longer waits.
+    pub fn delivered(&mut self, word: &str) {
+        self.pending.retain(|pending| pending != word);
     }
 
     /// Removes any pending pair counts for `word` (e.g. once added to custom words).
     pub fn clear_word(&mut self, word: &str) {
         self.pairs.retain(|pair| pair.word != word);
+        self.delivered(word);
     }
 
     /// Marks `word` as dismissed so Murmur does not suggest it again.
@@ -137,9 +159,16 @@ impl CorrectionStore {
             return;
         }
         self.dismissed.push(word.to_string());
-        if self.dismissed.len() > MAX_DISMISSED_WORDS {
-            let excess = self.dismissed.len() - MAX_DISMISSED_WORDS;
-            self.dismissed.drain(..excess);
+    }
+
+    fn trim(&mut self) {
+        if self.pairs.len() > MAX_TRACKED_PAIRS {
+            let excess = self.pairs.len() - MAX_TRACKED_PAIRS;
+            self.pairs.drain(..excess);
+        }
+        if self.pending.len() > MAX_PENDING_WORDS {
+            let excess = self.pending.len() - MAX_PENDING_WORDS;
+            self.pending.drain(..excess);
         }
     }
 
@@ -160,15 +189,11 @@ impl CorrectionStore {
         for pair in &mut self.pairs {
             pair.heard_as = pair.heard_as.to_lowercase();
         }
-        if self.pairs.len() > MAX_TRACKED_PAIRS {
-            let excess = self.pairs.len() - MAX_TRACKED_PAIRS;
-            self.pairs.drain(..excess);
-        }
         self.dismissed.retain(|word| is_valid_word(word));
-        if self.dismissed.len() > MAX_DISMISSED_WORDS {
-            let excess = self.dismissed.len() - MAX_DISMISSED_WORDS;
-            self.dismissed.drain(..excess);
-        }
+        self.pending.retain(|word| is_valid_word(word));
+        let mut seen = std::collections::HashSet::new();
+        self.pending.retain(|word| seen.insert(word.clone()));
+        self.trim();
     }
 }
 

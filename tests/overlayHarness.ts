@@ -101,6 +101,7 @@ export async function openOverlay(
           answer?: string;
           payload?: unknown;
           muted?: boolean;
+          word?: string;
         },
       ) => {
         if (command === "plugin:event|listen") {
@@ -182,7 +183,7 @@ export async function openOverlay(
           command === "accept_word_suggestion" ||
           command === "dismiss_word_suggestion"
         ) {
-          wordSuggestionCalls.push(command);
+          wordSuggestionCalls.push(`${command} ${args?.word ?? ""}`);
           return Promise.resolve(null);
         }
         if (command === "get_call_prompt") {

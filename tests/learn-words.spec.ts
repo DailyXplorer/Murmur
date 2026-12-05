@@ -112,7 +112,7 @@ test.describe("word suggestion overlay pill", () => {
       .poll(() =>
         page.evaluate(() => window.overlayHarness.wordSuggestionCalls()),
       )
-      .toEqual(["accept_word_suggestion"]);
+      .toEqual(["accept_word_suggestion Murmur"]);
   });
 
   test("Dismiss rejects the suggested word and recording replaces the pill", async ({
@@ -129,7 +129,7 @@ test.describe("word suggestion overlay pill", () => {
       .poll(() =>
         page.evaluate(() => window.overlayHarness.wordSuggestionCalls()),
       )
-      .toEqual(["dismiss_word_suggestion"]);
+      .toEqual(["dismiss_word_suggestion Murmur"]);
 
     await dispatch(page, "show-overlay-word-suggestion", labels);
     await expect(
