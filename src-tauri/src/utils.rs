@@ -46,6 +46,7 @@ fn cancel_current_operation_impl(app: &AppHandle) -> Option<(Vec<f32>, String)> 
     // Before the recorder stops: the end of the audio must not close the
     // session as a finished dictation does.
     crate::codex_stream::abort_parked();
+    crate::engine::local::stream::abort_parked();
     let samples = audio_manager.cancel_recording();
     shortcut::unregister_cancel_shortcut(app);
     change_tray_icon(app, crate::tray::TrayIconState::Idle);

@@ -22,7 +22,7 @@ pub(super) fn style_for(
 
 /// The language of a dictation into `category` when the user set one for that
 /// kind of app: "auto" or a code. `None` follows the language setting.
-pub(super) fn language_for(settings: &AppSettings, category: Option<AppCategory>) -> Option<&str> {
+pub(crate) fn language_for(settings: &AppSettings, category: Option<AppCategory>) -> Option<&str> {
     category
         .and_then(|category| settings.category_languages.get(&category))
         .map(String::as_str)
