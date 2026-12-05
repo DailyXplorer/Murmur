@@ -46,6 +46,10 @@
     "overlayCancelled": "Diktat abgebrochen",
     "overlayConfirmCancel": "Drücke {{shortcut}} erneut zum Abbrechen",
     "overlayRestore": "Wiederherstellen",
+    "overlaySuggestWord": "„{{word}}“ zu eigenen Wörtern hinzufügen?",
+    "overlayAddWord": "Hinzufügen",
+    "overlayAddedWord": "Hinzugefügt",
+    "overlayDismissWord": "Ignorieren",
     "overlayWordHeard": "Jemand hat „{{word}}“ gesagt",
     "overlayUnmute": "Ton einschalten",
     "restoreCancelled": "Abgebrochenes Diktat wiederherstellen ({{duration}})",
@@ -732,6 +736,16 @@
           "normal": "Normal",
           "casual": "Locker",
           "prompt": "Prompt"
+        }
+      },
+      "learnWords": {
+        "title": "Aus Korrekturen lernen",
+        "description": "Beobachtet das eingefügte Feld einige Minuten lang und schlägt ein Wort vor, sobald du denselben Hörfehler zweimal korrigierst. Passwortfelder und größere Umformulierungen werden ignoriert, und es werden keine Sätze gespeichert.",
+        "error": "Die Einstellung zum Wortlernen konnte nicht geändert werden.",
+        "options": {
+          "suggest": "Vorschlagen",
+          "auto": "Automatisch hinzufügen",
+          "off": "Aus"
         }
       },
       "windowNames": {

@@ -1,12 +1,10 @@
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
-use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
 use crate::audio_toolkit::{is_microphone_access_denied, is_no_input_device_error, Capture};
 use crate::cleanup::ProcessedText;
 use crate::engine::EngineUsed;
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::HistoryManager;
 use crate::managers::transcription::{ProcessingMode, Transcript, TranscriptionManager};
-use crate::overlay::DictationEpoch;
 use crate::recently_cancelled::{self, Kept};
 use crate::settings::{get_settings, OverlayStyle};
 use crate::shortcut;
@@ -313,6 +311,7 @@ impl ShortcutAction for TranscribeAction {
                     recording_start_time.elapsed()
                 );
                 recently_cancelled::wipe(app);
+                crate::learn_words::stop_observing();
                 let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
                 let mode = processing_mode_for(&binding_id);
                 crate::window_names::capture(context_reads(
@@ -486,44 +485,6 @@ pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kep
     show_transcribing_overlay(app);
     shortcut::register_cancel_shortcut(app);
     TranscribeAction::run_pipeline(app, operation, Input::Restored(kept), None);
-}
-
-/// The engine needs more than a second of audio, so a shorter capture is
-/// padded with silence to 1.25 s. Returns the length captured: a cancel keeps
-/// only that, so the 1 s minimum for Restore reads the real dictation.
-fn pad_short_capture(mut samples: Vec<f32>) -> (Vec<f32>, usize) {
-    let captured = samples.len();
-    let second = TARGET_SAMPLE_RATE as usize;
-    if captured > 0 && captured < second {
-        samples.resize(second * 5 / 4, 0.0);
-    }
-    (samples, captured)
-}
-
-/// The audio a cancel keeps: what was captured, without the padding.
-fn captured_audio(samples: Arc<Vec<f32>>, captured: usize) -> Vec<f32> {
-    let mut samples = Arc::try_unwrap(samples).unwrap_or_else(|shared| shared.to_vec());
-    samples.truncate(captured);
-    samples
-}
-
-/// Keeps the audio of a dictation cancelled before its paste, for Restore.
-/// `shown` is the overlay epoch of that dictation.
-fn keep_cancelled(
-    app: &AppHandle,
-    samples: Arc<Vec<f32>>,
-    captured: usize,
-    transcript: Option<Transcript>,
-    raw: bool,
-    shown: DictationEpoch,
-) {
-    recently_cancelled::keep(
-        app,
-        captured_audio(samples, captured),
-        transcript,
-        raw,
-        shown,
-    );
 }
 
 impl TranscribeAction {
@@ -831,6 +792,12 @@ impl TranscribeAction {
                                         return;
                                     }
                                     Ok(outcome) => {
+                                        if outcome == crate::clipboard::PasteOutcome::Injected {
+                                            crate::learn_words::watch_pasted_text(
+                                                &ah,
+                                                final_text.clone(),
+                                            );
+                                        }
                                         // The warning follows the copy pill
                                         // (`Notice::Copy { mic_lost_next }`),
                                         // and a failed paste shows its error.
@@ -985,8 +952,12 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map
 });
 
+mod cancelled;
 mod kind_style;
 mod output;
+#[cfg(test)]
+use cancelled::captured_audio;
+use cancelled::{keep_cancelled, pad_short_capture};
 pub(crate) use kind_style::language_for;
 use kind_style::style_for;
 pub(crate) use output::process_transcription_output_in;

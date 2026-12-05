@@ -46,6 +46,10 @@
     "overlayCancelled": "Ditado cancelado",
     "overlayConfirmCancel": "Pressione {{shortcut}} novamente para cancelar",
     "overlayRestore": "Restaurar",
+    "overlaySuggestWord": "Adicionar “{{word}}” às palavras personalizadas?",
+    "overlayAddWord": "Adicionar",
+    "overlayAddedWord": "Adicionado",
+    "overlayDismissWord": "Dispensar",
     "overlayWordHeard": "Alguém disse “{{word}}”",
     "overlayUnmute": "Reativar o som",
     "restoreCancelled": "Restaurar o ditado cancelado ({{duration}})",
@@ -732,6 +736,16 @@
           "normal": "Normal",
           "casual": "Descontraído",
           "prompt": "Prompt"
+        }
+      },
+      "learnWords": {
+        "title": "Aprender com correções",
+        "description": "Observa o campo onde colou por alguns minutos e sugere uma palavra depois de corrigir o mesmo erro duas vezes. Campos de palavra-passe e grandes reescritas são ignorados e nenhuma frase é guardada.",
+        "error": "Não foi possível alterar a definição de aprendizagem de palavras.",
+        "options": {
+          "suggest": "Sugerir",
+          "auto": "Adicionar automaticamente",
+          "off": "Desativado"
         }
       },
       "windowNames": {

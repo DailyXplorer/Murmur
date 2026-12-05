@@ -13,6 +13,7 @@ import { CleanupShortDictations } from "../CleanupShortDictations";
 import { DictationStyleSetting } from "../DictationStyle";
 import { ByAppType } from "../ByAppType";
 import { CustomWords } from "../CustomWords";
+import { LearnWords } from "../LearnWords";
 import { WindowNames } from "../WindowNames";
 import { WhisperMode } from "../WhisperMode";
 import { LeadingSpace } from "../LeadingSpace";
@@ -115,6 +116,7 @@ export const TranscriptionSettings: React.FC = () => {
         <WindowNames grouped={true} />
         <WhisperMode grouped={true} />
         <CustomWords grouped={true} />
+        <LearnWords grouped={true} />
         <LeadingSpace grouped={true} />
         <AppendTrailingSpace grouped={true} />
       </SettingsGroup>
