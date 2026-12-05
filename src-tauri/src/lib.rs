@@ -61,6 +61,7 @@ mod uia;
 mod updates;
 mod user_alert;
 mod utils;
+mod voice_commands;
 mod window_names;
 #[cfg(target_os = "windows")]
 mod window_placement;
@@ -349,6 +350,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             shortcut::suspend_all_bindings,
             shortcut::resume_all_bindings,
             shortcut::change_mute_while_recording_setting,
+            shortcut::change_media_during_dictation_setting,
             shortcut::change_leading_space_setting,
             shortcut::change_append_trailing_space_setting,
             shortcut::change_lazy_stream_close_setting,
@@ -416,6 +418,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::transcription::change_local_stt_card_dismissed_setting,
             commands::transcription::change_cloud_stream_enabled_setting,
             commands::transcription::change_dictation_live_text_setting,
+            commands::transcription::change_voice_commands_enabled_setting,
             commands::history::get_history_entries,
             commands::history::search_history,
             commands::history::toggle_history_entry_saved,
@@ -789,6 +792,7 @@ pub fn run(cli_args: CliArgs) {
                 if let Some(audio) = app.try_state::<Arc<AudioRecordingManager>>() {
                     audio.invalidate_recording_readiness();
                     audio.remove_mute_for_good();
+                    audio.restore_media_for_good();
                 }
                 paste_tx::settle_pending();
                 // The managers below cancel running dictations, which then try
@@ -866,6 +870,10 @@ mod exit_tests {
             .find(".invalidate_recording_readiness()")
             .expect("quitting invalidates a dictation's pending mute");
         assert!(invalidate < restore);
+        let restore_media = exit_arm
+            .find(".restore_media_for_good()")
+            .expect("quitting restores paused or lowered media for good");
+        assert!(invalidate < restore_media);
     }
 
     /// Only the tray's Quit goes through `ExitRequested`, whose drain waits

@@ -20,6 +20,7 @@ import { AppendTrailingSpace } from "../AppendTrailingSpace";
 import { PasteMethodSetting } from "../PasteMethod";
 import { ClipboardHandlingSetting } from "../ClipboardHandling";
 import { AutoSubmit } from "../AutoSubmit";
+import { VoiceCommands } from "../VoiceCommands";
 import { ChatGptRow } from "./ChatGptRow";
 import { LocalModelRow } from "./LocalModelRow";
 
@@ -124,6 +125,7 @@ export const TranscriptionSettings: React.FC = () => {
         <PasteMethodSetting grouped={true} />
         <ClipboardHandlingSetting grouped={true} />
         <AutoSubmit grouped={true} />
+        <VoiceCommands grouped={true} />
       </SettingsGroup>
     </SettingsPage>
   );

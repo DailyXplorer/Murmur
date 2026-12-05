@@ -101,6 +101,8 @@ pub struct AppSettings {
     pub auto_submit_key: AutoSubmitKey,
     #[serde(default)]
     pub mute_while_recording: bool,
+    #[serde(default)]
+    pub media_during_dictation: MediaBehavior,
     #[serde(default = "default_leading_space")]
     pub leading_space: bool,
     #[serde(default)]
@@ -214,6 +216,10 @@ pub struct AppSettings {
     /// the server hears them.
     #[serde(default)]
     pub dictation_live_text: bool,
+    /// Intercept short standalone voice commands (such as "scroll down" or
+    /// "go back") and run them on the frontmost app instead of pasting.
+    #[serde(default)]
+    pub voice_commands_enabled: bool,
 }
 
 impl AppSettings {

@@ -100,6 +100,7 @@ pub fn get_default_settings() -> AppSettings {
         auto_submit: default_auto_submit(),
         auto_submit_key: AutoSubmitKey::default(),
         mute_while_recording: false,
+        media_during_dictation: MediaBehavior::default(),
         leading_space: default_leading_space(),
         append_trailing_space: false,
         app_language: default_app_language(),
@@ -136,6 +137,7 @@ pub fn get_default_settings() -> AppSettings {
         cleanup_short_dictations: false,
         cloud_stream_enabled: default_cloud_stream_enabled(),
         dictation_live_text: false,
+        voice_commands_enabled: false,
     }
 }
 

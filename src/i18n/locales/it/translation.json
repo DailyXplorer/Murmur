@@ -307,6 +307,15 @@
       "volume": {
         "title": "Volume",
         "description": "Regola il volume del feedback audio"
+      },
+      "mediaDuringDictation": {
+        "title": "Media durante dettatura",
+        "description": "Mette in pausa i media in riproduzione o abbassa il volume delle altre app mentre detti, poi lo ripristina dopo aver incollato. Mai attivo durante la registrazione di una riunione.",
+        "options": {
+          "off": "Disattivato",
+          "pause": "Metti in pausa",
+          "lower_volume": "Abbassa volume"
+        }
       }
     },
     "advanced": {
@@ -722,6 +731,10 @@
       "whisperMode": {
         "title": "Modalità sussurro",
         "description": "Aumenta ulteriormente la sensibilità per una voce molto bassa e segnala alla pulizia IA che il parlato può essere debole. Silenzio e rumore di fondo non vengono mai amplificati."
+      },
+      "voiceCommands": {
+        "title": "Comandi vocali",
+        "description": "Esegue brevi frasi isolate come «scroll down» o «go back» nell'app in primo piano invece di incollarle. Solo in inglese e francese; i comandi non vengono salvati nella cronologia."
       },
       "engine": {
         "local": {

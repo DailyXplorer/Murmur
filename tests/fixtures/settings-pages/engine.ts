@@ -83,6 +83,9 @@ export const handleEngineCommand = (
     case "change_leading_space_setting":
       SETTINGS.leading_space = args.enabled === true;
       return { handled: true, value: null };
+    case "change_voice_commands_enabled_setting":
+      SETTINGS.voice_commands_enabled = args.enabled === true;
+      return { handled: true, value: null };
     case "change_local_stt_card_dismissed_setting":
       SETTINGS.local_stt_card_dismissed = args.dismissed as boolean;
       return { handled: true, value: null };
