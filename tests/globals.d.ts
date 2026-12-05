@@ -41,6 +41,7 @@ declare global {
       /** The call prompt's answers, oldest first. */
       callAnswers(): string[];
       restoreCalls(): number;
+      wordSuggestionCalls(): string[];
       muteCalls(): boolean[];
       meetingNoticeCalls(): string[];
       releaseMeetingCopy(): void;

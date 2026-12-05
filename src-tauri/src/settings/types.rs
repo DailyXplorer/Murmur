@@ -242,6 +242,16 @@ pub enum MeetingAudioRetention {
     Days90,
 }
 
+/// How Murmur handles a misheard word the user fixes the same way twice.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LearnWordsMode {
+    Off,
+    #[default]
+    Suggest,
+    Auto,
+}
+
 /// What Murmur does to playing media in other apps while dictating.
 /// Never applied while a meeting is recording.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]

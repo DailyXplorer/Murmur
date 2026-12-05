@@ -2,6 +2,7 @@ import { emit } from "@tauri-apps/api/event";
 import type {
   DictationStyle,
   Engine,
+  LearnWordsMode,
   LocalModelStatus,
 } from "../../../src/bindings";
 import { events } from "../../../src/bindings";
@@ -64,6 +65,9 @@ export const handleEngineCommand = (
     case "change_dictation_style_setting":
       if (styleRefused) throw "The settings store is read-only";
       SETTINGS.dictation_style = args.style as DictationStyle;
+      return { handled: true, value: null };
+    case "change_learn_words_mode_setting":
+      SETTINGS.learn_words_mode = args.mode as LearnWordsMode;
       return { handled: true, value: null };
     case "change_category_styles_setting":
       SETTINGS.category_styles = args.styles as typeof SETTINGS.category_styles;

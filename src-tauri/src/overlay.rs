@@ -29,6 +29,8 @@ use tauri_nspanel::{
 pub mod meeting_notice;
 use meeting_notice::MeetingNews;
 pub use meeting_notice::{announce_meeting, meeting_updated, settings_meeting_changed};
+pub mod word_suggestion;
+pub use word_suggestion::{clear_word_suggestions, show_word_suggestion};
 
 mod call_prompt;
 mod cancel_confirm;
@@ -126,6 +128,10 @@ enum Notice {
     /// A dictation was cancelled; its Restore button brings it back.
     Cancelled,
     MeetingNews(MeetingNews),
+    /// Offers to add a repeatedly corrected word to Custom words.
+    WordSuggestion {
+        word: String,
+    },
     /// Someone said an alert word on the muted meeting; Unmute brings its
     /// sound back.
     #[cfg(target_os = "macos")]
@@ -143,7 +149,7 @@ impl Notice {
     /// not belong to a dictation.
     fn yields_to_dictation(&self) -> bool {
         match self {
-            Notice::Cancelled | Notice::MeetingNews(_) => true,
+            Notice::Cancelled | Notice::MeetingNews(_) | Notice::WordSuggestion { .. } => true,
             #[cfg(target_os = "macos")]
             Notice::WordAlert => true,
             Notice::Error | Notice::Copy { .. } | Notice::MicLost => false,
@@ -157,6 +163,7 @@ pub(crate) type ClipboardWriter = Arc<dyn Fn(&str) -> Result<(), String> + Send 
 struct Notices {
     current: Option<Notice>,
     pending_meetings: Option<Batch>,
+    pending_word_suggestions: std::collections::VecDeque<String>,
     page_epoch: u64,
     meeting_listener_ready: bool,
 }
@@ -164,6 +171,7 @@ struct Notices {
 static NOTICE: Mutex<Notices> = Mutex::new(Notices {
     current: None,
     pending_meetings: None,
+    pending_word_suggestions: std::collections::VecDeque::new(),
     page_epoch: 0,
     meeting_listener_ready: false,
 });
@@ -610,6 +618,9 @@ fn settle_overlay(app_handle: &AppHandle) {
         if meeting_notice::show_pending(&handle, &mut held, style) {
             return;
         }
+        if word_suggestion::show_pending(&handle, &mut held, style) {
+            return;
+        }
         match resting_pill(meeting_pill(), style) {
             Some(pill) => present_meeting_pill(&handle, pill),
             None => fade_out_overlay(&handle),
@@ -692,7 +703,11 @@ pub fn update_overlay_enabled_cache(enabled: bool) {
     if !enabled {
         let mut held = notice();
         held.pending_meetings = None;
-        if matches!(held.current, Some(Notice::MeetingNews(_))) {
+        held.pending_word_suggestions.clear();
+        if matches!(
+            held.current,
+            Some(Notice::MeetingNews(_) | Notice::WordSuggestion { .. })
+        ) {
             held.current = None;
             OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst);
         }
