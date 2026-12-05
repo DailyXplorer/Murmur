@@ -46,6 +46,8 @@
     "overlayCancelled": "Dettatura annullata",
     "overlayConfirmCancel": "Premi di nuovo {{shortcut}} per annullare",
     "overlayRestore": "Ripristina",
+    "overlayWordHeard": "Qualcuno ha detto «{{word}}»",
+    "overlayUnmute": "Riattiva l’audio",
     "restoreCancelled": "Ripristina la dettatura annullata ({{duration}})",
     "callRecordQuestion": "Registrare questa riunione?",
     "callRecord": "Registra",
@@ -59,6 +61,8 @@
     "liveOthers": "Gli altri",
     "startMeeting": "Avvia riunione",
     "stopMeeting": "Interrompi riunione",
+    "muteMeetingSound": "Disattiva l’audio della riunione",
+    "unmuteMeetingSound": "Riattiva l’audio della riunione",
     "meetingSystemAudioUnavailable": "L'audio di sistema non è disponibile, quindi la riunione registra solo il microfono.",
     "meetingMicrophoneUnavailable": "Il microfono non è disponibile, quindi la riunione registra solo l'audio di sistema.",
     "meetingStartFailed": "Impossibile avviare la riunione. Controlla il microfono e i permessi audio.",
@@ -471,6 +475,11 @@
         "label": "Trascrizione dal vivo delle riunioni",
         "description": "Mostra il testo della riunione mentre registri. Viene creato su questo Mac dal modello locale, mai nel cloud.",
         "descriptionWindows": "Mostra il testo della riunione mentre registri. Viene creato su questo PC dal modello locale, mai nel cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Avvisi a riunione muta",
+        "description": "Mentre una riunione viene registrata, «Disattiva l’audio della riunione» nella barra dei menu silenzia la chiamata e Murmur continua a registrarla. Quando qualcuno dice una di queste parole, come il tuo nome, un avviso propone di riattivare l’audio. Separa le parole con le virgole. Richiede la trascrizione in diretta delle riunioni.",
+        "placeholder": "Il tuo nome, un argomento"
       },
       "meetingOnDevice": {
         "label": "Trascrizione delle riunioni sul dispositivo",

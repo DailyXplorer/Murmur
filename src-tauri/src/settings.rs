@@ -179,6 +179,11 @@ pub struct AppSettings {
     /// local model is ready.
     #[serde(default = "default_meeting_live_transcript")]
     pub meeting_live_transcript: bool,
+    /// While a meeting's sound is muted, the live transcript of the remote
+    /// side is watched for these: the user's name and a few words. A Mac
+    /// only, as the mute is.
+    #[serde(default)]
+    pub meeting_alert_words: Vec<String>,
     /// Transcribes meetings on this Mac when the local model is ready, so
     /// their audio is not uploaded. Off: Codex transcribes them.
     #[serde(default)]

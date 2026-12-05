@@ -506,6 +506,7 @@ export function checkMacos(root: string = defaultRoot): PlatformResult {
         "allow-open-meeting-notice",
         "allow-fit-copy-notice",
         "allow-restore-cancelled-dictation",
+        "allow-set-meeting-sound-muted",
       ],
     ),
     ...capabilityProblems(

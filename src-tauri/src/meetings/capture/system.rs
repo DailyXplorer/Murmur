@@ -41,6 +41,8 @@ mod bridge {
         pub fn murmur_system_tap_stop() -> i32;
         /// 1 while the device could not be rebuilt after an output change.
         pub fn murmur_system_tap_interrupted() -> i32;
+        /// 0 once the speakers are muted (1) or unmuted (0), 1 with no tap.
+        pub fn murmur_system_tap_set_muted(muted: i32) -> i32;
         /// 0 allowed, 1 denied, 2 not asked yet or unknown.
         pub fn murmur_system_audio_permission() -> i32;
         /// 0 with the default output's facts written, 1 when there is none.
@@ -196,10 +198,31 @@ impl SystemCapture {
             drop(unsafe { Box::from_raw(context.cast::<Feeder>()) });
             return Err(start_error(code));
         }
+        crate::meetings::mute::tap_started();
         Ok(Self {
             writer,
             context: context as usize,
         })
+    }
+}
+
+/// Mutes or unmutes the speakers while the running tap keeps capturing
+/// what they would play.
+#[cfg(target_os = "macos")]
+pub fn set_muted(muted: bool) -> Result<(), String> {
+    #[cfg(target_arch = "aarch64")]
+    {
+        // SAFETY: takes a plain integer and only changes the running tap.
+        match unsafe { bridge::murmur_system_tap_set_muted(i32::from(muted)) } {
+            0 => Ok(()),
+            1 => Err("No system audio tap is running".to_string()),
+            status => Err(format!("Core Audio refused to change the tap ({status})")),
+        }
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let _ = muted;
+        Err("This Mac records no system audio".to_string())
     }
 }
 
@@ -245,6 +268,7 @@ impl Track for SystemCapture {
         let played = unsafe { bridge::murmur_system_tap_stop() } == 1;
         #[cfg(not(target_arch = "aarch64"))]
         let played = false;
+        crate::meetings::mute::tap_stopped();
         // SAFETY: the tap is stopped, so nothing else uses the feeder.
         drop(unsafe { Box::from_raw(self.context as *mut Feeder) });
         self.writer.finish(duration).map(|_| played)

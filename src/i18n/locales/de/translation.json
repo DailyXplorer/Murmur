@@ -46,6 +46,8 @@
     "overlayCancelled": "Diktat abgebrochen",
     "overlayConfirmCancel": "Drücke {{shortcut}} erneut zum Abbrechen",
     "overlayRestore": "Wiederherstellen",
+    "overlayWordHeard": "Jemand hat „{{word}}“ gesagt",
+    "overlayUnmute": "Ton einschalten",
     "restoreCancelled": "Abgebrochenes Diktat wiederherstellen ({{duration}})",
     "callRecordQuestion": "Dieses Meeting aufnehmen?",
     "callRecord": "Aufnehmen",
@@ -59,6 +61,8 @@
     "liveOthers": "Die anderen",
     "startMeeting": "Meeting starten",
     "stopMeeting": "Meeting beenden",
+    "muteMeetingSound": "Meeting-Ton stummschalten",
+    "unmuteMeetingSound": "Meeting-Ton einschalten",
     "meetingSystemAudioUnavailable": "Systemton ist nicht verfügbar, daher nimmt das Meeting nur dein Mikrofon auf.",
     "meetingMicrophoneUnavailable": "Das Mikrofon ist nicht verfügbar, daher nimmt das Meeting nur den Systemton auf.",
     "meetingStartFailed": "Das Meeting konnte nicht starten. Prüfe das Mikrofon und die Audioberechtigungen.",
@@ -471,6 +475,11 @@
         "label": "Live-Transkript von Meetings",
         "description": "Zeigt den Text des Meetings während der Aufnahme. Er entsteht auf diesem Mac mit dem lokalen Modell, nie in der Cloud.",
         "descriptionWindows": "Zeigt den Text des Meetings während der Aufnahme. Er entsteht auf diesem PC mit dem lokalen Modell, nie in der Cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Hinweise bei stummem Meeting",
+        "description": "Während ein Meeting aufgenommen wird, schaltet „Meeting-Ton stummschalten“ in der Menüleiste den Anruf stumm, und Murmur nimmt weiter auf. Sagt jemand eines dieser Wörter, etwa deinen Namen, bietet ein Hinweis an, den Ton einzuschalten. Trenne die Wörter mit Kommas. Erfordert das Live-Transkript von Meetings.",
+        "placeholder": "Dein Name, ein Thema"
       },
       "meetingOnDevice": {
         "label": "Transkript von Meetings auf dem Gerät",
