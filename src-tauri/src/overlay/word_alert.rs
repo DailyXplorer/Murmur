@@ -13,29 +13,38 @@ struct WordAlertLabels {
     unmute: String,
 }
 
-/// Whether the alert may take the overlay: never from a dictation or from
-/// another notice, which it would cut short. A previous alert gives way.
-fn word_alert_takes(notice: &Option<Notice>, dictation: bool) -> bool {
-    !dictation && matches!(notice, None | Some(Notice::WordAlert))
+/// Whether the alert may take the overlay: only while the sound is still
+/// muted (an Unmute may have landed since the word was heard), never from a
+/// dictation or from another notice, which it would cut short. A previous
+/// alert gives way.
+fn word_alert_takes(notice: &Option<Notice>, dictation: bool, muted: bool) -> bool {
+    muted && !dictation && matches!(notice, None | Some(Notice::WordAlert))
 }
 
-/// Says that `word` was said on the muted call. Nothing shows when the
-/// overlay is off or busy: the next time the word is said tries again.
-pub fn show_word_alert(app_handle: &AppHandle, word: &str) {
+/// Says that `word` was said on the muted call, and returns whether the
+/// notice shows. Nothing shows when the overlay is off or busy: the next
+/// time the word is said tries again.
+pub fn show_word_alert(app_handle: &AppHandle, word: &str) -> bool {
     let settings = settings::get_settings(app_handle);
     if settings.overlay_style == OverlayStyle::None {
-        return;
+        return false;
     }
     let strings = get_tray_translations(Some(settings.app_language));
     let labels = WordAlertLabels {
         note: strings.overlay_word_heard.replace("{{word}}", word),
         unmute: strings.overlay_unmute,
     };
-    // Held until the pill is queued, as the cancelled pill does.
+    // Held until the pill is queued, as the cancelled pill does. Unmute
+    // stores the flag before it takes this lock to clear the alert, so the
+    // mute read here cannot leave a stale pill behind it.
     let mut held = notice();
-    if !word_alert_takes(&held.current, DICTATION_SHOWING.load(Ordering::SeqCst)) {
+    if !word_alert_takes(
+        &held.current,
+        DICTATION_SHOWING.load(Ordering::SeqCst),
+        crate::meetings::mute::is_muted(),
+    ) {
         log::debug!("Leaving the overlay to what shows over a meeting alert");
-        return;
+        return false;
     }
     held.current = Some(Notice::WordAlert);
     let generation = OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
@@ -56,6 +65,7 @@ pub fn show_word_alert(app_handle: &AppHandle, word: &str) {
     });
     drop(held);
     dismiss_notice_after(app_handle, generation, WORD_ALERT_DISPLAY_TIME, true);
+    true
 }
 
 /// The sound is back: the alert, if it shows, has nothing left to offer.
@@ -76,11 +86,17 @@ mod tests {
 
     #[test]
     fn the_alert_never_covers_a_dictation_or_another_notice() {
-        assert!(word_alert_takes(&None, false));
-        assert!(word_alert_takes(&Some(Notice::WordAlert), false));
-        assert!(!word_alert_takes(&None, true));
-        assert!(!word_alert_takes(&Some(Notice::Cancelled), false));
-        assert!(!word_alert_takes(&Some(Notice::Error), false));
+        assert!(word_alert_takes(&None, false, true));
+        assert!(word_alert_takes(&Some(Notice::WordAlert), false, true));
+        assert!(!word_alert_takes(&None, true, true));
+        assert!(!word_alert_takes(&Some(Notice::Cancelled), false, true));
+        assert!(!word_alert_takes(&Some(Notice::Error), false, true));
+    }
+
+    #[test]
+    fn no_alert_once_the_sound_is_back() {
+        assert!(!word_alert_takes(&None, false, false));
+        assert!(!word_alert_takes(&Some(Notice::WordAlert), false, false));
     }
 
     #[test]

@@ -58,6 +58,43 @@ test("the alert words are saved on Enter, tidied and comma separated", async ({
   ).toEqual([]);
 });
 
+test("Enter that confirms an input method's text does not save", async ({
+  page,
+}) => {
+  await openAdvanced(page);
+  await field(page).fill("Zoé");
+  await field(page).evaluate((input) =>
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        isComposing: true,
+        bubbles: true,
+      }),
+    ),
+  );
+  expect(
+    await page.evaluate(() => window.settingsPages.calls),
+  ).not.toContainEqual(
+    expect.objectContaining({ command: "change_meeting_alert_words_setting" }),
+  );
+  await expect(field(page)).toHaveValue("Zoé");
+  await field(page).press("Enter");
+  expect(await page.evaluate(() => window.settingsPages.calls)).toContainEqual({
+    command: "change_meeting_alert_words_setting",
+    args: { words: ["Zoé"] },
+  });
+});
+
+test("the field shows the words kept, not the ones the backend dropped", async ({
+  page,
+}) => {
+  await openAdvanced(page);
+  const many = Array.from({ length: 25 }, (_, n) => `word${n}`);
+  await field(page).fill(many.join(", "));
+  await field(page).press("Enter");
+  await expect(field(page)).toHaveValue(many.slice(0, 20).join(", "));
+});
+
 test("the bubble says how muting and the alerts work", async ({ page }) => {
   await openAdvanced(page);
   const { description } = strings("en").settings.advanced.meetingAlertWords;

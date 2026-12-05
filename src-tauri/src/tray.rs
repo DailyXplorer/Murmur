@@ -188,21 +188,25 @@ fn build_tray_menu(app: &AppHandle, locale: Option<&str>) {
     // While a meeting records the computer's sound: mutes the speakers, the
     // recording goes on.
     #[cfg(target_os = "macos")]
-    let mute_i = (settings.meetings_enabled && crate::meetings::mute::available()).then(|| {
-        let label = if crate::meetings::mute::is_muted() {
-            &strings.unmute_meeting_sound
-        } else {
-            &strings.mute_meeting_sound
-        };
-        MenuItem::with_id(
-            app,
-            crate::meetings::MUTE_TRAY_ITEM_ID,
-            label,
-            true,
-            None::<&str>,
-        )
-        .expect("failed to create meeting sound item")
-    });
+    let mute_i = (settings.meetings_enabled && crate::meetings::mute::available())
+        .then(|| {
+            let label = if crate::meetings::mute::is_muted() {
+                &strings.unmute_meeting_sound
+            } else {
+                &strings.mute_meeting_sound
+            };
+            MenuItem::with_id(
+                app,
+                crate::meetings::MUTE_TRAY_ITEM_ID,
+                label,
+                true,
+                None::<&str>,
+            )
+        })
+        .and_then(|item| {
+            item.map_err(|error| log::warn!("Cannot create the meeting sound item: {error}"))
+                .ok()
+        });
     #[cfg(target_os = "windows")]
     let mute_i: Option<MenuItem<Wry>> = None;
     let cancel_i = matches!(

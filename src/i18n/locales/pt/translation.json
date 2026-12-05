@@ -478,7 +478,7 @@
       },
       "meetingAlertWords": {
         "label": "Alertas em reunião silenciada",
-        "description": "Enquanto uma reunião é gravada, “Silenciar a reunião” na barra de menus silencia a chamada e o Murmur continua a gravá-la. Quando alguém diz uma destas palavras, como o seu nome, um aviso propõe reativar o som. Separe as palavras com vírgulas. Requer a transcrição ao vivo das reuniões.",
+        "description": "Enquanto uma reunião é gravada, “Silenciar a reunião” na barra de menus silencia a chamada e o Murmur continua a gravá-la. Silenciar desativa o som de todas as apps do Mac, não só da chamada. Quando alguém diz uma destas palavras, como o seu nome, um aviso propõe reativar o som. Separe as palavras com vírgulas. Requer a transcrição ao vivo das reuniões.",
         "placeholder": "O seu nome, um assunto"
       },
       "meetingOnDevice": {

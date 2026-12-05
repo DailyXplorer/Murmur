@@ -478,7 +478,7 @@
       },
       "meetingAlertWords": {
         "label": "Hinweise bei stummem Meeting",
-        "description": "Während ein Meeting aufgenommen wird, schaltet „Meeting-Ton stummschalten“ in der Menüleiste den Anruf stumm, und Murmur nimmt weiter auf. Sagt jemand eines dieser Wörter, etwa deinen Namen, bietet ein Hinweis an, den Ton einzuschalten. Trenne die Wörter mit Kommas. Erfordert das Live-Transkript von Meetings.",
+        "description": "Während ein Meeting aufgenommen wird, schaltet „Meeting-Ton stummschalten“ in der Menüleiste den Anruf stumm, und Murmur nimmt weiter auf. Stummschalten betrifft alle Apps auf dem Mac, nicht nur den Anruf. Sagt jemand eines dieser Wörter, etwa deinen Namen, bietet ein Hinweis an, den Ton einzuschalten. Trenne die Wörter mit Kommas. Erfordert das Live-Transkript von Meetings.",
         "placeholder": "Dein Name, ein Thema"
       },
       "meetingOnDevice": {

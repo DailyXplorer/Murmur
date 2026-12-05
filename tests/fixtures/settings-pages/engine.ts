@@ -80,6 +80,11 @@ export const handleEngineCommand = (
     case "change_cleanup_short_dictations_setting":
       SETTINGS.cleanup_short_dictations = args.enabled as boolean;
       return { handled: true, value: null };
+    case "change_meeting_alert_words_setting":
+      // The backend keeps the first 20 words and has the page read them back.
+      SETTINGS.meeting_alert_words = (args.words as string[]).slice(0, 20);
+      void emit("settings-changed", { setting: "meeting_alert_words" });
+      return { handled: true, value: null };
     case "change_leading_space_setting":
       SETTINGS.leading_space = args.enabled === true;
       return { handled: true, value: null };

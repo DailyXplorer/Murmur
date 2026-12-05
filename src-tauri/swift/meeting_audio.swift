@@ -397,10 +397,17 @@ private final class SystemTap: @unchecked Sendable {
     func setMuted(_ on: Bool) -> Int32 {
         control.sync { () -> Int32 in
             guard !stopped, let description = tapDescription else { return 1 }
+            // The description is the tap's own object: a refused change must
+            // not stay in it, or the next update would apply it unseen.
+            let previous = description.muteBehavior
             description.muteBehavior = on ? .mutedWhenTapped : .unmuted
             let status = updateDescription(description)
-            if status == noErr { muted = on }
-            return status == noErr ? ok : Int32(status)
+            guard status == noErr else {
+                description.muteBehavior = previous
+                return Int32(status)
+            }
+            muted = on
+            return ok
         }
     }
 

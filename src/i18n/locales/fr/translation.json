@@ -478,7 +478,7 @@
       },
       "meetingAlertWords": {
         "label": "Alertes en réunion muette",
-        "description": "Pendant l’enregistrement d’une réunion, « Couper le son de la réunion » dans la barre des menus rend l’appel muet et Murmur continue de l’enregistrer. Quand quelqu’un prononce l’un de ces mots, par exemple votre prénom, une notification propose de rétablir le son. Séparez les mots par des virgules. Nécessite la transcription en direct des réunions.",
+        "description": "Pendant l’enregistrement d’une réunion, « Couper le son de la réunion » dans la barre des menus rend l’appel muet et Murmur continue de l’enregistrer. Couper le son rend muettes toutes les apps du Mac, pas seulement l’appel. Quand quelqu’un prononce l’un de ces mots, par exemple votre prénom, une notification propose de rétablir le son. Séparez les mots par des virgules. Nécessite la transcription en direct des réunions.",
         "placeholder": "Votre prénom, un sujet"
       },
       "meetingOnDevice": {

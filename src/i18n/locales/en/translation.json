@@ -478,7 +478,7 @@
       },
       "meetingAlertWords": {
         "label": "Muted meeting alerts",
-        "description": "While a meeting records, you can mute its sound from the menu bar and Murmur keeps recording the call. When someone says one of these words, such as your name, a notice offers to unmute. Separate the words with commas. Needs the live meeting transcript.",
+        "description": "While a meeting records, you can mute its sound from the menu bar and Murmur keeps recording the call. Muting silences every app on this Mac, not only the call. When someone says one of these words, such as your name, a notice offers to unmute. Separate the words with commas. Needs the live meeting transcript.",
         "placeholder": "Your name, a topic"
       },
       "meetingOnDevice": {

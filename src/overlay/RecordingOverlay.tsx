@@ -613,8 +613,9 @@ const RecordingOverlay: React.FC = () => {
           console.warn("Unmuting the meeting failed:", error);
         });
     };
+    // The overlay never takes the focus: a status region reads the alert out.
     return (
-      <div className={`ov-stage ${position}`}>
+      <div className={`ov-stage ${position}`} role="status">
         <button
           ref={setPill}
           type="button"

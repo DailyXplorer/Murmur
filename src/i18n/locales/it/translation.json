@@ -478,7 +478,7 @@
       },
       "meetingAlertWords": {
         "label": "Avvisi a riunione muta",
-        "description": "Mentre una riunione viene registrata, «Disattiva l’audio della riunione» nella barra dei menu silenzia la chiamata e Murmur continua a registrarla. Quando qualcuno dice una di queste parole, come il tuo nome, un avviso propone di riattivare l’audio. Separa le parole con le virgole. Richiede la trascrizione in diretta delle riunioni.",
+        "description": "Mentre una riunione viene registrata, «Disattiva l’audio della riunione» nella barra dei menu silenzia la chiamata e Murmur continua a registrarla. La disattivazione silenzia tutte le app del Mac, non solo la chiamata. Quando qualcuno dice una di queste parole, come il tuo nome, un avviso propone di riattivare l’audio. Separa le parole con le virgole. Richiede la trascrizione in diretta delle riunioni.",
         "placeholder": "Il tuo nome, un argomento"
       },
       "meetingOnDevice": {

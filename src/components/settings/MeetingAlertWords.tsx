@@ -59,6 +59,8 @@ export const MeetingAlertWords: React.FC = () => {
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
+          // Enter and Escape belong to an input method while it composes.
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") commit();
           else if (event.key === "Escape") setDraft(null);
         }}

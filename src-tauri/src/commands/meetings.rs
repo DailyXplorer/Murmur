@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::meetings::coordinator::MeetingRuntime;
@@ -493,6 +493,11 @@ pub fn change_meeting_alert_words_setting(
 ) -> Result<(), String> {
     let words = clean_alert_words(words);
     update_settings(&app, |settings| settings.meeting_alert_words = words);
+    // The list kept can be shorter than the one sent: the page reads it back.
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({"setting": "meeting_alert_words"}),
+    );
     Ok(())
 }
 

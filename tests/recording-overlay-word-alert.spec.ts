@@ -35,6 +35,8 @@ test("the alert's Unmute brings the meeting's sound back", async ({ page }) => {
   const unmute = page.getByRole("button", { name: "Unmute", exact: true });
   await expect(unmute).toBeVisible();
   await expect(unmute).toHaveAccessibleDescription(english.note);
+  // The overlay never takes the focus: a status region reads the alert out.
+  await expect(page.getByRole("status")).toContainText(english.note);
   await expect
     .poll(() => page.evaluate(() => window.overlayHarness.copyFits().length))
     .toBeGreaterThan(0);

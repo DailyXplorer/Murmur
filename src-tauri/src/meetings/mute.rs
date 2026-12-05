@@ -57,22 +57,37 @@ impl Watch {
         Self { phrases }
     }
 
-    /// The first alert word said in `text` as whole words, in its order.
-    pub(crate) fn find(&self, text: &str) -> Option<&str> {
+    /// The alert words said in `text` as whole words, in their order.
+    fn find_all(&self, text: &str) -> impl Iterator<Item = &str> {
         let said = fold(text);
         self.phrases
             .iter()
-            .find(|(_, folded)| said.windows(folded.len()).any(|window| window == folded))
+            .filter(move |(_, folded)| said.windows(folded.len()).any(|window| window == folded))
             .map(|(word, _)| word.as_str())
     }
 
-    /// The alert word the remote side said in `entries`. The microphone is
-    /// the user's own voice, and a gap entry holds no text.
-    pub(crate) fn heard_in(&self, entries: &[LiveEntry]) -> Option<&str> {
-        entries
+    /// The first alert word said in `text`.
+    #[cfg(test)]
+    pub(crate) fn find(&self, text: &str) -> Option<&str> {
+        self.find_all(text).next()
+    }
+
+    /// Every alert word the remote side said in `entries`, once each, in
+    /// the order of the entries, then of the words. The microphone is the
+    /// user's own voice, and a gap entry holds no text.
+    pub(crate) fn heard_in(&self, entries: &[LiveEntry]) -> Vec<&str> {
+        let mut heard = Vec::new();
+        for entry in entries
             .iter()
             .filter(|entry| entry.source == Source::System && entry.kind == LiveEntryKind::Speech)
-            .find_map(|entry| self.find(&entry.text))
+        {
+            for word in self.find_all(&entry.text) {
+                if !heard.contains(&word) {
+                    heard.push(word);
+                }
+            }
+        }
+        heard
     }
 }
 
@@ -83,18 +98,25 @@ pub(crate) struct Recent {
     alerted: HashMap<String, Instant>,
 }
 
+fn key(word: &str) -> String {
+    fold(word).join(" ")
+}
+
 impl Recent {
-    pub(crate) fn admit(&mut self, word: &str, now: Instant) -> bool {
-        let key = fold(word).join(" ");
-        if self
-            .alerted
-            .get(&key)
-            .is_some_and(|last| now.duration_since(*last) < REPEAT_AFTER)
-        {
-            return false;
-        }
-        self.alerted.insert(key, now);
-        true
+    /// The first of `words` that has not alerted lately, so a word said
+    /// again does not hide another one said with it.
+    pub(crate) fn first_due<'a>(&self, words: &[&'a str], now: Instant) -> Option<&'a str> {
+        words.iter().copied().find(|word| {
+            self.alerted
+                .get(&key(word))
+                .is_none_or(|last| now.duration_since(*last) >= REPEAT_AFTER)
+        })
+    }
+
+    /// `word`'s notice showed. Only then does it wait: a notice the overlay
+    /// refused leaves the word free to alert the next time it is said.
+    pub(crate) fn alerted(&mut self, word: &str, now: Instant) {
+        self.alerted.insert(key(word), now);
     }
 }
 
@@ -159,14 +181,18 @@ pub fn heard(app: &AppHandle, entries: &[LiveEntry]) {
     }
     let words = crate::settings::get_settings(app).meeting_alert_words;
     let watch = Watch::new(&words);
-    let Some(word) = watch.heard_in(entries) else {
+    let heard = watch.heard_in(entries);
+    let now = Instant::now();
+    let due = recent()
+        .get_or_insert_with(Recent::default)
+        .first_due(&heard, now);
+    let Some(word) = due else {
         return;
     };
-    let admitted = recent()
-        .get_or_insert_with(Recent::default)
-        .admit(word, Instant::now());
-    if admitted {
-        crate::overlay::show_word_alert(app, word);
+    if crate::overlay::show_word_alert(app, word) {
+        recent()
+            .get_or_insert_with(Recent::default)
+            .alerted(word, now);
     }
 }
 

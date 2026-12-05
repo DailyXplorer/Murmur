@@ -44,16 +44,16 @@ fn blank_words_never_match() {
 #[test]
 fn only_the_remote_side_alerts() {
     let watch = watch(&["Jane"]);
-    assert_eq!(watch.heard_in(&[entry(Source::Mic, "I'm Jane")]), None);
+    assert!(watch.heard_in(&[entry(Source::Mic, "I'm Jane")]).is_empty());
     let mut gap = entry(Source::System, "Jane");
     gap.kind = LiveEntryKind::Gap;
-    assert_eq!(watch.heard_in(&[gap]), None);
+    assert!(watch.heard_in(&[gap]).is_empty());
     assert_eq!(
         watch.heard_in(&[
             entry(Source::Mic, "Hello"),
             entry(Source::System, "Jane, what do you think?"),
         ]),
-        Some("Jane")
+        vec!["Jane"]
     );
 }
 
@@ -61,8 +61,39 @@ fn only_the_remote_side_alerts() {
 fn a_word_alerts_once_in_a_while() {
     let mut recent = Recent::default();
     let start = Instant::now();
-    assert!(recent.admit("Jane", start));
-    assert!(!recent.admit("jane", start + Duration::from_secs(5)));
-    assert!(recent.admit("budget", start + Duration::from_secs(5)));
-    assert!(recent.admit("Jane", start + REPEAT_AFTER));
+    assert_eq!(recent.first_due(&["Jane"], start), Some("Jane"));
+    recent.alerted("Jane", start);
+    let soon = start + Duration::from_secs(5);
+    assert_eq!(recent.first_due(&["jane"], soon), None);
+    assert_eq!(recent.first_due(&["budget"], soon), Some("budget"));
+    assert_eq!(
+        recent.first_due(&["Jane"], start + REPEAT_AFTER),
+        Some("Jane")
+    );
+}
+
+#[test]
+fn a_word_said_again_leaves_the_next_word_its_turn() {
+    let watch = watch(&["budget", "Zoé"]);
+    let mut recent = Recent::default();
+    let start = Instant::now();
+    recent.alerted("budget", start);
+    let heard = watch.heard_in(&[entry(Source::System, "Budget, please ask Zoé")]);
+    assert_eq!(heard, vec!["budget", "Zoé"]);
+    assert_eq!(
+        recent.first_due(&heard, start + Duration::from_secs(5)),
+        Some("Zoé")
+    );
+}
+
+#[test]
+fn a_notice_that_did_not_show_does_not_start_the_wait() {
+    let recent = Recent::default();
+    let start = Instant::now();
+    assert_eq!(recent.first_due(&["Jane"], start), Some("Jane"));
+    // The overlay was busy, so nothing was recorded: the next time counts.
+    assert_eq!(
+        recent.first_due(&["Jane"], start + Duration::from_secs(1)),
+        Some("Jane")
+    );
 }
