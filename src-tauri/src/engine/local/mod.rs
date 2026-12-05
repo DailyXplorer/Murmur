@@ -12,15 +12,20 @@ mod holes;
 mod live_replay;
 #[cfg(all(test, target_os = "macos"))]
 mod real_engine;
+mod seams;
 pub mod session;
+pub mod stream;
+#[cfg(all(test, target_arch = "aarch64"))]
+mod stream_replay;
 pub mod unknown;
 
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
 use crate::audio_toolkit::gain::FRAME;
-use crate::audio_toolkit::pauses::{speech_frames, speech_pieces};
+use crate::audio_toolkit::pauses::{holds_speech, speech_frames, speech_pieces_from};
 use crate::local_models::LocalModels;
 use crate::ProcessingOperation;
 use boost::BoostTerms;
+use seams::join;
 use session::{Heard, Runtime, Session};
 use std::sync::Arc;
 use std::time::Duration;
@@ -102,15 +107,67 @@ impl LocalEngine {
         language: Option<&str>,
         operation: &ProcessingOperation,
     ) -> anyhow::Result<String> {
+        self.transcribe_streamed(samples, terms, language, operation, None)
+            .await
+    }
+
+    /// `transcribe`, reusing the pieces `stream` transcribed while
+    /// `samples` were recorded when they were heard with the same terms and
+    /// language: only the rest is transcribed now.
+    pub async fn transcribe_streamed(
+        &self,
+        samples: &[f32],
+        terms: &BoostTerms,
+        language: Option<&str>,
+        operation: &ProcessingOperation,
+        stream: Option<stream::LocalStream>,
+    ) -> anyhow::Result<String> {
         #[cfg(debug_assertions)]
         if std::env::var("MURMUR_FORCE_LOCAL_FAILURE").is_ok() {
             anyhow::bail!("Simulated local transcription failure (MURMUR_FORCE_LOCAL_FAILURE)");
         }
         // A release asked between two pieces waits for the last one.
         let _dictation = self.session.dictation();
+        let done = match stream {
+            Some(stream) => stream.finish(operation).await,
+            None => None,
+        };
+        if operation.is_cancelled() {
+            anyhow::bail!("Local transcription cancelled");
+        }
+        let key = stream::Key {
+            language: language.map(str::to_string),
+            terms: terms.clone(),
+        };
+        let streamed = stream::usable(done, &key, samples.len());
         let speech = speech_frames(samples);
+        if speech.is_empty() {
+            return Ok(String::new());
+        }
         let mut texts = Vec::new();
-        for range in speech_pieces(samples, self.max_piece) {
+        let from = streamed.last().map_or(0, |piece| piece.range.end);
+        if !streamed.is_empty() {
+            log::info!(
+                "Local dictation: {} piece(s) transcribed while recording, {:.1} s left",
+                streamed.iter().filter(|piece| piece.text.is_some()).count(),
+                seconds(samples.len() - from).as_secs_f64()
+            );
+        }
+        for piece in streamed {
+            let frames = piece.range.start / FRAME..piece.range.end.div_ceil(FRAME);
+            if !holds_speech(&speech[frames.clone()]) {
+                continue;
+            }
+            texts.push(match piece.text {
+                Some(text) => text,
+                None => {
+                    let audio = &samples[piece.range];
+                    self.piece(audio, &speech[frames], terms, language, operation)
+                        .await?
+                }
+            });
+        }
+        for range in speech_pieces_from(samples, from, self.max_piece) {
             let frames = range.start / FRAME..range.end.div_ceil(FRAME);
             let piece = &samples[range];
             texts.push(
@@ -191,14 +248,6 @@ fn padded(piece: &[f32]) -> Vec<f32> {
         piece.resize(MIN_PIECE, 0.0);
     }
     piece
-}
-
-fn join(texts: Vec<String>) -> String {
-    texts
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[cfg(target_arch = "aarch64")]

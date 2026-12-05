@@ -75,6 +75,10 @@ pub struct ContextReads {
 
 static PENDING: Mutex<Option<Receiver<WindowContext>>> = Mutex::new(None);
 
+/// The context `peek` received for the dictation being recorded, which
+/// `collect` hands back. Locked after `PENDING`.
+static PEEKED: Mutex<Option<WindowContext>> = Mutex::new(None);
+
 /// Starts a dictation: reads what `reads` asks for from the frontmost
 /// window, and always drops the context of an earlier dictation nobody
 /// claimed, such as one cancelled with Escape.
@@ -112,6 +116,9 @@ fn capture_with(
     let reads_any = reads.names || reads.boost_terms || reads.field || reads.kind;
     if let Ok(mut pending) = PENDING.lock() {
         *pending = reads_any.then_some(receiver);
+        if let Ok(mut peeked) = PEEKED.lock() {
+            *peeked = None;
+        }
     }
     if !reads_any {
         return;
@@ -124,9 +131,27 @@ fn capture_with(
 /// The context captured for the dictation that is ending, if ready.
 pub fn collect() -> WindowContext {
     let receiver = PENDING.lock().ok().and_then(|mut pending| pending.take());
+    if let Some(peeked) = PEEKED.lock().ok().and_then(|mut peeked| peeked.take()) {
+        return peeked;
+    }
     receiver
         .and_then(|receiver| receiver.recv_timeout(COLLECT_WAIT).ok())
         .unwrap_or_default()
+}
+
+/// The context of the dictation being recorded, without waiting: `None`
+/// while the window is still being read. A dictation that reads nothing has
+/// the empty context. `collect` still hands it back at the stop.
+pub fn peek() -> Option<WindowContext> {
+    let pending = PENDING.lock().ok()?;
+    let mut peeked = PEEKED.lock().ok()?;
+    if peeked.is_none() {
+        let Some(receiver) = pending.as_ref() else {
+            return Some(WindowContext::default());
+        };
+        *peeked = Some(receiver.try_recv().ok()?);
+    }
+    peeked.clone()
 }
 
 /// Logs lengths and counts only, never what was read.

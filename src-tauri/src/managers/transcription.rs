@@ -4,6 +4,7 @@ use crate::audio_toolkit::{apply_custom_words_counted, normalize_transcription_o
 use crate::codex_stream::{self, LiveDictation, Stop, Wanted};
 use crate::codex_transcribe;
 use crate::engine::local::boost::{boost_terms, BoostTerms};
+use crate::engine::local::stream::{self as local_stream, LocalStream};
 use crate::engine::local::LocalEngine;
 use crate::engine::{self, Conditions, Engine, EngineUsed, LocalReadiness, Route};
 use crate::local_models::{LocalModelState, LocalModels};
@@ -91,6 +92,20 @@ fn shape_transcript(
     }
 }
 
+/// What listened to a dictation while it was recorded: the stream to
+/// ChatGPT, and the local engine's pieces. A retry from History has neither.
+#[derive(Default)]
+pub(crate) struct Listeners {
+    pub(crate) cloud: Option<LiveDictation>,
+    pub(crate) local: Option<LocalStream>,
+}
+
+/// What heard the recording, for the engine that transcribes it.
+enum Listened {
+    Cloud(Streamed),
+    Local(LocalStream),
+}
+
 /// The stream of the recording being transcribed.
 struct Streamed {
     live: LiveDictation,
@@ -119,7 +134,8 @@ where
 
 /// Transcribes `audio` with `engine`. `language` is the dictation setting.
 /// Only the local engine listens for `terms`: the Codex endpoint takes none.
-/// "auto" names no language to either engine. Only Codex asks `streamed`.
+/// "auto" names no language to either engine. `listened` is what heard the
+/// recording for `engine`.
 async fn run(
     engine: Engine,
     local: Option<&LocalEngine>,
@@ -127,9 +143,14 @@ async fn run(
     language: &str,
     terms: &BoostTerms,
     operation: &ProcessingOperation,
-    streamed: Option<Streamed>,
+    listened: Option<Listened>,
 ) -> Result<String> {
     let language = (language != "auto").then_some(language);
+    let (streamed, pieces) = match listened {
+        Some(Listened::Cloud(streamed)) => (Some(streamed), None),
+        Some(Listened::Local(pieces)) => (None, Some(pieces)),
+        None => (None, None),
+    };
     match engine {
         Engine::Cloud => {
             let streamed = streamed.map(|Streamed { live, audio_raised }| {
@@ -157,7 +178,9 @@ async fn run(
                 audio.len(),
                 terms.len()
             );
-            local.transcribe(audio, terms, language, operation).await
+            local
+                .transcribe_streamed(audio, terms, language, operation, pieces)
+                .await
         }
     }
 }
@@ -269,8 +292,15 @@ impl TranscriptionManager {
         audio: Arc<Vec<f32>>,
         operation: ProcessingOperation,
     ) -> Result<Transcript> {
-        self.transcribe_samples_in(audio, operation, None, &[], None, ProcessingMode::Standard)
-            .await
+        self.transcribe_samples_in(
+            audio,
+            operation,
+            None,
+            &[],
+            Listeners::default(),
+            ProcessingMode::Standard,
+        )
+        .await
     }
 
     /// Like `transcribe_samples`, in `language` for this call only when one
@@ -280,14 +310,15 @@ impl TranscriptionManager {
     /// uncommon terms visible in the frontmost window for this dictation only,
     /// boosted at lower priority than custom words. `live` is the stream of
     /// the recording that gave `audio`: ChatGPT's text comes from it when it
-    /// can, and it is closed whatever happens.
+    /// can, and it is closed whatever happens. `live` also holds what the
+    /// local engine transcribed of `audio` while it was recorded.
     pub(crate) async fn transcribe_samples_in(
         &self,
         audio: Arc<Vec<f32>>,
         operation: ProcessingOperation,
         language: Option<&str>,
         screen_terms: &[String],
-        live: Option<LiveDictation>,
+        live: Listeners,
         mode: ProcessingMode,
     ) -> Result<Transcript> {
         let _active_operation = self.requests.register(&operation)?;
@@ -307,10 +338,12 @@ impl TranscriptionManager {
         // The saved WAV keeps the original level; only the engine's input is
         // raised.
         let louder = normalize_quiet_speech(&audio, GainProfile::new(settings.whisper_mode));
-        let mut streamed = live.map(|live| Streamed {
+        let mut streamed = live.cloud.map(|live| Streamed {
             live,
             audio_raised: louder.is_some(),
         });
+        // The pieces were heard at the recorded level.
+        let mut pieces = live.local.filter(|_| louder.is_none());
         let audio = match louder {
             Some(louder) => {
                 debug!("Raised the level of quiet speech before transcription");
@@ -327,7 +360,10 @@ impl TranscriptionManager {
             conditions,
             || operation.is_cancelled(),
             |engine| {
-                let streamed = streamed.take().filter(|_| engine == Engine::Cloud);
+                let listened = match engine {
+                    Engine::Cloud => streamed.take().map(Listened::Cloud),
+                    Engine::Local => pieces.take().map(Listened::Local),
+                };
                 run(
                     engine,
                     local,
@@ -335,7 +371,7 @@ impl TranscriptionManager {
                     conditions.language,
                     &terms,
                     &operation,
-                    streamed,
+                    listened,
                 )
             },
         )
@@ -388,8 +424,10 @@ impl TranscriptionManager {
     }
 
     /// At the start of a recording: loads the local model when the dictation
-    /// will go to it, so the speaking time hides the load.
-    pub fn warm_if_local(&self) {
+    /// will go to it, so the speaking time hides the load, and transcribes
+    /// its pieces while it is recorded (`engine::local::stream`). Otherwise
+    /// the frames kept for that are dropped.
+    pub fn warm_if_local(&self, mode: ProcessingMode) {
         let settings = get_settings(&self.app_handle);
         let route = engine::route(settings.transcription_engine, self.conditions(&settings));
         if matches!(
@@ -401,8 +439,28 @@ impl TranscriptionManager {
         ) {
             if let Some(local) = self.app_handle.try_state::<Arc<LocalEngine>>() {
                 local.warm();
+                local_stream::open_parked(Arc::clone(&local), self.stream_key(mode));
+                return;
             }
         }
+        local_stream::abort_parked();
+    }
+
+    /// What the pieces of a dictation recorded now are transcribed with, as
+    /// the stop will read it: the language of the kind of app in front, the
+    /// custom words and the terms on screen. `None` until the window is read.
+    fn stream_key(&self, mode: ProcessingMode) -> local_stream::KeySource {
+        let app = self.app_handle.clone();
+        Box::new(move || {
+            let window = crate::window_names::peek()?;
+            let settings = get_settings(&app);
+            let language = crate::actions::language_for(&settings, window.kind)
+                .unwrap_or(&settings.selected_language);
+            Some(local_stream::Key::new(
+                language,
+                boost_terms_for(&settings, &window.boost_terms, mode),
+            ))
+        })
     }
 
     /// At the start of a recording: opens the parked stream to ChatGPT when

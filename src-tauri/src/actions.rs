@@ -305,6 +305,7 @@ impl ShortcutAction for TranscribeAction {
         let mut recording_error: Option<String> = None;
         let recording_start_time = Instant::now();
         let (tap, live) = crate::codex_stream::pair();
+        let tap = crate::engine::local::stream::listen(tap);
         match rm.try_start_recording(&binding_id, Some(tap)) {
             Ok(readiness) => {
                 debug!(
@@ -313,9 +314,10 @@ impl ShortcutAction for TranscribeAction {
                 );
                 recently_cancelled::wipe(app);
                 let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
+                let mode = processing_mode_for(&binding_id);
                 crate::window_names::capture(context_reads(
                     &settings,
-                    processing_mode_for(&binding_id),
+                    mode,
                     tm.local_can_boost(&settings),
                 ));
                 crate::codex_stream::park(live);
@@ -325,7 +327,7 @@ impl ShortcutAction for TranscribeAction {
                 std::thread::spawn(move || {
                     tm.open_cloud_stream();
                     tm.warm_cloud_connection();
-                    tm.warm_if_local();
+                    tm.warm_if_local(mode);
                 });
                 let generation = readiness.generation();
                 let app_clone = app.clone();
@@ -563,13 +565,14 @@ impl TranscribeAction {
                 }
             };
             let raw = mode == ProcessingMode::Raw;
-            let mut live = None;
+            let mut live = crate::managers::transcription::Listeners::default();
             let captured = match input {
                 Input::Recording { binding_id } => {
                     let capture = rm.stop_recording(&binding_id, cancel_generation);
                     // Taken after the stop: a cancel during the release tail
                     // still finds the stream parked and closes it.
-                    live = crate::codex_stream::take();
+                    live.cloud = crate::codex_stream::take();
+                    live.local = crate::engine::local::stream::take();
                     capture.map(|capture| (capture, None))
                 }
                 Input::Restored(mut kept) => {
@@ -984,7 +987,8 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 
 mod kind_style;
 mod output;
-use kind_style::{language_for, style_for};
+pub(crate) use kind_style::language_for;
+use kind_style::style_for;
 pub(crate) use output::process_transcription_output_in;
 #[cfg(test)]
 use output::{cleanup_plan, deliver, CleanupPlan, PROMPT_MIN_WORDS, SHORT_DICTATION_WORDS};

@@ -219,7 +219,7 @@ pub async fn retry_history_entry_transcription(
                     operation.clone(),
                     language.as_deref(),
                     &[],
-                    None,
+                    crate::managers::transcription::Listeners::default(),
                     ProcessingMode::Standard,
                 )
                 .await

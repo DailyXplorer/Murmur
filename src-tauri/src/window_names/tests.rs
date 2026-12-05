@@ -163,6 +163,41 @@ fn the_kind_of_app_is_captured_at_the_start_even_with_names_and_field_off() {
 }
 
 #[test]
+fn a_peek_waits_for_nothing_and_the_stop_still_collects_what_it_saw() {
+    let _turn = PENDING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (go, wait) = mpsc::channel::<()>();
+    let only_kind = ContextReads {
+        kind: true,
+        ..ContextReads::default()
+    };
+    capture_with(only_kind, move |_| {
+        wait.recv().unwrap();
+        WindowContext {
+            kind: Some(AppCategory::Emails),
+            ..WindowContext::default()
+        }
+    });
+    assert_eq!(peek(), None, "the window is still being read");
+    go.send(()).unwrap();
+    let started = Instant::now();
+    let peeked = loop {
+        if let Some(context) = peek() {
+            break context;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(peeked.kind, Some(AppCategory::Emails));
+    assert_eq!(peek(), Some(peeked.clone()));
+    assert_eq!(collect(), peeked);
+
+    // A dictation that reads nothing has the empty context at once.
+    capture_with(ContextReads::default(), |_| unreachable!());
+    assert_eq!(peek(), Some(WindowContext::default()));
+    assert_eq!(collect(), WindowContext::default());
+}
+
+#[test]
 fn a_dictation_started_with_names_off_drops_an_unclaimed_capture() {
     let _turn = PENDING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let (sender, receiver) = mpsc::channel();
