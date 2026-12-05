@@ -622,12 +622,7 @@ pub fn change_learn_words_mode_setting(
     app: AppHandle,
     mode: settings::LearnWordsMode,
 ) -> Result<(), String> {
-    settings::update_settings(&app, |value| value.learn_words_mode = mode);
-    if mode == settings::LearnWordsMode::Off {
-        crate::learn_words::stop_observing();
-        crate::overlay::clear_word_suggestions(&app);
-    }
-    Ok(())
+    crate::learn_words::set_mode(&app, mode)
 }
 
 #[tauri::command]

@@ -508,22 +508,25 @@ async openMeetingNotice() : Promise<void> {
     await TAURI_INVOKE("open_meeting_notice");
 },
 /**
- * Accepts the currently suggested word, adding it to `custom_words`, and lets
- * the pill briefly show "Added" before hiding.
+ * Accepts the suggested `word`, adding it to `custom_words`, and lets the pill
+ * briefly show "Added" before hiding. An error when `word` is no longer the
+ * suggestion showing or the custom-word list is full.
  */
-async acceptWordSuggestion() : Promise<Result<null, string>> {
+async acceptWordSuggestion(word: string) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("accept_word_suggestion") };
+    return { status: "ok", data: await TAURI_INVOKE("accept_word_suggestion", { word }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: String(e) };
 }
 },
 /**
- * Dismisses the currently suggested word so Murmur does not offer it again.
+ * Dismisses the suggested `word` so Murmur does not offer it again. Does
+ * nothing when another word is showing by now, so a second click on a stale
+ * pill never dismisses the word queued behind it.
  */
-async dismissWordSuggestion() : Promise<void> {
-    await TAURI_INVOKE("dismiss_word_suggestion");
+async dismissWordSuggestion(word: string) : Promise<void> {
+    await TAURI_INVOKE("dismiss_word_suggestion", { word });
 },
 /**
  * Fits a fitted pill's window, the copy pill's or the microphone

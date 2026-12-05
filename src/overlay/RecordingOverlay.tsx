@@ -544,7 +544,7 @@ const RecordingOverlay: React.FC = () => {
     const addWord = () => {
       if (view.added) return;
       void commands
-        .acceptWordSuggestion()
+        .acceptWordSuggestion(view.labels.word)
         .then((result) => {
           if (result.status !== "ok") throw new Error(result.error);
           setView((current) =>
@@ -559,9 +559,11 @@ const RecordingOverlay: React.FC = () => {
         });
     };
     const dismissWord = () => {
-      void commands.dismissWordSuggestion().catch((error: unknown) => {
-        console.warn("Dismissing the suggested custom word failed:", error);
-      });
+      void commands
+        .dismissWordSuggestion(view.labels.word)
+        .catch((error: unknown) => {
+          console.warn("Dismissing the suggested custom word failed:", error);
+        });
     };
     return (
       <div className={`ov-stage ${position}`}>

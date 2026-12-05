@@ -5,6 +5,8 @@
 use crate::audio_toolkit::text::{is_everyday_word, split_elision};
 use crate::insights::stats::is_cjk;
 use crate::settings::MAX_CUSTOM_WORD_CHARS;
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
 
 /// Above this many words the diff is skipped: the alignment is quadratic and
 /// nobody retypes a misheard term inside a pasted essay.
@@ -47,13 +49,17 @@ impl std::fmt::Display for Rejected {
 
 /// The part of `after` that replaced `inserted` inside `before`, when the
 /// surrounding text is untouched. `before` is the field's value right after
-/// the paste and must contain `inserted`.
+/// the paste and must contain `inserted` exactly once: with the same text
+/// twice, which one is the paste cannot be told, so nothing is watched.
 pub fn edited_span<'a>(before: &str, inserted: &str, after: &'a str) -> Option<&'a str> {
     let inserted = inserted.trim();
     if inserted.is_empty() {
         return None;
     }
-    let start = before.rfind(inserted)?;
+    let start = before.find(inserted)?;
+    if before.rfind(inserted) != Some(start) {
+        return None;
+    }
     let prefix = &before[..start];
     let suffix = &before[start + inserted.len()..];
     if after.len() < prefix.len() + suffix.len() {
@@ -66,8 +72,12 @@ pub fn edited_span<'a>(before: &str, inserted: &str, after: &'a str) -> Option<&
 /// returns word-level replacements. Emptied spans and rewrites changing over
 /// 60 % of the text are rejected.
 pub fn extract_corrections(inserted: &str, edited: &str) -> Result<Vec<Correction>, Rejected> {
-    let old = words(inserted);
-    let new = words(edited);
+    // Composed and decomposed spellings ("Café", "Cafe\u{301}") compare equal
+    // and the learned word is stored composed.
+    let inserted: String = inserted.nfc().collect();
+    let edited: String = edited.nfc().collect();
+    let old = words(&inserted);
+    let new = words(&edited);
     if old.len() > MAX_WORDS || new.len() > MAX_WORDS {
         return Err(Rejected::TooLong {
             words: old.len().max(new.len()),
@@ -263,8 +273,24 @@ fn split_scripts(word: &str) -> Vec<&str> {
     pieces
 }
 
+/// Whether `text` holds `word` as one of its words, punctuation aside.
+pub fn contains_word(text: &str, word: &str) -> bool {
+    let text: String = text.nfc().collect();
+    let word: String = word.nfc().collect();
+    words(&text).into_iter().any(|candidate| {
+        let base = core(candidate);
+        let without_elision = split_elision(base).map_or(base, |(_, rest)| rest);
+        [base, without_elision]
+            .into_iter()
+            .any(|form| form == word || strip_possessive(form) == Some(word.as_str()))
+    })
+}
+
+/// The word without the punctuation around it. A combining mark after the
+/// last letter (`e` + U+0301) belongs to the word.
 fn core(word: &str) -> &str {
-    word.trim_matches(|c: char| !c.is_alphanumeric())
+    word.trim_start_matches(|c: char| !c.is_alphanumeric())
+        .trim_end_matches(|c: char| !c.is_alphanumeric() && !is_combining_mark(c))
 }
 
 fn ends_sentence(word: &str) -> bool {
