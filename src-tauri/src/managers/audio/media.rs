@@ -22,8 +22,9 @@ const MIN_LOWERABLE_VOLUME: f32 = 0.01;
 /// rounding.
 const VOLUME_CHANGE_TOLERANCE: f32 = 0.03;
 /// Minimum time after pausing before checking whether an active Core Audio
-/// output process actually stopped. A quick cancel before a player's audio
-/// stream tears down still resumes so playback is never left stranded paused.
+/// output process actually stopped. A quick cancel waits out the rest of it
+/// (off the caller's thread) so a player that is still tearing down its stream
+/// is resumed, and nothing is resumed when nothing stopped.
 #[cfg(any(target_os = "macos", test))]
 const MIN_STOP_OBSERVE_DELAY: Duration = Duration::from_millis(500);
 
@@ -81,21 +82,22 @@ pub(super) fn should_restore_volume(current: Option<f32>, applied: f32) -> bool 
 /// Decides whether Murmur should send Play when releasing a pause detected via
 /// Core Audio output processes.
 ///
-/// - Within `MIN_STOP_OBSERVE_DELAY`, always resume: a quick cancel can land
-///   before the player tears down its audio stream.
-/// - After that window, resume only if at least one PID that was outputting
-///   when we paused is no longer outputting. If every PID kept outputting,
-///   either the app ignored Pause (e.g. a game) or the user already resumed
-///   playback manually.
+/// Resume only if at least one PID that was outputting when we paused is no
+/// longer outputting: Play is never sent unless Pause visibly stopped
+/// something. If every PID kept outputting, nothing was playing (a silent
+/// process holding an output open, such as a web view), the app ignored Pause
+/// (a game), or the user already resumed playback. The caller reads
+/// `after_pids` no earlier than `MIN_STOP_OBSERVE_DELAY` after the pause
+/// (`resume_wait`), since a player can take that long to tear down its stream.
+/// How long to wait before reading the output processes after a pause, so a
+/// quick cancel does not read them before the player stopped.
 #[cfg(any(target_os = "macos", test))]
-pub(super) fn should_resume_after_pause(
-    before_pids: &[u32],
-    after_pids: Option<&[u32]>,
-    elapsed: Duration,
-) -> bool {
-    if elapsed < MIN_STOP_OBSERVE_DELAY {
-        return true;
-    }
+pub(super) fn resume_wait(elapsed: Duration) -> Duration {
+    MIN_STOP_OBSERVE_DELAY.saturating_sub(elapsed)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn should_resume_after_pause(before_pids: &[u32], after_pids: Option<&[u32]>) -> bool {
     match after_pids {
         Some(after) => before_pids.iter().any(|pid| !after.contains(pid)),
         None => true,
