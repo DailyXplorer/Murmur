@@ -86,14 +86,22 @@ struct ServeRequest: Decodable {
     let type: String
     let id: UInt64
     let wav: String
-    /// Words to listen for. Absent when there are none.
+    /// Custom words to listen for at full priority. Absent when there are none.
     let terms: [String]?
+    /// Uncommon terms visible in the frontmost window, held to a closer match.
+    let screenTerms: [String]?
     /// Work no one waits on, such as a meeting's. Absent for dictation.
     let background: Bool?
     /// The language spoken, as a code such as `fr`. Absent or unknown: the
     /// model detects it.
     let language: String?
     let words: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case type, id, wav, terms
+        case screenTerms = "screen_terms"
+        case background, language, words
+    }
 }
 
 let output = FileHandle.standardOutput
@@ -239,29 +247,95 @@ func diarize(models: URL, arguments: [String]) async -> Int32 {
     return 0
 }
 
+/// The words of one request: custom words at full priority and visible window
+/// terms at lower priority.
+struct BoostWords: Equatable, Sendable {
+    let terms: [String]
+    let screenTerms: [String]
+
+    var isEmpty: Bool { terms.isEmpty && screenTerms.isEmpty }
+}
+
+/// The spelling match an on-screen term needs to replace a heard phrase. At
+/// custom words' 0.50 to 0.55, "table" became "Tableau" (0.71) and "lazy dog"
+/// became "Datadog" (0.57); "use settings store" -> "useSettingsStore" is 1.0
+/// and "Ghilane" -> "Ghislaine" is 0.78 (`boost.rs`).
+let screenTermMinSimilarity: Float = 0.75
+
+/// Maps FluidAudio's first-letter-capitalized form (`UseSettingsStore`,
+/// `Window_names_enabled`, `IPhone`) back to its exact identifier spelling for
+/// lowercase-initial camelCase and snake_case terms.
+func identifierCaseOverrides(for terms: [String]) -> [String: String] {
+    let exactSet = Set(terms)
+    var overrides: [String: String] = [:]
+    for term in terms {
+        guard let first = term.first, first.isLowercase,
+            term.dropFirst().contains(where: { $0.isUppercase || $0 == "_" })
+        else { continue }
+        let capitalized = first.uppercased() + term.dropFirst()
+        if capitalized != term && !exactSet.contains(capitalized) {
+            overrides[capitalized] = term
+        }
+    }
+    return overrides
+}
+
+/// Restores exact initial-lowercase casing for camelCase / snake_case terms
+/// that FluidAudio's `preserveCapitalization` capitalized after a capital-letter
+/// original word.
+func restoreIdentifierCasing(
+    _ text: String,
+    replacements: [VocabularyRescorer.RescoringResult],
+    overrides: [String: String]
+) -> String {
+    guard !overrides.isEmpty else { return text }
+    var applied: [String: String] = [:]
+    for replacement in replacements where replacement.shouldReplace {
+        if let word = replacement.replacementWord, let exact = overrides[word] {
+            applied[word] = exact
+        }
+    }
+    guard !applied.isEmpty else { return text }
+    return text.split(separator: " ", omittingEmptySubsequences: false).map { piece in
+        let token = String(piece)
+        if let exact = applied[token] { return exact }
+        guard let start = token.firstIndex(where: { $0.isLetter || $0.isNumber || $0 == "_" }),
+            let end = token.lastIndex(where: { $0.isLetter || $0.isNumber || $0 == "_" })
+        else { return token }
+        let core = String(token[start...end])
+        guard let exact = applied[core] else { return token }
+        return String(token[..<start]) + exact + String(token[token.index(after: end)...])
+    }.joined(separator: " ")
+}
+
 /// The terms of one request, ready to rescore a transcript with.
 struct Boost: Sendable {
-    let terms: [String]
+    let words: BoostWords
     let spotter: CtcKeywordSpotter
     let vocabulary: CustomVocabularyContext
     let rescorer: VocabularyRescorer
+    let exactCaseOverrides: [String: String]
 
     /// The transcript with the terms boosted, or `nil` when nothing changed.
     func rescored(_ result: ASRResult, spotted: CtcKeywordSpotter.SpotKeywordsResult) -> String? {
         guard let timings = result.tokenTimings, !timings.isEmpty, !spotted.logProbs.isEmpty
         else { return nil }
-        let tuned = ContextBiasingConstants.rescorerConfig(forVocabSize: vocabulary.terms.count)
+        // Tuned for the custom words alone, so screen terms leave them as they were.
+        let tuned = ContextBiasingConstants.rescorerConfig(forVocabSize: words.terms.count)
         let output = rescorer.ctcTokenRescore(
             transcript: result.text, tokenTimings: timings, logProbs: spotted.logProbs,
             frameDuration: spotted.frameDuration, cbw: tuned.cbw,
             marginSeconds: ContextBiasingConstants.defaultMarginSeconds,
             minSimilarity: tuned.minSimilarity)
-        return output.wasModified ? output.text : nil
+        guard output.wasModified else { return nil }
+        return restoreIdentifierCasing(
+            output.text, replacements: output.replacements, overrides: exactCaseOverrides)
     }
 }
 
-/// Custom-word boosting: FluidAudio's CTC keyword spotting rescores the
-/// Parakeet transcript (FluidAudio's `Documentation/ASR/CustomVocabulary.md`).
+/// Custom-word and on-screen-term boosting: FluidAudio's CTC keyword spotting
+/// rescores the Parakeet transcript (FluidAudio's
+/// `Documentation/ASR/CustomVocabulary.md`).
 /// The CTC model is an optional download, loaded from Murmur's folder rather
 /// than FluidAudio's own cache.
 /// Used by one request at a time: `serve` awaits each before reading the next.
@@ -297,13 +371,17 @@ final class Booster: @unchecked Sendable {
     }
 
     /// `nil` when no term can be spotted or the rescorer cannot be built.
-    func boost(_ terms: [String]) async -> Boost? {
-        if let last, last.terms == terms { return last }
+    func boost(_ words: BoostWords) async -> Boost? {
+        if let last, last.words == words { return last }
+        func term(_ text: String, minSimilarity: Float?) -> CustomVocabularyTerm? {
+            let ids = tokenizer.encode(text)
+            return ids.isEmpty
+                ? nil
+                : CustomVocabularyTerm(text: text, ctcTokenIds: ids, minSimilarity: minSimilarity)
+        }
         let vocabulary = CustomVocabularyContext(
-            terms: terms.compactMap { text in
-                let ids = tokenizer.encode(text)
-                return ids.isEmpty ? nil : CustomVocabularyTerm(text: text, ctcTokenIds: ids)
-            })
+            terms: words.terms.compactMap { term($0, minSimilarity: nil) }
+                + words.screenTerms.compactMap { term($0, minSimilarity: screenTermMinSimilarity) })
         guard !vocabulary.terms.isEmpty else { return nil }
         // The acoustic rescue replaces far more words that were right.
         guard
@@ -312,7 +390,10 @@ final class Booster: @unchecked Sendable {
                 config: VocabularyRescorer.Config(spotterRescueEnabled: false),
                 ctcModelDirectory: directory)
         else { return nil }
-        last = Boost(terms: terms, spotter: spotter, vocabulary: vocabulary, rescorer: rescorer)
+        let overrides = identifierCaseOverrides(for: words.terms + words.screenTerms)
+        last = Boost(
+            words: words, spotter: spotter, vocabulary: vocabulary, rescorer: rescorer,
+            exactCaseOverrides: overrides)
         return last
     }
 }
@@ -329,10 +410,11 @@ func answer(_ request: ServeRequest, manager: AsrManager, booster: Booster?) asy
     do {
         let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: request.wav))
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-        let terms = request.terms ?? []
+        let words = BoostWords(
+            terms: request.terms ?? [], screenTerms: request.screenTerms ?? [])
         let language = request.language.flatMap(Language.init(rawValue:))
         let wantsWords = request.words == true
-        guard !terms.isEmpty, let boost = await booster?.boost(terms) else {
+        guard !words.isEmpty, let boost = await booster?.boost(words) else {
             let result = try await manager.transcribe(
                 samples, decoderState: &state, language: language)
             var text = ServeText(id: request.id, text: result.text)

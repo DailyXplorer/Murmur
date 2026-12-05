@@ -54,24 +54,29 @@ fn cleanup_follows_the_chosen_dictation_style() {
 }
 
 #[test]
-fn the_window_is_read_only_with_cleanup_and_the_setting_on() {
-    for (setting, cleanup, read) in [
-        (true, true, true),
-        (false, true, false),
-        (true, false, false),
-        (false, false, false),
+fn window_reads_follow_cleanup_local_boosting_and_the_setting() {
+    for (setting, cleanup, local_boosts, names, boost_terms, field) in [
+        (true, true, true, true, true, true),
+        (true, true, false, true, false, true),
+        (true, false, true, false, true, false),
+        (true, false, false, false, false, false),
+        (false, true, true, false, false, false),
+        (false, true, false, false, false, false),
+        (false, false, true, false, false, false),
+        (false, false, false, false, false, false),
     ] {
         let mut settings = get_default_settings();
         settings.window_names_enabled = setting;
         settings.ai_cleanup_enabled = cleanup;
         assert_eq!(
-            context_reads(&settings, ProcessingMode::Standard),
+            context_reads(&settings, ProcessingMode::Standard, local_boosts),
             ContextReads {
                 kind: false,
-                names: read,
-                field: read
+                names,
+                boost_terms,
+                field,
             },
-            "setting {setting}, cleanup {cleanup}"
+            "setting {setting}, cleanup {cleanup}, local_boosts {local_boosts}"
         );
     }
 }
@@ -80,6 +85,7 @@ fn window() -> WindowContext {
     WindowContext {
         kind: None,
         names: vec!["Ingrid".to_string()],
+        boost_terms: Vec::new(),
         field: Some(FieldExcerpt {
             before: "Hi Ingrid, ".to_string(),
             after: String::new(),
@@ -472,34 +478,34 @@ fn plan_for(settings: &AppSettings, text: &str, category: AppCategory) -> Cleanu
 #[test]
 fn a_dictation_reads_the_kind_of_app_only_when_a_kind_has_a_style() {
     let mut settings = get_default_settings();
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings
         .category_styles
         .insert(AppCategory::Emails, CategoryStyle::Formal);
-    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     // The window names switch does not gate it: the kind is not window text.
     settings.window_names_enabled = false;
-    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 }
 
 #[test]
 fn a_language_for_a_kind_of_app_reads_the_kind_even_without_cleanup() {
     let mut settings = get_default_settings();
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings
         .category_languages
         .insert(AppCategory::Coding, "en".to_string());
-    let reads = context_reads(&settings, ProcessingMode::Standard);
+    let reads = context_reads(&settings, ProcessingMode::Standard, false);
     assert!(reads.kind);
     // The language needs no window text.
-    assert!(!reads.names && !reads.field);
+    assert!(!reads.names && !reads.boost_terms && !reads.field);
 }
 
 #[test]
@@ -512,9 +518,10 @@ fn raw_dictation_skips_cleanup_window_reads_but_keeps_category_languages() {
         .insert(AppCategory::Emails, CategoryStyle::Formal);
 
     assert_eq!(
-        context_reads(&settings, ProcessingMode::Raw),
+        context_reads(&settings, ProcessingMode::Raw, true),
         ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: false,
         }
@@ -524,9 +531,10 @@ fn raw_dictation_skips_cleanup_window_reads_but_keeps_category_languages() {
         .category_languages
         .insert(AppCategory::Coding, "en".to_string());
     assert_eq!(
-        context_reads(&settings, ProcessingMode::Raw),
+        context_reads(&settings, ProcessingMode::Raw, true),
         ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: true,
         }

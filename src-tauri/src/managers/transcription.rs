@@ -3,7 +3,7 @@ use crate::audio_toolkit::text_passes::{self, PassLanguage};
 use crate::audio_toolkit::{apply_custom_words_counted, normalize_transcription_output};
 use crate::codex_stream::{self, LiveDictation, Stop, Wanted};
 use crate::codex_transcribe;
-use crate::engine::local::boost::boost_terms;
+use crate::engine::local::boost::{boost_terms, BoostTerms};
 use crate::engine::local::LocalEngine;
 use crate::engine::{self, Conditions, Engine, EngineUsed, LocalReadiness, Route};
 use crate::local_models::{LocalModelState, LocalModels};
@@ -36,10 +36,22 @@ pub struct Transcript {
     pub pass_language: Option<PassLanguage>,
 }
 
-fn boost_terms_for(settings: &AppSettings, mode: ProcessingMode) -> Vec<String> {
+fn boost_terms_for(
+    settings: &AppSettings,
+    screen_terms: &[String],
+    mode: ProcessingMode,
+) -> BoostTerms {
     match mode {
-        ProcessingMode::Standard => boost_terms(&settings.custom_words),
-        ProcessingMode::Raw => Vec::new(),
+        ProcessingMode::Standard => {
+            // The setting may have been turned off while the user was dictating.
+            let screen = if settings.window_names_enabled {
+                screen_terms
+            } else {
+                &[]
+            };
+            boost_terms(&settings.custom_words, screen)
+        }
+        ProcessingMode::Raw => BoostTerms::EMPTY,
     }
 }
 
@@ -113,7 +125,7 @@ async fn run(
     local: Option<&LocalEngine>,
     audio: &[f32],
     language: &str,
-    terms: &[String],
+    terms: &BoostTerms,
     operation: &ProcessingOperation,
     streamed: Option<Streamed>,
 ) -> Result<String> {
@@ -257,14 +269,16 @@ impl TranscriptionManager {
         audio: Arc<Vec<f32>>,
         operation: ProcessingOperation,
     ) -> Result<Transcript> {
-        self.transcribe_samples_in(audio, operation, None, None, ProcessingMode::Standard)
+        self.transcribe_samples_in(audio, operation, None, &[], None, ProcessingMode::Standard)
             .await
     }
 
     /// Like `transcribe_samples`, in `language` for this call only when one
     /// is given ("auto" included): the language setting is neither read nor
     /// changed for it, so the engine route, the text passes and the language
-    /// the text is judged in all follow `language`. `live` is the stream of
+    /// the text is judged in all follow `language`. `screen_terms` are the
+    /// uncommon terms visible in the frontmost window for this dictation only,
+    /// boosted at lower priority than custom words. `live` is the stream of
     /// the recording that gave `audio`: ChatGPT's text comes from it when it
     /// can, and it is closed whatever happens.
     pub(crate) async fn transcribe_samples_in(
@@ -272,6 +286,7 @@ impl TranscriptionManager {
         audio: Arc<Vec<f32>>,
         operation: ProcessingOperation,
         language: Option<&str>,
+        screen_terms: &[String],
         live: Option<LiveDictation>,
         mode: ProcessingMode,
     ) -> Result<Transcript> {
@@ -306,7 +321,7 @@ impl TranscriptionManager {
 
         let local = self.app_handle.try_state::<Arc<LocalEngine>>();
         let local = local.as_deref().map(Arc::as_ref);
-        let terms = boost_terms_for(&settings, mode);
+        let terms = boost_terms_for(&settings, screen_terms, mode);
         let (text, source) = engine::transcribe(
             settings.transcription_engine,
             conditions,
@@ -339,22 +354,37 @@ impl TranscriptionManager {
         Ok(transcript)
     }
 
-    fn conditions<'a>(&self, settings: &'a AppSettings) -> Conditions<'a> {
+    fn local_readiness(&self) -> LocalReadiness {
         let engine = self.app_handle.try_state::<Arc<LocalEngine>>().is_some();
         let state = self
             .app_handle
             .try_state::<Arc<LocalModels>>()
             .map(|models| models.state());
-        let model = match state {
+        match state {
             Some(LocalModelState::Ready) if engine => LocalReadiness::Ready,
             Some(LocalModelState::Optimizing) if engine => LocalReadiness::Optimizing,
             _ => LocalReadiness::NotReady,
-        };
+        }
+    }
+
+    fn conditions<'a>(&self, settings: &'a AppSettings) -> Conditions<'a> {
         Conditions {
-            model,
+            model: self.local_readiness(),
             signed_in: crate::codex_auth::auth_status().signed_in,
             language: &settings.selected_language,
         }
+    }
+
+    /// Whether a dictation starting now may reach a local model that boosts
+    /// on-screen terms (Apple silicon with the local model ready or optimizing).
+    pub fn local_can_boost(&self, settings: &AppSettings) -> bool {
+        cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && self.local_readiness() != LocalReadiness::NotReady
+            && (crate::engine::parakeet_languages::supports(&settings.selected_language)
+                || settings
+                    .category_languages
+                    .values()
+                    .any(|language| crate::engine::parakeet_languages::supports(language)))
     }
 
     /// At the start of a recording: loads the local model when the dictation
@@ -664,12 +694,27 @@ mod tests {
         let mut settings = get_default_settings();
         settings.selected_language = "en".to_string();
         settings.custom_words = vec!["Murmur".to_string(), "Kubernetes".to_string()];
+        let screen = vec!["useSettingsStore".to_string()];
 
+        let standard_terms = boost_terms_for(&settings, &screen, ProcessingMode::Standard);
         assert_eq!(
-            boost_terms_for(&settings, ProcessingMode::Standard),
+            standard_terms.words,
             vec!["Murmur".to_string(), "Kubernetes".to_string()]
         );
-        assert!(boost_terms_for(&settings, ProcessingMode::Raw).is_empty());
+        assert_eq!(standard_terms.screen, vec!["useSettingsStore".to_string()]);
+        assert_eq!(
+            boost_terms_for(&settings, &screen, ProcessingMode::Raw),
+            super::BoostTerms::EMPTY
+        );
+
+        // Turning off window context drops screen terms while keeping custom words.
+        settings.window_names_enabled = false;
+        let without_window = boost_terms_for(&settings, &screen, ProcessingMode::Standard);
+        assert_eq!(
+            without_window.words,
+            vec!["Murmur".to_string(), "Kubernetes".to_string()]
+        );
+        assert!(without_window.screen.is_empty());
 
         let spoken = "  um open quote hello close quote murmur no no no  ";
         let standard = shape_transcript(

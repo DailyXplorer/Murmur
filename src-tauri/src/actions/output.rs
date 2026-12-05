@@ -108,21 +108,30 @@ where
 }
 
 /// What a dictation starting now reads from the frontmost window. Cleanup
-/// uses the names, the field and the kind of app; a language set for a kind
-/// of app needs the kind too, with or without cleanup. A raw dictation never
-/// runs cleanup, so it skips window names, field excerpts and style lookups
-/// and only reads the kind when `category_languages` is set.
-pub(super) fn context_reads(settings: &AppSettings, mode: ProcessingMode) -> ContextReads {
+/// uses the names, the field and the kind of app; a local model that boosts
+/// on-screen terms (`local_boosts`) uses `boost_terms` even when cleanup is
+/// off; a language set for a kind of app needs the kind too, with or without
+/// cleanup. A raw dictation never runs cleanup or boosting, so it skips window
+/// names, boost terms, field excerpts and style lookups and only reads the
+/// kind when `category_languages` is set.
+pub(super) fn context_reads(
+    settings: &AppSettings,
+    mode: ProcessingMode,
+    local_boosts: bool,
+) -> ContextReads {
     match mode {
         ProcessingMode::Raw => ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: !settings.category_languages.is_empty(),
         },
         ProcessingMode::Standard => {
-            let cleanup_reads = settings.window_names_enabled && settings.ai_cleanup_enabled;
+            let on = settings.window_names_enabled;
+            let cleanup_reads = on && settings.ai_cleanup_enabled;
             ContextReads {
                 names: cleanup_reads,
+                boost_terms: on && local_boosts,
                 field: cleanup_reads,
                 kind: (settings.ai_cleanup_enabled && !settings.category_styles.is_empty())
                     || !settings.category_languages.is_empty(),

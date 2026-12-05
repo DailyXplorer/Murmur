@@ -1,14 +1,18 @@
-//! What the window the user dictates into offers the cleanup step: proper
-//! names visible in it, as spelling hints, and a short excerpt of the
-//! focused field around the insertion point. Both are read through
+//! What the window the user dictates into offers the dictation pipeline: proper
+//! names and a short excerpt of the focused field for cleanup, plus uncommon
+//! on-screen terms for local keyword boosting. Both are read through
 //! Accessibility on macOS, or UI Automation on Windows, on a background
 //! thread when dictation starts, reduced locally, and dropped after use:
-//! only the names and the excerpt leave this module, and nothing is stored
-//! or logged.
+//! nothing is stored or logged.
+
+mod screen_terms;
+
+pub(crate) use screen_terms::MAX_SCREEN_TERMS;
 
 use crate::field_excerpt::FieldExcerpt;
 use crate::insights::categories::{categorize, AppCategory};
 use std::collections::{HashMap, VecDeque};
+use std::fmt;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -23,27 +27,46 @@ const MAX_NAME_CHARS: usize = 40;
 /// Unbroken tokens this long are keys or hashes, not names.
 const LONG_TOKEN_CHARS: usize = 20;
 const MAX_NODES: usize = 1_500;
-const MAX_TEXT_CHARS: usize = 40_000;
+/// Cap the window text collected per dictation at 32 KiB.
+const MAX_TEXT_CHARS: usize = 32 * 1024;
 const READ_BUDGET: Duration = Duration::from_millis(400);
+/// Tighter budget when reading the window solely for local keyword boosting.
+const BOOST_READ_BUDGET: Duration = Duration::from_millis(150);
 /// The field is read first, and a slow one must leave the window time.
 const FIELD_BUDGET: Duration = Duration::from_millis(200);
-/// Stopping must not wait on a slow app; late names are simply not used.
+/// Stopping must not wait on a slow app; late context is simply not used.
 const COLLECT_WAIT: Duration = Duration::from_millis(50);
 
 /// What one dictation learned from the window it was started in.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub struct WindowContext {
     pub names: Vec<String>,
+    /// Uncommon terms visible in the frontmost window for local keyword boost.
+    pub boost_terms: Vec<String>,
     pub field: Option<FieldExcerpt>,
     /// The kind of app the window belongs to, read when a kind has a style.
     pub kind: Option<AppCategory>,
 }
 
+/// Counts and lengths only, so a stray `{:?}` never logs window text or terms.
+impl fmt::Debug for WindowContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WindowContext")
+            .field("names", &self.names.len())
+            .field("boost_terms", &self.boost_terms.len())
+            .field("field", &self.field)
+            .field("kind", &self.kind)
+            .finish()
+    }
+}
+
 /// Which parts of the frontmost window a dictation reads.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ContextReads {
-    /// Names visible anywhere in the focused window.
+    /// Names visible anywhere in the focused window (for AI cleanup).
     pub names: bool,
+    /// Uncommon terms visible in the focused window (for local keyword boost).
+    pub boost_terms: bool,
     /// The excerpt of the focused field around the insertion point.
     pub field: bool,
     /// The kind of app in front, as Insights sorts it.
@@ -86,7 +109,7 @@ fn capture_with(
     read: impl FnOnce(ContextReads) -> WindowContext + Send + 'static,
 ) {
     let (sender, receiver) = mpsc::channel();
-    let reads_any = reads.names || reads.field || reads.kind;
+    let reads_any = reads.names || reads.boost_terms || reads.field || reads.kind;
     if let Ok(mut pending) = PENDING.lock() {
         *pending = reads_any.then_some(receiver);
     }
@@ -134,8 +157,9 @@ fn read_window_of(
     };
     let context = read_app(reads, &automation, app, started);
     log::debug!(
-        "Window context: {} names, excerpt {:?}, in {:?}",
+        "Window context: {} names, {} boost terms, excerpt {:?}, in {:?}",
         context.names.len(),
+        context.boost_terms.len(),
         context.field,
         started.elapsed()
     );
@@ -151,6 +175,7 @@ fn read_app(
     app: crate::foreground::ForegroundWindow,
     started: Instant,
 ) -> WindowContext {
+    let budget = read_budget(reads);
     read_window(
         reads,
         || {
@@ -162,12 +187,13 @@ fn read_app(
             automation
                 .window(app.window)
                 .map(|element| {
-                    window_text(
+                    window_text_within(
                         UiaNode {
                             automation,
                             element,
                         },
                         started,
+                        budget,
                     )
                 })
                 .unwrap_or_default()
@@ -223,6 +249,7 @@ fn read_frontmost_window(reads: ContextReads) -> WindowContext {
 /// the budget that began at `started`.
 #[cfg(target_os = "macos")]
 fn read_app(reads: ContextReads, pid: i32, app: &Element, started: Instant) -> WindowContext {
+    let budget = read_budget(reads);
     read_window(
         reads,
         || {
@@ -231,26 +258,45 @@ fn read_app(reads: ContextReads, pid: i32, app: &Element, started: Instant) -> W
         },
         || {
             app.element("AXFocusedWindow")
-                .map(|window| window_text(window, started))
+                .map(|window| window_text_within(window, started, budget))
                 .unwrap_or_default()
         },
     )
 }
 
-/// Runs only the reads `reads` asks for.
+fn read_budget(reads: ContextReads) -> Duration {
+    if reads.names || reads.field {
+        READ_BUDGET
+    } else {
+        BOOST_READ_BUDGET
+    }
+}
+
+/// Runs only the reads `reads` asks for, walking the window tree at most once.
 fn read_window(
     reads: ContextReads,
     field: impl FnOnce() -> Option<FieldExcerpt>,
     window_text: impl FnOnce() -> String,
 ) -> WindowContext {
     let field = if reads.field { field() } else { None };
+    let text = if reads.names || reads.boost_terms {
+        window_text()
+    } else {
+        String::new()
+    };
     let names = if reads.names {
-        names_in(field.as_ref(), &window_text())
+        names_in(field.as_ref(), &text)
+    } else {
+        Vec::new()
+    };
+    let boost_terms = if reads.boost_terms {
+        screen_terms::screen_boost_terms_in(field.as_ref(), &text)
     } else {
         Vec::new()
     };
     WindowContext {
         names,
+        boost_terms,
         field,
         kind: None,
     }
@@ -320,11 +366,16 @@ impl WindowNode for Element {
     }
 }
 
-/// The text of `window` and its descendants, breadth first, until the read
-/// budget that started at `started` runs out. A secure field is skipped
-/// with everything inside it.
+/// The text of `window` and its descendants, breadth first, until `budget`
+/// after `started` runs out. A secure field is skipped with everything inside
+/// it.
+fn window_text_within(window: impl WindowNode, started: Instant, budget: Duration) -> String {
+    window_text_until(window, || started.elapsed() > budget)
+}
+
+#[cfg(test)]
 fn window_text(window: impl WindowNode, started: Instant) -> String {
-    window_text_until(window, || started.elapsed() > READ_BUDGET)
+    window_text_within(window, started, READ_BUDGET)
 }
 
 /// `window_text` with the budget as a question, asked before each element:

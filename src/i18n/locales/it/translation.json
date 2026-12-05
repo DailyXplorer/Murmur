@@ -726,7 +726,7 @@
       },
       "windowNames": {
         "title": "Contesto dalla finestra attiva",
-        "description": "Quando inizi a dettare, Murmur legge il testo della finestra in primo piano tramite Accessibilità e invia alla pulizia i nomi trovati, per scriverli correttamente. Invia anche un breve estratto del testo intorno al cursore. Non viene salvato nulla. I campi password e i gestori di password non vengono mai letti."
+        "description": "Quando inizi a dettare, Murmur legge il testo della finestra in primo piano tramite Accessibilità e invia alla pulizia i nomi trovati, per scriverli correttamente. Invia anche un breve estratto del testo intorno al cursore. Con la trascrizione locale su un Mac con Apple silicon, il modello su questo Mac presta attenzione anche ai termini poco comuni visibili lì. Non viene salvato nulla. I campi password e i gestori di password non vengono mai letti."
       },
       "whisperMode": {
         "title": "Modalità sussurro",

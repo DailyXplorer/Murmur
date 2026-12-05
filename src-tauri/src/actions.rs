@@ -312,12 +312,13 @@ impl ShortcutAction for TranscribeAction {
                     recording_start_time.elapsed()
                 );
                 recently_cancelled::wipe(app);
+                let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
                 crate::window_names::capture(context_reads(
                     &settings,
                     processing_mode_for(&binding_id),
+                    tm.local_can_boost(&settings),
                 ));
                 crate::codex_stream::park(live);
-                let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
                 // The stream first, so its handshake overlaps the speaking
                 // time. Then the connection warm-up: it is quick, and the
                 // local warm-up can block on a model load.
@@ -474,7 +475,11 @@ pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kep
     } else {
         ProcessingMode::Standard
     };
-    crate::window_names::capture(context_reads(&get_settings(app), mode));
+    let settings = get_settings(app);
+    let local_boosts = app
+        .state::<Arc<TranscriptionManager>>()
+        .local_can_boost(&settings);
+    crate::window_names::capture(context_reads(&settings, mode, local_boosts));
     change_tray_icon(app, TrayIconState::Transcribing);
     show_transcribing_overlay(app);
     shortcut::register_cancel_shortcut(app);
@@ -635,6 +640,7 @@ impl TranscribeAction {
                                 Arc::clone(&samples),
                                 operation.clone(),
                                 language.as_deref(),
+                                &window.boost_terms,
                                 live,
                                 mode,
                             )

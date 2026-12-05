@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::time::Instant;
 
+use super::boost::BoostTerms;
 use crate::meetings::protocol::Word;
 
 pub const IDLE_RELEASE: Duration = Duration::from_secs(10 * 60);
@@ -45,7 +46,7 @@ pub trait Loaded: Send {
     fn transcribe<'a>(
         &'a mut self,
         samples: &'a [f32],
-        terms: &'a [String],
+        terms: &'a BoostTerms,
         language: Option<&'a str>,
     ) -> BoxFuture<'a, anyhow::Result<Heard>>;
 
@@ -211,7 +212,7 @@ impl Session {
     pub async fn transcribe(
         self: &Arc<Self>,
         samples: &[f32],
-        terms: &[String],
+        terms: &BoostTerms,
         language: Option<&str>,
         limit: Duration,
     ) -> anyhow::Result<Heard> {
@@ -389,7 +390,7 @@ mod tests {
         fn transcribe<'a>(
             &'a mut self,
             samples: &'a [f32],
-            _: &'a [String],
+            _: &'a BoostTerms,
             _: Option<&'a str>,
         ) -> BoxFuture<'a, anyhow::Result<Heard>> {
             Box::pin(async move {
@@ -412,7 +413,10 @@ mod tests {
             samples: &'a [f32],
         ) -> BoxFuture<'a, anyhow::Result<Vec<Word>>> {
             Box::pin(async move {
-                let text = self.transcribe(samples, &[], None).await?.text;
+                let text = self
+                    .transcribe(samples, BoostTerms::empty(), None)
+                    .await?
+                    .text;
                 Ok(vec![Word {
                     w: text,
                     s: 0.0,
@@ -464,7 +468,7 @@ mod tests {
         assert_eq!(counts.loads.load(Ordering::SeqCst), 1);
         assert_eq!(
             session
-                .transcribe(&[0.0; 4], &[], None, LIMIT)
+                .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
                 .await
                 .unwrap()
                 .text,
@@ -480,7 +484,7 @@ mod tests {
         session.warm().await.unwrap();
         wait(minutes(6)).await;
         session
-            .transcribe(&[0.0; 4], &[], None, LIMIT)
+            .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap();
         wait(minutes(9)).await;
@@ -491,7 +495,7 @@ mod tests {
 
         // The next dictation loads it again.
         session
-            .transcribe(&[0.0; 4], &[], None, LIMIT)
+            .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap();
         assert_eq!(counts.loads.load(Ordering::SeqCst), 2);
@@ -516,8 +520,8 @@ mod tests {
     async fn two_dictations_run_one_after_the_other() {
         let (session, counts, _) = session(Duration::from_secs(2));
         let (first, second) = tokio::join!(
-            session.transcribe(&[0.0; 4], &[], None, LIMIT),
-            session.transcribe(&[0.0; 8], &[], None, LIMIT)
+            session.transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT),
+            session.transcribe(&[0.0; 8], BoostTerms::empty(), None, LIMIT)
         );
         assert_eq!(first.unwrap().text, "4 samples");
         assert_eq!(second.unwrap().text, "8 samples");
@@ -552,7 +556,11 @@ mod tests {
 
         let running = tokio::spawn({
             let session = Arc::clone(&session);
-            async move { session.transcribe(&[0.0; 8], &[], None, LIMIT).await }
+            async move {
+                session
+                    .transcribe(&[0.0; 8], BoostTerms::empty(), None, LIMIT)
+                    .await
+            }
         });
         wait(Duration::from_millis(100)).await;
         assert!(matches!(
@@ -588,7 +596,7 @@ mod tests {
         wait(Duration::from_millis(500)).await;
         let asked = Instant::now();
         let text = session
-            .transcribe(&[0.0; 8], &[], None, LIMIT)
+            .transcribe(&[0.0; 8], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap()
             .text;
@@ -621,13 +629,13 @@ mod tests {
         // The custom-word model finished downloading.
         counts.on_disk.fetch_add(1, Ordering::SeqCst);
         session
-            .transcribe(&[0.0; 4], &[], None, LIMIT)
+            .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap();
         assert_eq!(counts.loads.load(Ordering::SeqCst), 2);
         assert_eq!(counts.released.load(Ordering::SeqCst), 1);
         session
-            .transcribe(&[0.0; 4], &[], None, LIMIT)
+            .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap();
         assert_eq!(counts.loads.load(Ordering::SeqCst), 2, "loaded again");
@@ -644,7 +652,7 @@ mod tests {
         session.release().await;
 
         session
-            .transcribe(&[0.0; 4], &[], None, LIMIT)
+            .transcribe(&[0.0; 4], BoostTerms::empty(), None, LIMIT)
             .await
             .unwrap();
         assert_eq!(counts.loads.load(Ordering::SeqCst), 2);
@@ -655,19 +663,22 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_failed_or_hung_model_is_dropped_and_loaded_again() {
         let (session, counts, _) = session(Duration::from_secs(5));
-        assert!(session.transcribe(&[-1.0], &[], None, LIMIT).await.is_err());
+        assert!(session
+            .transcribe(&[-1.0], BoostTerms::empty(), None, LIMIT)
+            .await
+            .is_err());
         assert!(!session.is_loaded().await);
         assert_eq!(counts.released.load(Ordering::SeqCst), 1);
 
         let hung = session
-            .transcribe(&[0.0], &[], None, Duration::from_secs(1))
+            .transcribe(&[0.0], BoostTerms::empty(), None, Duration::from_secs(1))
             .await;
         assert!(hung.unwrap_err().to_string().contains("took over"));
         assert!(!session.is_loaded().await);
 
         assert_eq!(
             session
-                .transcribe(&[0.0], &[], None, LIMIT)
+                .transcribe(&[0.0], BoostTerms::empty(), None, LIMIT)
                 .await
                 .unwrap()
                 .text,
