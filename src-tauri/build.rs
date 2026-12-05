@@ -32,6 +32,7 @@ const APP_COMMANDS: &[&str] = &[
     "suspend_all_bindings",
     "resume_all_bindings",
     "change_mute_while_recording_setting",
+    "change_media_during_dictation_setting",
     "change_leading_space_setting",
     "change_append_trailing_space_setting",
     "change_lazy_stream_close_setting",
@@ -101,6 +102,7 @@ const APP_COMMANDS: &[&str] = &[
     "change_local_stt_card_dismissed_setting",
     "change_cloud_stream_enabled_setting",
     "change_dictation_live_text_setting",
+    "change_voice_commands_enabled_setting",
     "get_history_entries",
     "search_history",
     "get_insights",
@@ -157,6 +159,8 @@ const APP_COMMANDS: &[&str] = &[
     "fit_call_prompt",
     "get_call_prompt",
     "change_meeting_live_transcript_setting",
+    "change_meeting_alert_words_setting",
+    "set_meeting_sound_muted",
     "change_meeting_on_device_setting",
     "get_live_transcript",
 ];
@@ -342,12 +346,33 @@ fn generate_tray_translations() {
         .keys()
         .map(|key| (camel_to_snake(key), key.clone()))
         .collect::<Vec<_>>();
+    // Strings only macOS code reads: on Windows they would be dead fields.
+    const MACOS_ONLY: &[&str] = &[
+        "muteMeetingSound",
+        "unmuteMeetingSound",
+        "overlayWordHeard",
+        "overlayUnmute",
+    ];
+    for key in MACOS_ONLY {
+        assert!(
+            english.contains_key(*key),
+            "macOS-only tray key {key} is not in the English tray translations"
+        );
+    }
+    let cfg_for = |json_key: &str| {
+        if MACOS_ONLY.contains(&json_key) {
+            "#[cfg(target_os = \"macos\")] "
+        } else {
+            ""
+        }
+    };
 
     let mut output = String::from("// Auto-generated from locale files. Do not edit.\n\n");
     output.push_str("#[derive(Debug, Clone)]\npub struct TrayStrings {\n");
     output.push_str("    pub locale: &'static str,\n");
-    for (field, _) in &fields {
-        output.push_str(&format!("    pub {field}: String,\n"));
+    for (field, json_key) in &fields {
+        let cfg = cfg_for(json_key);
+        output.push_str(&format!("    {cfg}pub {field}: String,\n"));
     }
     output.push_str("}\n\n");
     output.push_str("impl TrayStrings {\n");
@@ -379,7 +404,8 @@ fn generate_tray_translations() {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or_else(|| panic!("{language} tray.{json_key} must be a string"));
             output.push_str(&format!(
-                "        {field}: \"{}\".to_string(),\n",
+                "        {}{field}: \"{}\".to_string(),\n",
+                cfg_for(json_key),
                 escape_string(value)
             ));
         }

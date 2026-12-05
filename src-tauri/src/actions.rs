@@ -1,12 +1,10 @@
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
-use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
 use crate::audio_toolkit::{is_microphone_access_denied, is_no_input_device_error, Capture};
 use crate::cleanup::ProcessedText;
 use crate::engine::EngineUsed;
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::HistoryManager;
 use crate::managers::transcription::{ProcessingMode, Transcript, TranscriptionManager};
-use crate::overlay::DictationEpoch;
 use crate::recently_cancelled::{self, Kept};
 use crate::settings::{get_settings, OverlayStyle};
 use crate::shortcut;
@@ -41,6 +39,24 @@ pub(crate) fn processing_mode_for(binding_id: &str) -> ProcessingMode {
     }
 }
 
+/// Decides whether `transcription` should be intercepted as a standalone voice
+/// command instead of continuing to AI cleanup, paste, and History. Raw
+/// dictations never intercept commands.
+fn voice_command_for(
+    settings: &crate::settings::AppSettings,
+    mode: ProcessingMode,
+    language: Option<&str>,
+    transcription: &str,
+) -> Option<crate::voice_commands::VoiceCommand> {
+    if mode != ProcessingMode::Standard || !settings.voice_commands_enabled {
+        return None;
+    }
+    crate::voice_commands::match_command(
+        transcription,
+        language.unwrap_or(&settings.selected_language),
+    )
+}
+
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 #[derive(Clone, serde::Serialize)]
@@ -60,9 +76,15 @@ struct TranscriptionErrorEvent {
 struct FinishGuard {
     app: AppHandle,
     operation: ProcessingOperation,
+    media_session: Option<u64>,
 }
 impl Drop for FinishGuard {
     fn drop(&mut self) {
+        if let Some(session) = self.media_session {
+            if let Some(audio) = self.app.try_state::<Arc<AudioRecordingManager>>() {
+                audio.restore_media_for(session);
+            }
+        }
         if let Some(c) = self.app.try_state::<TranscriptionCoordinator>() {
             c.notify_processing_finished(self.operation.id());
         }
@@ -281,6 +303,7 @@ impl ShortcutAction for TranscribeAction {
         let mut recording_error: Option<String> = None;
         let recording_start_time = Instant::now();
         let (tap, live) = crate::codex_stream::pair();
+        let tap = crate::engine::local::stream::listen(tap);
         match rm.try_start_recording(&binding_id, Some(tap)) {
             Ok(readiness) => {
                 debug!(
@@ -289,19 +312,21 @@ impl ShortcutAction for TranscribeAction {
                 );
                 recently_cancelled::wipe(app);
                 crate::learn_words::stop_observing();
+                let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
+                let mode = processing_mode_for(&binding_id);
                 crate::window_names::capture(context_reads(
                     &settings,
-                    processing_mode_for(&binding_id),
+                    mode,
+                    tm.local_can_boost(&settings),
                 ));
                 crate::codex_stream::park(live);
-                let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
                 // The stream first, so its handshake overlaps the speaking
                 // time. Then the connection warm-up: it is quick, and the
                 // local warm-up can block on a model load.
                 std::thread::spawn(move || {
                     tm.open_cloud_stream();
                     tm.warm_cloud_connection();
-                    tm.warm_if_local();
+                    tm.warm_if_local(mode);
                 });
                 let generation = readiness.generation();
                 let app_clone = app.clone();
@@ -342,6 +367,7 @@ impl ShortcutAction for TranscribeAction {
                     if rm_clone.is_recording_readiness_current(generation) {
                         play_feedback_sound_blocking(&app_clone, SoundType::Start);
                     }
+                    rm_clone.apply_media(generation);
                     rm_clone.apply_mute(generation);
                 });
             }
@@ -411,7 +437,9 @@ impl ShortcutAction for TranscribeAction {
         show_transcribing_overlay(app);
 
         // Unmute before playing audio feedback so the stop sound is audible
-        app.state::<Arc<AudioRecordingManager>>().remove_mute();
+        let audio = app.state::<Arc<AudioRecordingManager>>();
+        audio.remove_mute();
+        let media_session = audio.current_recording_session();
 
         play_feedback_sound(app, SoundType::Stop);
 
@@ -421,6 +449,7 @@ impl ShortcutAction for TranscribeAction {
             Input::Recording {
                 binding_id: binding_id.to_string(),
             },
+            Some(media_session),
         );
 
         debug!(
@@ -447,53 +476,24 @@ pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kep
     } else {
         ProcessingMode::Standard
     };
-    crate::window_names::capture(context_reads(&get_settings(app), mode));
+    let settings = get_settings(app);
+    let local_boosts = app
+        .state::<Arc<TranscriptionManager>>()
+        .local_can_boost(&settings);
+    crate::window_names::capture(context_reads(&settings, mode, local_boosts));
     change_tray_icon(app, TrayIconState::Transcribing);
     show_transcribing_overlay(app);
     shortcut::register_cancel_shortcut(app);
-    TranscribeAction::run_pipeline(app, operation, Input::Restored(kept));
-}
-
-/// The engine needs more than a second of audio, so a shorter capture is
-/// padded with silence to 1.25 s. Returns the length captured: a cancel keeps
-/// only that, so the 1 s minimum for Restore reads the real dictation.
-fn pad_short_capture(mut samples: Vec<f32>) -> (Vec<f32>, usize) {
-    let captured = samples.len();
-    let second = TARGET_SAMPLE_RATE as usize;
-    if captured > 0 && captured < second {
-        samples.resize(second * 5 / 4, 0.0);
-    }
-    (samples, captured)
-}
-
-/// The audio a cancel keeps: what was captured, without the padding.
-fn captured_audio(samples: Arc<Vec<f32>>, captured: usize) -> Vec<f32> {
-    let mut samples = Arc::try_unwrap(samples).unwrap_or_else(|shared| shared.to_vec());
-    samples.truncate(captured);
-    samples
-}
-
-/// Keeps the audio of a dictation cancelled before its paste, for Restore.
-/// `shown` is the overlay epoch of that dictation.
-fn keep_cancelled(
-    app: &AppHandle,
-    samples: Arc<Vec<f32>>,
-    captured: usize,
-    transcript: Option<Transcript>,
-    raw: bool,
-    shown: DictationEpoch,
-) {
-    recently_cancelled::keep(
-        app,
-        captured_audio(samples, captured),
-        transcript,
-        raw,
-        shown,
-    );
+    TranscribeAction::run_pipeline(app, operation, Input::Restored(kept), None);
 }
 
 impl TranscribeAction {
-    fn run_pipeline(app: &AppHandle, operation: ProcessingOperation, input: Input) {
+    fn run_pipeline(
+        app: &AppHandle,
+        operation: ProcessingOperation,
+        input: Input,
+        media_session: Option<u64>,
+    ) {
         let ah = app.clone();
         let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
         let tm = Arc::clone(&app.state::<Arc<TranscriptionManager>>());
@@ -508,6 +508,7 @@ impl TranscribeAction {
             let _guard = FinishGuard {
                 app: ah.clone(),
                 operation: operation.clone(),
+                media_session,
             };
             debug!("Starting async transcription task");
 
@@ -525,13 +526,14 @@ impl TranscribeAction {
                 }
             };
             let raw = mode == ProcessingMode::Raw;
-            let mut live = None;
+            let mut live = crate::managers::transcription::Listeners::default();
             let captured = match input {
                 Input::Recording { binding_id } => {
                     let capture = rm.stop_recording(&binding_id, cancel_generation);
                     // Taken after the stop: a cancel during the release tail
                     // still finds the stream parked and closes it.
-                    live = crate::codex_stream::take();
+                    live.cloud = crate::codex_stream::take();
+                    live.local = crate::engine::local::stream::take();
                     capture.map(|capture| (capture, None))
                 }
                 Input::Restored(mut kept) => {
@@ -602,6 +604,7 @@ impl TranscribeAction {
                                 Arc::clone(&samples),
                                 operation.clone(),
                                 language.as_deref(),
+                                &window.boost_terms,
                                 live,
                                 mode,
                             )
@@ -634,6 +637,48 @@ impl TranscribeAction {
                                 transcription_time.elapsed(),
                                 transcription.chars().count()
                             );
+
+                            if let Some(command) = voice_command_for(
+                                &get_settings(&ah),
+                                mode,
+                                language.as_deref(),
+                                &transcription,
+                            ) {
+                                match crate::voice_commands::execute(
+                                    command,
+                                    ah.clone(),
+                                    operation.clone(),
+                                )
+                                .await
+                                {
+                                    crate::voice_commands::CommandOutcome::Executed => {
+                                        log::info!("Executed voice command: {command:?}");
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                    crate::voice_commands::CommandOutcome::Cancelled => {
+                                        debug!("Voice command cancelled before execution");
+                                    }
+                                    crate::voice_commands::CommandOutcome::NoTarget => {
+                                        debug!(
+                                            "Skipped voice command {command:?}: no frontmost target"
+                                        );
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                    crate::voice_commands::CommandOutcome::Failed(error) => {
+                                        log::warn!(
+                                            "Failed to execute voice command {command:?}: {error}"
+                                        );
+                                        if mic_lost {
+                                            show_mic_lost_notice(&ah, &operation);
+                                        }
+                                    }
+                                }
+                                return;
+                            }
 
                             let processed = match mode {
                                 ProcessingMode::Raw => raw_output(transcription.clone()),
@@ -772,6 +817,12 @@ impl TranscribeAction {
                                         false
                                     }
                                 };
+                                // Resume paused media or restore lowered volume
+                                // right after the paste finishes, without
+                                // waiting for WAV settlement or history save.
+                                if let Some(session) = media_session {
+                                    rm.restore_media_for(session);
+                                }
                                 // Only a delivered dictation counts: the
                                 // frontmost app is then the one that got it.
                                 if delivered {
@@ -901,12 +952,17 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map
 });
 
+mod cancelled;
 mod kind_style;
 mod output;
-use kind_style::{language_for, style_for};
+#[cfg(test)]
+use cancelled::captured_audio;
+use cancelled::{keep_cancelled, pad_short_capture};
+pub(crate) use kind_style::language_for;
+use kind_style::style_for;
 pub(crate) use output::process_transcription_output_in;
 #[cfg(test)]
-use output::{cleanup_plan, deliver, CleanupPlan, SHORT_DICTATION_WORDS};
+use output::{cleanup_plan, deliver, CleanupPlan, PROMPT_MIN_WORDS, SHORT_DICTATION_WORDS};
 use output::{context_reads, raw_output};
 
 #[cfg(test)]

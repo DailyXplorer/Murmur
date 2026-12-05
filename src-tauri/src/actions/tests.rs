@@ -1,7 +1,8 @@
 use super::{
     captured_audio, cleanup_plan, complete_unless_cancelled, context_reads, deliver, language_for,
     pad_short_capture, paste_outcome_commits_history, processing_mode_for, raw_output, settle_wav,
-    CleanupPlan, PendingWav, ACTION_MAP, RAW_BINDING_ID, SHORT_DICTATION_WORDS,
+    voice_command_for, CleanupPlan, PendingWav, ACTION_MAP, PROMPT_MIN_WORDS, RAW_BINDING_ID,
+    SHORT_DICTATION_WORDS,
 };
 use crate::audio_toolkit::text_passes::{FrenchVariant, PassLanguage};
 use crate::cleanup::{CleanupOutcome, ProcessedText, PromptContext};
@@ -43,6 +44,7 @@ fn cleanup_follows_the_chosen_dictation_style() {
         DictationStyle::Formal,
         DictationStyle::Normal,
         DictationStyle::Casual,
+        DictationStyle::Prompt,
     ] {
         let mut settings = get_default_settings();
         settings.dictation_style = style;
@@ -54,24 +56,29 @@ fn cleanup_follows_the_chosen_dictation_style() {
 }
 
 #[test]
-fn the_window_is_read_only_with_cleanup_and_the_setting_on() {
-    for (setting, cleanup, read) in [
-        (true, true, true),
-        (false, true, false),
-        (true, false, false),
-        (false, false, false),
+fn window_reads_follow_cleanup_local_boosting_and_the_setting() {
+    for (setting, cleanup, local_boosts, names, boost_terms, field) in [
+        (true, true, true, true, true, true),
+        (true, true, false, true, false, true),
+        (true, false, true, false, true, false),
+        (true, false, false, false, false, false),
+        (false, true, true, false, false, false),
+        (false, true, false, false, false, false),
+        (false, false, true, false, false, false),
+        (false, false, false, false, false, false),
     ] {
         let mut settings = get_default_settings();
         settings.window_names_enabled = setting;
         settings.ai_cleanup_enabled = cleanup;
         assert_eq!(
-            context_reads(&settings, ProcessingMode::Standard),
+            context_reads(&settings, ProcessingMode::Standard, local_boosts),
             ContextReads {
                 kind: false,
-                names: read,
-                field: read
+                names,
+                boost_terms,
+                field,
             },
-            "setting {setting}, cleanup {cleanup}"
+            "setting {setting}, cleanup {cleanup}, local_boosts {local_boosts}"
         );
     }
 }
@@ -80,6 +87,7 @@ fn window() -> WindowContext {
     WindowContext {
         kind: None,
         names: vec!["Ingrid".to_string()],
+        boost_terms: Vec::new(),
         field: Some(FieldExcerpt {
             before: "Hi Ingrid, ".to_string(),
             after: String::new(),
@@ -472,34 +480,34 @@ fn plan_for(settings: &AppSettings, text: &str, category: AppCategory) -> Cleanu
 #[test]
 fn a_dictation_reads_the_kind_of_app_only_when_a_kind_has_a_style() {
     let mut settings = get_default_settings();
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings
         .category_styles
         .insert(AppCategory::Emails, CategoryStyle::Formal);
-    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     // The window names switch does not gate it: the kind is not window text.
     settings.window_names_enabled = false;
-    assert!(context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 }
 
 #[test]
 fn a_language_for_a_kind_of_app_reads_the_kind_even_without_cleanup() {
     let mut settings = get_default_settings();
     settings.ai_cleanup_enabled = false;
-    assert!(!context_reads(&settings, ProcessingMode::Standard).kind);
+    assert!(!context_reads(&settings, ProcessingMode::Standard, false).kind);
 
     settings
         .category_languages
         .insert(AppCategory::Coding, "en".to_string());
-    let reads = context_reads(&settings, ProcessingMode::Standard);
+    let reads = context_reads(&settings, ProcessingMode::Standard, false);
     assert!(reads.kind);
     // The language needs no window text.
-    assert!(!reads.names && !reads.field);
+    assert!(!reads.names && !reads.boost_terms && !reads.field);
 }
 
 #[test]
@@ -512,9 +520,10 @@ fn raw_dictation_skips_cleanup_window_reads_but_keeps_category_languages() {
         .insert(AppCategory::Emails, CategoryStyle::Formal);
 
     assert_eq!(
-        context_reads(&settings, ProcessingMode::Raw),
+        context_reads(&settings, ProcessingMode::Raw, true),
         ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: false,
         }
@@ -524,9 +533,10 @@ fn raw_dictation_skips_cleanup_window_reads_but_keeps_category_languages() {
         .category_languages
         .insert(AppCategory::Coding, "en".to_string());
     assert_eq!(
-        context_reads(&settings, ProcessingMode::Raw),
+        context_reads(&settings, ProcessingMode::Raw, true),
         ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: true,
         }
@@ -655,6 +665,46 @@ fn a_short_dictation_is_cleaned_only_where_the_style_asks_for_it() {
 }
 
 #[test]
+fn prompt_style_applies_from_twelve_words_and_works_by_app_kind() {
+    let eleven = "one two three four five six seven eight nine ten eleven";
+    let twelve = "one two three four five six seven eight nine ten eleven twelve";
+    assert_eq!(eleven.unicode_words().count(), PROMPT_MIN_WORDS - 1);
+    assert_eq!(twelve.unicode_words().count(), PROMPT_MIN_WORDS);
+    const { assert!(PROMPT_MIN_WORDS < SHORT_DICTATION_WORDS) };
+
+    let mut settings = cleanup_on();
+    settings
+        .category_styles
+        .insert(AppCategory::Coding, CategoryStyle::Prompt);
+
+    // 11 words in Coding with Prompt style falls back to Normal -> short skip.
+    assert!(matches!(
+        plan_for(&settings, eleven, AppCategory::Coding),
+        CleanupPlan::Short { words: 11 }
+    ));
+
+    // With short-dictation cleanup enabled, 11 words gets Normal cleanup, not Prompt.
+    let mut short_on = settings.clone();
+    short_on.cleanup_short_dictations = true;
+    match plan_for(&short_on, eleven, AppCategory::Coding) {
+        CleanupPlan::Run(context) => assert_eq!(context.style, DictationStyle::Normal),
+        other => panic!("expected Normal cleanup, got {other:?}"),
+    }
+
+    // 12 words in Coding runs Prompt style even though 12 < SHORT_DICTATION_WORDS.
+    match plan_for(&settings, twelve, AppCategory::Coding) {
+        CleanupPlan::Run(context) => assert_eq!(context.style, DictationStyle::Prompt),
+        other => panic!("expected Prompt cleanup, got {other:?}"),
+    }
+
+    // Other app kinds stay unaffected (Normal -> short skip for 12 words).
+    assert!(matches!(
+        plan_for(&settings, twelve, AppCategory::Emails),
+        CleanupPlan::Short { words: 12 }
+    ));
+}
+
+#[test]
 fn settings_written_before_styles_by_kind_have_none() {
     let old: AppSettings = serde_json::from_value(
         serde_json::to_value(get_default_settings())
@@ -673,4 +723,46 @@ fn settings_written_before_styles_by_kind_have_none() {
         .insert(AppCategory::AiPrompts, CategoryStyle::Off);
     let json = serde_json::to_value(&settings).unwrap();
     assert_eq!(json["category_styles"]["ai_prompts"], "off");
+}
+
+#[test]
+fn voice_commands_intercept_only_in_standard_mode_when_enabled() {
+    use crate::voice_commands::VoiceCommand;
+
+    let mut settings = get_default_settings();
+    // Off by default.
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Scroll down."),
+        None
+    );
+
+    settings.voice_commands_enabled = true;
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Scroll down."),
+        Some(VoiceCommand::ScrollDown)
+    );
+    assert_eq!(
+        voice_command_for(
+            &settings,
+            ProcessingMode::Standard,
+            None,
+            "Défiler vers le bas."
+        ),
+        Some(VoiceCommand::ScrollDown)
+    );
+    // Raw dictation bypasses command interception.
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Raw, None, "Scroll down."),
+        None
+    );
+    // Per-app language override takes precedence over the general language.
+    settings.selected_language = "fr".to_string();
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, None, "Go back."),
+        None
+    );
+    assert_eq!(
+        voice_command_for(&settings, ProcessingMode::Standard, Some("en"), "Go back."),
+        Some(VoiceCommand::GoBack)
+    );
 }

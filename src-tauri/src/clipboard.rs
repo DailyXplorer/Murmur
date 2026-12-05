@@ -215,6 +215,10 @@ impl FrontmostTarget {
             started_at,
         })
     }
+
+    pub(crate) fn pid(&self) -> i32 {
+        self.pid
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -238,6 +242,10 @@ impl FrontmostTarget {
             bundle_identifier: bundle_identifier.filter(|id| !id.is_empty()),
             launch_time_bits: launch_time.map(f64::to_bits),
         })
+    }
+
+    pub(crate) fn pid(&self) -> i32 {
+        self.pid
     }
 }
 

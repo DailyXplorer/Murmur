@@ -38,6 +38,22 @@ Style: casual. It changes wording and punctuation, never the layout: an enumerat
 - Start with a capital. A short one-line message may end without a final period; keep it when there are several sentences. Keep ? and !.
 Keep every word the edits above keep. Never add slang, emoji or words that were not said.";
 
+const PROMPT: &str = "\
+Style: prompt. Turn the spoken request into a structured prompt for a coding assistant with exactly these four Markdown headings in order:
+## Goal
+## Constraints
+## Done when
+## Open questions
+
+These edits are also allowed:
+- Place each part of what the speaker said under the matching heading, using \"- \" bullets when a section has multiple points.
+- Reorder clauses into their matching section while keeping the speaker's wording and language (keep the four headings in English as written above).
+- Write \"None\" under any section the speaker did not mention.
+
+Never:
+- Invent requirements, constraints, acceptance criteria or open questions the speaker did not say.
+- Add code, inline code, code blocks, commands, file paths or links/URLs the speaker did not say.";
+
 /// The developer instructions for `style`. The style is the user's setting,
 /// not dictated data, so it never goes in the user message.
 pub fn instructions(style: DictationStyle) -> Cow<'static, str> {
@@ -45,6 +61,7 @@ pub fn instructions(style: DictationStyle) -> Cow<'static, str> {
         DictationStyle::Normal => return Cow::Borrowed(INSTRUCTIONS),
         DictationStyle::Formal => FORMAL,
         DictationStyle::Casual => CASUAL,
+        DictationStyle::Prompt => PROMPT,
     };
     Cow::Owned(format!("{INSTRUCTIONS}\n\n{block}"))
 }
@@ -303,18 +320,21 @@ mod tests {
             format!("{:x}", Sha256::digest(normal.as_bytes())),
             "4ba71deb43403891cbe5c87f907c19312be55f161df08ff1e83a9a626d42994e"
         );
-        assert!(!normal.contains(FORMAL) && !normal.contains(CASUAL));
+        assert!(!normal.contains(FORMAL) && !normal.contains(CASUAL) && !normal.contains(PROMPT));
     }
 
     #[test]
-    fn formal_and_casual_add_their_style_and_keep_every_rule() {
-        for (style, block, other) in [
-            (DictationStyle::Formal, FORMAL, CASUAL),
-            (DictationStyle::Casual, CASUAL, FORMAL),
+    fn non_normal_styles_add_their_block_and_keep_every_rule() {
+        for (style, block, others) in [
+            (DictationStyle::Formal, FORMAL, [CASUAL, PROMPT]),
+            (DictationStyle::Casual, CASUAL, [FORMAL, PROMPT]),
+            (DictationStyle::Prompt, PROMPT, [FORMAL, CASUAL]),
         ] {
             let styled = instructions(style);
             assert!(styled.contains(block), "{style:?} lacks its block");
-            assert!(!styled.contains(other), "{style:?} carries another style");
+            for other in others {
+                assert!(!styled.contains(other), "{style:?} carries another style");
+            }
             for rule in INSTRUCTIONS.lines() {
                 assert!(styled.contains(rule), "{style:?} lost {rule:?}");
             }
@@ -336,5 +356,6 @@ mod tests {
         let normal = message(DictationStyle::Normal);
         assert_eq!(message(DictationStyle::Formal), normal);
         assert_eq!(message(DictationStyle::Casual), normal);
+        assert_eq!(message(DictationStyle::Prompt), normal);
     }
 }

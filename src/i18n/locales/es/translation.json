@@ -50,6 +50,8 @@
     "overlayAddWord": "Añadir",
     "overlayAddedWord": "Añadido",
     "overlayDismissWord": "Descartar",
+    "overlayWordHeard": "Alguien dijo «{{word}}»",
+    "overlayUnmute": "Activar sonido",
     "restoreCancelled": "Restaurar el dictado cancelado ({{duration}})",
     "callRecordQuestion": "¿Grabar esta reunión?",
     "callRecord": "Grabar",
@@ -63,6 +65,8 @@
     "liveOthers": "Los demás",
     "startMeeting": "Iniciar reunión",
     "stopMeeting": "Detener reunión",
+    "muteMeetingSound": "Silenciar la reunión",
+    "unmuteMeetingSound": "Activar el sonido de la reunión",
     "meetingSystemAudioUnavailable": "El audio del sistema no está disponible, así que la reunión solo graba su micrófono.",
     "meetingMicrophoneUnavailable": "El micrófono no está disponible, así que la reunión solo graba el audio del sistema.",
     "meetingStartFailed": "No se pudo iniciar la reunión. Compruebe el micrófono y los permisos de audio.",
@@ -311,6 +315,15 @@
       "volume": {
         "title": "Volumen",
         "description": "Ajusta el volumen de los sonidos de retroalimentación de audio"
+      },
+      "mediaDuringDictation": {
+        "title": "Medios al dictar",
+        "description": "Pausa la reproducción multimedia o baja el volumen de otras apps mientras dictas y lo restaura después de pegar. Nunca se activa durante la grabación de una reunión.",
+        "options": {
+          "off": "Desactivado",
+          "pause": "Pausar medios",
+          "lower_volume": "Bajar volumen"
+        }
       }
     },
     "advanced": {
@@ -466,6 +479,11 @@
         "label": "Transcripción en directo de las reuniones",
         "description": "Muestra el texto de la reunión mientras grabas. Se crea en este Mac con el modelo local, nunca en la nube.",
         "descriptionWindows": "Muestra el texto de la reunión mientras grabas. Se crea en este PC con el modelo local, nunca en la nube."
+      },
+      "meetingAlertWords": {
+        "label": "Alertas en reunión silenciada",
+        "description": "Mientras se graba una reunión, «Silenciar la reunión» en la barra de menús silencia la llamada y Murmur sigue grabándola. Silenciar apaga el sonido de todas las apps del Mac, no solo de la llamada. Cuando alguien dice una de estas palabras, como tu nombre, un aviso ofrece activar el sonido. Separa las palabras con comas. Requiere la transcripción en directo de reuniones.",
+        "placeholder": "Tu nombre, un tema"
       },
       "meetingOnDevice": {
         "label": "Transcripción local de las reuniones",
@@ -710,13 +728,14 @@
       },
       "style": {
         "title": "Estilo de dictado",
-        "description": "Formal: puntuación completa y redacción escrita. Normal: puntuación más ligera, conserva tus palabras. Informal: relajado, como un mensaje de chat.",
+        "description": "Formal: puntuación completa y redacción escrita. Normal: puntuación más ligera, conserva tus palabras. Informal: relajado, como un mensaje de chat. Prompt: estructura peticiones largas para un asistente de IA en objetivo, restricciones, criterios de cierre y preguntas abiertas.",
         "cleanupOff": "Los estilos solo se aplican con la limpieza activada.",
         "error": "No se pudo cambiar el estilo de dictado.",
         "options": {
           "formal": "Formal",
           "normal": "Normal",
-          "casual": "Informal"
+          "casual": "Informal",
+          "prompt": "Prompt"
         }
       },
       "learnWords": {
@@ -731,11 +750,15 @@
       },
       "windowNames": {
         "title": "Contexto de la ventana activa",
-        "description": "Al empezar a dictar, Murmur lee el texto de la ventana en primer plano mediante Accesibilidad y envía a la limpieza los nombres que encuentra, para escribirlos bien. También envía un breve fragmento del texto alrededor del cursor. No se guarda nada. Nunca se leen campos de contraseña ni gestores de contraseñas."
+        "description": "Al empezar a dictar, Murmur lee el texto de la ventana en primer plano mediante Accesibilidad y envía a la limpieza los nombres que encuentra, para escribirlos bien. También envía un breve fragmento del texto alrededor del cursor. Con la transcripción local en un Mac con Apple silicon, el modelo de este Mac también presta atención a los términos poco comunes visibles ahí. No se guarda nada. Nunca se leen campos de contraseña ni gestores de contraseñas."
       },
       "whisperMode": {
         "title": "Modo susurro",
         "description": "Aumenta aún más la sensibilidad para voz muy baja e indica a la limpieza con IA que el habla puede ser débil. El silencio y el ruido de fondo nunca se amplifican."
+      },
+      "voiceCommands": {
+        "title": "Comandos de voz",
+        "description": "Ejecuta frases cortas aisladas como «scroll down» o «go back» en la aplicación en primer plano en lugar de pegarlas. Solo en inglés y francés; los comandos no se guardan en el historial."
       },
       "engine": {
         "local": {

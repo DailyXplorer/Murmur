@@ -10,6 +10,7 @@ export const DICTATION_STYLES: DictationStyle[] = [
   "formal",
   "normal",
   "casual",
+  "prompt",
 ];
 
 /** A style is applied by AI cleanup, which also needs a ChatGPT account. The

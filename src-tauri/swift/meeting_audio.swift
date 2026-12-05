@@ -68,6 +68,21 @@ public func murmurSystemTapStop() -> Int32 {
     return tap?.stop() == true ? 1 : 0
 }
 
+/// Mutes (1) or unmutes (0) what the tap hears on the speakers while the tap
+/// keeps capturing it. Muted only while the tap is read, so the sound comes
+/// back as soon as the tap stops, and with the process if Murmur quits or
+/// crashes: the tap is private to it. Returns 0 on success, 1 when no tap
+/// runs, and the Core Audio status otherwise.
+@_cdecl("murmur_system_tap_set_muted")
+public func murmurSystemTapSetMuted(_ muted: Int32) -> Int32 {
+    guard #available(macOS 14.4, *) else { return 1 }
+    sessionLock.lock()
+    let tap = session as? SystemTap
+    sessionLock.unlock()
+    guard let tap else { return 1 }
+    return tap.setMuted(muted != 0)
+}
+
 /// 1 while the system audio device has been down for a few seconds after an
 /// output change, despite the retries; the recording then holds silence.
 @_cdecl("murmur_system_tap_interrupted")
@@ -283,6 +298,8 @@ private final class SystemTap: @unchecked Sendable {
     /// The tap was made before System Audio Recording was allowed.
     private var awaitingPermission = false
     private var stopped = false
+    /// The speakers stay silent while the tap is read.
+    private var muted = false
     /// When rebuilding the device after an output change first failed.
     private var downSince: Date?
     /// Output changes seen, so only the latest one's rebuild retries.
@@ -315,7 +332,7 @@ private final class SystemTap: @unchecked Sendable {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: own)
         description.uuid = UUID()
         description.isPrivate = true
-        description.muteBehavior = .unmuted
+        description.muteBehavior = muted ? .mutedWhenTapped : .unmuted
         awaitingPermission = audioCapturePermission() != permissionGranted
         var tap = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateProcessTap(description, &tap) == noErr,
@@ -368,20 +385,42 @@ private final class SystemTap: @unchecked Sendable {
         let own = ownProcessObjects()
         guard !own.isEmpty, let description = tapDescription else { return false }
         description.processes = own
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioTapPropertyDescription,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
-        var value = description
-        let status = withUnsafeMutablePointer(to: &value) { pointer in
-            AudioObjectSetPropertyData(
-                tapID, &address, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), pointer)
-        }
+        let status = updateDescription(description)
         if status != noErr {
             NSLog("Murmur: cannot exclude its own sounds from the meeting tap (%d)", status)
         }
         // Retrying on every process change would not help.
         return true
+    }
+
+    /// Mutes or unmutes the speakers while the tap keeps capturing.
+    func setMuted(_ on: Bool) -> Int32 {
+        control.sync { () -> Int32 in
+            guard !stopped, let description = tapDescription else { return 1 }
+            // The description is the tap's own object: a refused change must
+            // not stay in it, or the next update would apply it unseen.
+            let previous = description.muteBehavior
+            description.muteBehavior = on ? .mutedWhenTapped : .unmuted
+            let status = updateDescription(description)
+            guard status == noErr else {
+                description.muteBehavior = previous
+                return Int32(status)
+            }
+            muted = on
+            return ok
+        }
+    }
+
+    private func updateDescription(_ description: CATapDescription) -> OSStatus {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioTapPropertyDescription,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var value = description
+        return withUnsafeMutablePointer(to: &value) { pointer in
+            AudioObjectSetPropertyData(
+                tapID, &address, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), pointer)
+        }
     }
 
     private func stopWatchingProcesses() {

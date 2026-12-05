@@ -106,6 +106,8 @@ impl MeetingsManager {
         let runtime = Arc::new(Mutex::new(MeetingRuntime::Idle));
         let emitter = app.clone();
         app.manage(Arc::new(live::Live::new(Box::new(move |update| {
+            #[cfg(target_os = "macos")]
+            super::mute::heard(&emitter, &update.appended);
             if let Err(error) = update.emit(&emitter) {
                 error!("Failed to emit the live transcript: {error}");
             }
@@ -256,6 +258,13 @@ impl MeetingsManager {
         let id = coordinator
             .start(settings.meeting_capture_mode)
             .map_err(|error| error.to_string())?;
+        // Never keep media paused or lowered once a meeting recording starts.
+        if let Some(audio) = self
+            .app
+            .try_state::<Arc<crate::managers::audio::AudioRecordingManager>>()
+        {
+            audio.restore_media();
+        }
         // Opening the devices takes a moment. Meetings turned off meanwhile
         // found nothing recording to stop, and left no way to stop this one.
         if !get_settings(&self.app).meetings_enabled {

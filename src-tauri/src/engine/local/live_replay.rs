@@ -1,6 +1,7 @@
 use super::real_engine::{helper_memory_mb, runtime, word_error_rate, words};
 use super::session::{Background, Session};
-use super::{padded, speech_pieces, MAX_PIECE};
+use super::{padded, MAX_PIECE};
+use crate::audio_toolkit::pauses::speech_pieces;
 use crate::meetings::live::chunker::{Chunk, Chunker, Cut, LiveBlock, RATE};
 use crate::meetings::live::seam::{heard, Draft};
 use crate::meetings::merge::Track as Source;
@@ -116,7 +117,12 @@ async fn dictation(session: &Arc<Session>, clip: &[f32]) -> Duration {
     let _dictation = session.dictation();
     for range in speech_pieces(clip, MAX_PIECE) {
         session
-            .transcribe(&padded(&clip[range]), &[], None, LIMIT)
+            .transcribe(
+                &padded(&clip[range]),
+                &super::boost::BoostTerms::EMPTY,
+                None,
+                LIMIT,
+            )
             .await
             .unwrap();
     }
@@ -158,7 +164,12 @@ async fn live_replay() {
         for range in speech_pieces(&audio, MAX_PIECE) {
             after_stop.push(
                 session
-                    .transcribe(&padded(&audio[range]), &[], None, LIMIT)
+                    .transcribe(
+                        &padded(&audio[range]),
+                        &super::boost::BoostTerms::EMPTY,
+                        None,
+                        LIMIT,
+                    )
                     .await
                     .unwrap()
                     .text,

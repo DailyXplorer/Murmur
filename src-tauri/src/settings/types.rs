@@ -199,6 +199,7 @@ pub enum DictationStyle {
     #[default]
     Normal,
     Casual,
+    Prompt,
 }
 
 /// The style of dictations into one kind of app, when it is not the general
@@ -209,6 +210,7 @@ pub enum CategoryStyle {
     Formal,
     Normal,
     Casual,
+    Prompt,
     Off,
 }
 
@@ -248,4 +250,15 @@ pub enum LearnWordsMode {
     #[default]
     Suggest,
     Auto,
+}
+
+/// What Murmur does to playing media in other apps while dictating.
+/// Never applied while a meeting is recording.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaBehavior {
+    #[default]
+    Off,
+    Pause,
+    LowerVolume,
 }

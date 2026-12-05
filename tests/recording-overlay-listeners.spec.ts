@@ -12,6 +12,7 @@ const expectedListenerCounts = {
   "show-overlay-warning": 2,
   "show-overlay-cancelled": 2,
   "show-overlay-word-suggestion": 2,
+  "show-overlay-word-alert": 2,
   "hide-overlay": 2,
   "recording-ready": 2,
   "mic-level": 2,
@@ -268,6 +269,10 @@ test("cleans every settled overlay listener exactly once", async ({ page }) => {
         "show-overlay-warning",
         "warning",
       ),
+      wordAlert: window.recordingOverlayListenerHarness.dispatch(
+        "show-overlay-word-alert",
+        { note: "Someone said “Alex”", unmute: "Unmute" },
+      ),
       ready: window.recordingOverlayListenerHarness.dispatch("recording-ready"),
       level: window.recordingOverlayListenerHarness.dispatch("mic-level", [4]),
       callbacks: listenerIds.map((id) =>
@@ -292,6 +297,7 @@ test("cleans every settled overlay listener exactly once", async ({ page }) => {
     meetingNotice: 0,
     copy: 0,
     warning: 0,
+    wordAlert: 0,
     ready: 0,
     level: 0,
     callbacks: summary.successfulListenerIds.map(() => false),

@@ -2,6 +2,7 @@ use super::*;
 use chrono::{DateTime, Utc};
 use std::path::Path;
 
+mod learn_words;
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -311,6 +312,7 @@ fn dictation_style_round_trips_and_an_unknown_one_falls_back_to_normal() {
         (DictationStyle::Formal, "formal"),
         (DictationStyle::Normal, "normal"),
         (DictationStyle::Casual, "casual"),
+        (DictationStyle::Prompt, "prompt"),
     ] {
         assert_eq!(serde_json::to_value(style).unwrap(), name);
         let mut stored = default_settings_json();
@@ -322,34 +324,6 @@ fn dictation_style_round_trips_and_an_unknown_one_falls_back_to_normal() {
     stored["selected_language"] = serde_json::json!("fr");
     let salvaged = salvage_settings(&stored);
     assert_eq!(salvaged.dictation_style, DictationStyle::Normal);
-    assert_eq!(salvaged.selected_language, "fr");
-}
-
-#[test]
-fn learn_words_mode_defaults_to_suggest_and_falls_back_on_unknown() {
-    let mut stored = default_settings_json();
-    stored.as_object_mut().unwrap().remove("learn_words_mode");
-    assert_eq!(
-        parse_stored_settings(&stored).0.learn_words_mode,
-        LearnWordsMode::Suggest
-    );
-
-    for (mode, name) in [
-        (LearnWordsMode::Off, "off"),
-        (LearnWordsMode::Suggest, "suggest"),
-        (LearnWordsMode::Auto, "auto"),
-    ] {
-        assert_eq!(serde_json::to_value(mode).unwrap(), name);
-        let mut stored = default_settings_json();
-        stored["learn_words_mode"] = serde_json::json!(name);
-        assert_eq!(parse_stored_settings(&stored).0.learn_words_mode, mode);
-    }
-
-    let mut stored = default_settings_json();
-    stored["learn_words_mode"] = serde_json::json!("always");
-    stored["selected_language"] = serde_json::json!("fr");
-    let salvaged = salvage_settings(&stored);
-    assert_eq!(salvaged.learn_words_mode, LearnWordsMode::Suggest);
     assert_eq!(salvaged.selected_language, "fr");
 }
 
@@ -700,6 +674,35 @@ fn settings_saved_before_audio_retention_keep_meeting_audio() {
 }
 
 #[test]
+fn media_during_dictation_defaults_to_off_and_round_trips_all_choices() {
+    let mut stored = default_settings_json();
+    stored
+        .as_object_mut()
+        .unwrap()
+        .remove("media_during_dictation");
+
+    let (settings, _) = parse_stored_settings(&stored);
+    assert_eq!(settings.media_during_dictation, MediaBehavior::Off);
+    assert_eq!(
+        get_default_settings().media_during_dictation,
+        MediaBehavior::Off
+    );
+
+    for (sent, mode) in [
+        ("off", MediaBehavior::Off),
+        ("pause", MediaBehavior::Pause),
+        ("lower_volume", MediaBehavior::LowerVolume),
+    ] {
+        stored["media_during_dictation"] = serde_json::json!(sent);
+        assert_eq!(
+            parse_stored_settings(&stored).0.media_during_dictation,
+            mode
+        );
+        assert_eq!(serde_json::to_value(mode).unwrap(), sent);
+    }
+}
+
+#[test]
 fn a_stored_shortcut_the_hotkey_parser_rejects_is_reset_to_its_default() {
     let mut stored = default_settings_json();
     stored["bindings"]["cancel"]["current_binding"] = serde_json::json!("page up");
@@ -959,4 +962,18 @@ fn prefer_builtin_microphone_is_on_by_default_and_for_existing_stores() {
     assert!(get_default_settings().prefer_builtin_microphone);
     stored["prefer_builtin_microphone"] = serde_json::json!(false);
     assert!(!parse_stored_settings(&stored).0.prefer_builtin_microphone);
+}
+
+#[test]
+fn voice_commands_are_off_by_default_and_for_existing_stores() {
+    let mut stored = default_settings_json();
+    stored
+        .as_object_mut()
+        .unwrap()
+        .remove("voice_commands_enabled");
+
+    assert!(!parse_stored_settings(&stored).0.voice_commands_enabled);
+    assert!(!get_default_settings().voice_commands_enabled);
+    stored["voice_commands_enabled"] = serde_json::json!(true);
+    assert!(parse_stored_settings(&stored).0.voice_commands_enabled);
 }

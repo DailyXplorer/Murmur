@@ -36,6 +36,7 @@ import {
 export const RESPONSES: Record<string, unknown> = {
   change_cloud_stream_enabled_setting: null,
   change_dictation_live_text_setting: null,
+  change_media_during_dictation_setting: null,
   change_mcp_enabled_setting: null,
   change_mcp_include_dictations_setting: null,
   get_mcp_setup: {
@@ -66,6 +67,7 @@ export const RESPONSES: Record<string, unknown> = {
     analysis,
     system_audio: systemAudio,
     call_detection: callDetection,
+    mute_with_alerts: callDetection && !windows,
   },
   get_meeting_runtime: MEETING_RUNTIME,
   get_system_audio_permission: systemAudioPermission,

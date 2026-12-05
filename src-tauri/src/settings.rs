@@ -104,6 +104,8 @@ pub struct AppSettings {
     pub auto_submit_key: AutoSubmitKey,
     #[serde(default)]
     pub mute_while_recording: bool,
+    #[serde(default)]
+    pub media_during_dictation: MediaBehavior,
     #[serde(default = "default_leading_space")]
     pub leading_space: bool,
     #[serde(default)]
@@ -180,6 +182,11 @@ pub struct AppSettings {
     /// local model is ready.
     #[serde(default = "default_meeting_live_transcript")]
     pub meeting_live_transcript: bool,
+    /// While a meeting's sound is muted, the live transcript of the remote
+    /// side is watched for these: the user's name and a few words. A Mac
+    /// only, as the mute is.
+    #[serde(default)]
+    pub meeting_alert_words: Vec<String>,
     /// Transcribes meetings on this Mac when the local model is ready, so
     /// their audio is not uploaded. Off: Codex transcribes them.
     #[serde(default)]
@@ -217,6 +224,10 @@ pub struct AppSettings {
     /// the server hears them.
     #[serde(default)]
     pub dictation_live_text: bool,
+    /// Intercept short standalone voice commands (such as "scroll down" or
+    /// "go back") and run them on the frontmost app instead of pasting.
+    #[serde(default)]
+    pub voice_commands_enabled: bool,
 }
 
 impl AppSettings {

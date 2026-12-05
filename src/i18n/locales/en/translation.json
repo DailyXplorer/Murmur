@@ -50,6 +50,8 @@
     "overlayAddWord": "Add",
     "overlayAddedWord": "Added",
     "overlayDismissWord": "Dismiss",
+    "overlayWordHeard": "Someone said “{{word}}”",
+    "overlayUnmute": "Unmute",
     "restoreCancelled": "Restore cancelled dictation ({{duration}})",
     "callRecordQuestion": "Record this meeting?",
     "callRecord": "Record",
@@ -63,6 +65,8 @@
     "liveOthers": "Others",
     "startMeeting": "Start meeting",
     "stopMeeting": "Stop meeting",
+    "muteMeetingSound": "Mute meeting sound",
+    "unmuteMeetingSound": "Unmute meeting sound",
     "meetingSystemAudioUnavailable": "System audio isn't available, so this meeting records your microphone only.",
     "meetingMicrophoneUnavailable": "The microphone isn't available, so this meeting records system audio only.",
     "meetingStartFailed": "Couldn't start the meeting. Check the microphone and audio permissions.",
@@ -311,6 +315,15 @@
       "volume": {
         "title": "Volume",
         "description": "Adjust the volume of audio feedback sounds"
+      },
+      "mediaDuringDictation": {
+        "title": "Media while dictating",
+        "description": "Pause playing media or lower other apps' volume while dictating, then restore it after pasting. Never runs during a meeting recording.",
+        "options": {
+          "off": "Off",
+          "pause": "Pause media",
+          "lower_volume": "Lower volume"
+        }
       }
     },
     "advanced": {
@@ -466,6 +479,11 @@
         "label": "Live meeting transcript",
         "description": "Shows the meeting's text while you record. It is made on this Mac by the local model, never in the cloud.",
         "descriptionWindows": "Shows the meeting's text while you record. It is made on this PC by the local model, never in the cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Muted meeting alerts",
+        "description": "While a meeting records, you can mute its sound from the menu bar and Murmur keeps recording the call. Muting silences every app on this Mac, not only the call. When someone says one of these words, such as your name, a notice offers to unmute. Separate the words with commas. Needs the live meeting transcript.",
+        "placeholder": "Your name, a topic"
       },
       "meetingOnDevice": {
         "label": "On-device meeting transcript",
@@ -710,13 +728,14 @@
       },
       "style": {
         "title": "Dictation style",
-        "description": "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message.",
+        "description": "Formal: full punctuation and written wording. Normal: lighter punctuation, keeps your words. Casual: relaxed, like a chat message. Prompt: structures longer requests for an AI assistant into goal, constraints, done when, and open questions.",
         "cleanupOff": "Styles apply only when cleanup is on.",
         "error": "Couldn't change the dictation style.",
         "options": {
           "formal": "Formal",
           "normal": "Normal",
-          "casual": "Casual"
+          "casual": "Casual",
+          "prompt": "Prompt"
         }
       },
       "learnWords": {
@@ -731,11 +750,15 @@
       },
       "windowNames": {
         "title": "Context from the active window",
-        "description": "When you start dictating, Murmur reads the text of the frontmost window through Accessibility and sends the names it finds to cleanup, so they are spelled right. It also sends a short excerpt of the text around the cursor. Nothing is stored. Password fields and password managers are never read."
+        "description": "When you start dictating, Murmur reads the text of the frontmost window through Accessibility and sends the names it finds to cleanup, so they are spelled right. It also sends a short excerpt of the text around the cursor. With local transcription on a Mac with Apple silicon, the model on this Mac also listens for uncommon terms visible there. Nothing is stored. Password fields and password managers are never read."
       },
       "whisperMode": {
         "title": "Whisper mode",
         "description": "Raises sensitivity further for very quiet speech and tells AI cleanup that speech may be faint. Silence and background noise are never amplified."
+      },
+      "voiceCommands": {
+        "title": "Voice commands",
+        "description": "Run short standalone phrases like \"scroll down\" or \"go back\" on the frontmost app instead of pasting them. English and French only; commands are not saved to History."
       },
       "engine": {
         "local": {

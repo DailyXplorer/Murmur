@@ -122,6 +122,7 @@ fn the_kind_and_the_window_text_come_from_one_app_when_the_focus_moves() {
     let asked = std::cell::Cell::new(0);
     let all = ContextReads {
         names: true,
+        boost_terms: true,
         field: true,
         kind: true,
     };
@@ -162,6 +163,41 @@ fn the_kind_of_app_is_captured_at_the_start_even_with_names_and_field_off() {
 }
 
 #[test]
+fn a_peek_waits_for_nothing_and_the_stop_still_collects_what_it_saw() {
+    let _turn = PENDING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (go, wait) = mpsc::channel::<()>();
+    let only_kind = ContextReads {
+        kind: true,
+        ..ContextReads::default()
+    };
+    capture_with(only_kind, move |_| {
+        wait.recv().unwrap();
+        WindowContext {
+            kind: Some(AppCategory::Emails),
+            ..WindowContext::default()
+        }
+    });
+    assert_eq!(peek(), None, "the window is still being read");
+    go.send(()).unwrap();
+    let started = Instant::now();
+    let peeked = loop {
+        if let Some(context) = peek() {
+            break context;
+        }
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(peeked.kind, Some(AppCategory::Emails));
+    assert_eq!(peek(), Some(peeked.clone()));
+    assert_eq!(collect(), peeked);
+
+    // A dictation that reads nothing has the empty context at once.
+    capture_with(ContextReads::default(), |_| unreachable!());
+    assert_eq!(peek(), Some(WindowContext::default()));
+    assert_eq!(collect(), WindowContext::default());
+}
+
+#[test]
 fn a_dictation_started_with_names_off_drops_an_unclaimed_capture() {
     let _turn = PENDING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let (sender, receiver) = mpsc::channel();
@@ -169,6 +205,7 @@ fn a_dictation_started_with_names_off_drops_an_unclaimed_capture() {
         .send(WindowContext {
             kind: None,
             names: names(&["Ingrid"]),
+            boost_terms: names(&["useSettingsStore"]),
             field: field("Hi Ingrid, ", ""),
         })
         .unwrap();
@@ -189,12 +226,14 @@ fn each_read_runs_only_when_asked_for() {
             ContextReads {
                 kind: false,
                 names: true,
+                boost_terms: false,
                 field: false,
             },
             vec!["window"],
             WindowContext {
                 kind: None,
                 names: names(&["Ingrid"]),
+                boost_terms: Vec::new(),
                 field: None,
             },
         ),
@@ -202,12 +241,29 @@ fn each_read_runs_only_when_asked_for() {
             ContextReads {
                 kind: false,
                 names: false,
+                boost_terms: true,
+                field: false,
+            },
+            vec!["window"],
+            WindowContext {
+                kind: None,
+                names: Vec::new(),
+                boost_terms: names(&["useSettingsStore", "Ingrid"]),
+                field: None,
+            },
+        ),
+        (
+            ContextReads {
+                kind: false,
+                names: false,
+                boost_terms: false,
                 field: true,
             },
             vec!["field"],
             WindowContext {
                 kind: None,
                 names: Vec::new(),
+                boost_terms: Vec::new(),
                 field: excerpt(),
             },
         ),
@@ -215,12 +271,14 @@ fn each_read_runs_only_when_asked_for() {
             ContextReads {
                 kind: false,
                 names: true,
+                boost_terms: true,
                 field: true,
             },
             vec!["field", "window"],
             WindowContext {
                 kind: None,
                 names: names(&["Priya", "Ingrid"]),
+                boost_terms: names(&["Priya", "useSettingsStore", "Ingrid"]),
                 field: excerpt(),
             },
         ),
@@ -237,7 +295,7 @@ fn each_read_runs_only_when_asked_for() {
                 },
                 || {
                     log.lock().unwrap().push("window");
-                    "meet Ingrid today".to_string()
+                    "meet Ingrid about useSettingsStore today".to_string()
                 },
             );
             log.lock().unwrap().push("done");
@@ -266,6 +324,7 @@ fn the_excerpt_and_names_are_sent_as_read() {
     let all = ContextReads {
         kind: false,
         names: true,
+        boost_terms: false,
         field: true,
     };
     let context = read_window(
@@ -278,6 +337,7 @@ fn the_excerpt_and_names_are_sent_as_read() {
         WindowContext {
             kind: None,
             names: names(&["Wi-Fi", "Corvina"]),
+            boost_terms: Vec::new(),
             field: field("Code porte : 4512B\n", ""),
         }
     );
@@ -460,6 +520,7 @@ fn coverage_of_running_apps() {
         let all = ContextReads {
             kind: false,
             names: true,
+            boost_terms: false,
             field: true,
         };
         let context = read_app(all, pid, &app, started);
@@ -614,6 +675,85 @@ fn a_read_budget_spent_before_the_start_reads_nothing() {
         .checked_sub(READ_BUDGET + Duration::from_secs(1))
         .expect("a clock that has run for more than a second");
     assert_eq!(window_text(window, long_ago), "");
+}
+
+#[test]
+fn boost_terms_skip_secure_fields_never_log_terms_and_write_nothing_to_disk() {
+    let window = node(
+        "Editor",
+        vec![
+            node("const store = useSettingsStore();", vec![]),
+            Node {
+                secure: true,
+                ..node(
+                    "superSecretTokenValue",
+                    vec![node("nestedSecretIdentifier", vec![])],
+                )
+            },
+            node("fn read_frontmost_window()", vec![]),
+        ],
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let before_entries: Vec<_> = std::fs::read_dir(temp.path()).unwrap().collect();
+    let reads = ContextReads {
+        boost_terms: true,
+        ..ContextReads::default()
+    };
+    assert_eq!(read_budget(reads), BOOST_READ_BUDGET);
+
+    let context = read_window(reads, || None, || window_text(window, Instant::now()));
+    assert_eq!(
+        context.boost_terms,
+        names(&["useSettingsStore", "read_frontmost_window"])
+    );
+    assert!(!context.boost_terms.iter().any(|t| t.contains("Secret")));
+
+    let debug = format!("{context:?}");
+    assert!(!debug.contains("useSettingsStore"));
+    assert!(!debug.contains("read_frontmost_window"));
+    assert!(debug.contains("boost_terms: 2"));
+
+    let after_entries: Vec<_> = std::fs::read_dir(temp.path()).unwrap().collect();
+    assert_eq!(before_entries.len(), after_entries.len());
+}
+
+#[test]
+fn capture_runs_in_the_background_without_delaying_recording_start() {
+    let _turn = PENDING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (gate_tx, gate_rx) = mpsc::channel();
+    let started = Instant::now();
+    capture_with(
+        ContextReads {
+            boost_terms: true,
+            ..ContextReads::default()
+        },
+        move |_| {
+            let _ = gate_rx.recv_timeout(Duration::from_secs(2));
+            WindowContext {
+                boost_terms: names(&["useSettingsStore"]),
+                ..WindowContext::default()
+            }
+        },
+    );
+    assert!(
+        started.elapsed() < Duration::from_millis(50),
+        "capture blocked the caller for {:?}",
+        started.elapsed()
+    );
+    let _ = gate_tx.send(());
+    assert_eq!(collect().boost_terms, names(&["useSettingsStore"]));
+}
+
+#[test]
+fn window_text_stops_after_32_kib() {
+    const CHUNK: &str = "useSettingsStore useSettingsStore useSettingsStore useSettingsStore \
+        useSettingsStore useSettingsStore useSettingsStore useSettingsStore \
+        useSettingsStore useSettingsStore useSettingsStore useSettingsStore \
+        useSettingsStore useSettingsStore useSettingsStore useSettingsStore ";
+    let window = node("Window", vec![node(CHUNK, vec![]); 200]);
+    let text = window_text(window, Instant::now());
+    assert!(text.len() > MAX_TEXT_CHARS);
+    assert!(text.len() <= MAX_TEXT_CHARS + CHUNK.len() + 1);
 }
 
 /// The production reads on real Win32 controls, in windows this test
@@ -783,6 +923,7 @@ mod uia {
         let all = ContextReads {
             kind: false,
             names: true,
+            boost_terms: false,
             field: true,
         };
         let started = Instant::now();

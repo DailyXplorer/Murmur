@@ -58,6 +58,9 @@ pub(super) fn raw_output(transcription: String) -> ProcessedText {
 
 /// Below this many words, the default cleanup costs more wait than it adds.
 pub(super) const SHORT_DICTATION_WORDS: usize = 20;
+/// Prompt style structures only requests with enough words to fill sections;
+/// shorter dictations fall back to Normal (skipped unless short cleanup is on).
+pub(super) const PROMPT_MIN_WORDS: usize = 12;
 
 #[derive(Debug)]
 pub(super) enum CleanupPlan {
@@ -108,21 +111,30 @@ where
 }
 
 /// What a dictation starting now reads from the frontmost window. Cleanup
-/// uses the names, the field and the kind of app; a language set for a kind
-/// of app needs the kind too, with or without cleanup. A raw dictation never
-/// runs cleanup, so it skips window names, field excerpts and style lookups
-/// and only reads the kind when `category_languages` is set.
-pub(super) fn context_reads(settings: &AppSettings, mode: ProcessingMode) -> ContextReads {
+/// uses the names, the field and the kind of app; a local model that boosts
+/// on-screen terms (`local_boosts`) uses `boost_terms` even when cleanup is
+/// off; a language set for a kind of app needs the kind too, with or without
+/// cleanup. A raw dictation never runs cleanup or boosting, so it skips window
+/// names, boost terms, field excerpts and style lookups and only reads the
+/// kind when `category_languages` is set.
+pub(super) fn context_reads(
+    settings: &AppSettings,
+    mode: ProcessingMode,
+    local_boosts: bool,
+) -> ContextReads {
     match mode {
         ProcessingMode::Raw => ContextReads {
             names: false,
+            boost_terms: false,
             field: false,
             kind: !settings.category_languages.is_empty(),
         },
         ProcessingMode::Standard => {
-            let cleanup_reads = settings.window_names_enabled && settings.ai_cleanup_enabled;
+            let on = settings.window_names_enabled;
+            let cleanup_reads = on && settings.ai_cleanup_enabled;
             ContextReads {
                 names: cleanup_reads,
+                boost_terms: on && local_boosts,
                 field: cleanup_reads,
                 kind: (settings.ai_cleanup_enabled && !settings.category_styles.is_empty())
                     || !settings.category_languages.is_empty(),
@@ -136,9 +148,10 @@ pub(super) fn context_reads(settings: &AppSettings, mode: ProcessingMode) -> Con
 ///
 /// A short dictation skips the default cleanup unless the user asked for it
 /// (`cleanup_short_dictations`) or chose a transformation cleanup applies:
-/// a Formal or Casual style. Vocabulary, window names, the field excerpt, the
-/// language hint and whisper mode only help the default cleanup, so they do
-/// not keep it.
+/// a Formal or Casual style, or Prompt on at least `PROMPT_MIN_WORDS` words
+/// (shorter dictations in Prompt style behave as Normal). Vocabulary, window
+/// names, the field excerpt, the language hint and whisper mode only help the
+/// default cleanup, so they do not keep it.
 pub(super) fn cleanup_plan(
     settings: &AppSettings,
     available: bool,
@@ -152,6 +165,11 @@ pub(super) fn cleanup_plan(
         return CleanupPlan::Off;
     };
     let words = text.unicode_words().count();
+    let style = if style == DictationStyle::Prompt && words < PROMPT_MIN_WORDS {
+        DictationStyle::Normal
+    } else {
+        style
+    };
     let explicit_transform = style != DictationStyle::Normal;
     if (1..SHORT_DICTATION_WORDS).contains(&words)
         && !settings.cleanup_short_dictations

@@ -60,6 +60,7 @@ export async function openOverlay(
     const callAnswers: string[] = [];
     let restoreCalls = 0;
     const wordSuggestionCalls: string[] = [];
+    const muteCalls: boolean[] = [];
     const meetingNoticeCalls: string[] = [];
     const pendingMeetingCopies: Array<() => void> = [];
     const pageRequests: string[] = [];
@@ -81,6 +82,7 @@ export async function openOverlay(
       callAnswers: () => callAnswers,
       restoreCalls: () => restoreCalls,
       wordSuggestionCalls: () => wordSuggestionCalls,
+      muteCalls: () => muteCalls,
       meetingNoticeCalls: () => meetingNoticeCalls,
       releaseMeetingCopy: () =>
         pendingMeetingCopies.splice(0).forEach((resolve) => resolve()),
@@ -98,6 +100,7 @@ export async function openOverlay(
           height?: number;
           answer?: string;
           payload?: unknown;
+          muted?: boolean;
         },
       ) => {
         if (command === "plugin:event|listen") {
@@ -165,6 +168,10 @@ export async function openOverlay(
         }
         if (command === "answer_call_prompt") {
           callAnswers.push(args?.answer ?? "");
+          return Promise.resolve(null);
+        }
+        if (command === "set_meeting_sound_muted") {
+          muteCalls.push(args?.muted ?? true);
           return Promise.resolve(null);
         }
         if (command === "restore_cancelled_dictation") {

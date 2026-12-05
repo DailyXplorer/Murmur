@@ -38,20 +38,37 @@ pub(crate) fn noise_floor(levels: &[f32]) -> f32 {
 /// Splits 16 kHz `samples` into contiguous pieces of at most `max_len`
 /// samples. A clip that fits is one piece; an empty clip has none.
 pub fn split_at_pauses(samples: &[f32], max_len: usize) -> Vec<Range<usize>> {
-    let max_frames = (max_len / FRAME).max(1);
-    let levels = frame_levels(samples);
-    let quiet_below = noise_floor(&levels) + PAUSE_OVER_NOISE_DB;
+    split_from(&frame_levels(samples), samples.len(), 0, max_len)
+}
+
+/// `split_at_pauses` of `len` samples whose frame levels are `levels`, from
+/// `from` on, a cut it made.
+fn split_from(levels: &[f32], len: usize, from: usize, max_len: usize) -> Vec<Range<usize>> {
     let mut pieces = Vec::new();
-    let mut start = 0;
-    while samples.len() - start > max_len {
-        let cut = cut_frame(&levels, quiet_below, start / FRAME, max_frames) * FRAME;
+    let mut start = from;
+    while let Some(cut) = next_cut(levels, len, start, max_len) {
         pieces.push(start..cut);
         start = cut;
     }
-    if start < samples.len() {
-        pieces.push(start..samples.len());
+    if start < len {
+        pieces.push(start..len);
     }
     pieces
+}
+
+/// Where `split_at_pauses` ends the piece starting at `start`, a cut it
+/// made, once the `len` samples whose frame levels are `levels` reach past
+/// the piece's maximum length; `None` while the rest fits one piece. Only the
+/// frames up to that length are read, so a recording still growing gets the
+/// cut the whole clip would, but for its noise floor, read from the audio so
+/// far.
+pub fn next_cut(levels: &[f32], len: usize, start: usize, max_len: usize) -> Option<usize> {
+    if len.saturating_sub(start) <= max_len {
+        return None;
+    }
+    let max_frames = (max_len / FRAME).max(1);
+    let quiet_below = noise_floor(levels) + PAUSE_OVER_NOISE_DB;
+    Some(cut_frame(levels, quiet_below, start / FRAME, max_frames) * FRAME)
 }
 
 /// The frame boundary that ends the piece starting at frame `first`: the
@@ -111,30 +128,41 @@ fn speech_level(levels: &[f32]) -> Option<f32> {
 /// noise look like speech, and needs as much speech as a whole clip or one
 /// short word, such as a last "Oui." the cut left alone.
 pub fn speech_pieces(samples: &[f32], max_len: usize) -> Vec<Range<usize>> {
+    speech_pieces_from(samples, 0, max_len)
+}
+
+/// `speech_pieces` of the audio from `from` on, a cut `split_at_pauses`
+/// made: the rest is cut and judged by the whole clip's levels.
+pub fn speech_pieces_from(samples: &[f32], from: usize, max_len: usize) -> Vec<Range<usize>> {
     let levels = frame_levels(samples);
-    let Some(threshold) = speech_level(&levels) else {
+    let speech = speech_frames_of(&levels);
+    if speech.is_empty() {
         return Vec::new();
-    };
-    split_at_pauses(samples, max_len)
+    }
+    split_from(&levels, samples.len(), from, max_len)
         .into_iter()
-        .filter(|piece| {
-            let speech: Vec<bool> = levels[piece.start / FRAME..piece.end.div_ceil(FRAME)]
-                .iter()
-                .map(|level| *level >= threshold)
-                .collect();
-            speech.iter().filter(|frame| **frame).count() >= MIN_SPEECH_FRAMES
-                || speech
-                    .windows(MIN_WORD_FRAMES)
-                    .any(|run| run.iter().all(|frame| *frame))
-        })
+        .filter(|piece| holds_speech(&speech[piece.start / FRAME..piece.end.div_ceil(FRAME)]))
         .collect()
+}
+
+/// Whether a piece whose frames are `speech` holds as much speech as a whole
+/// clip or one short word.
+pub fn holds_speech(speech: &[bool]) -> bool {
+    speech.iter().filter(|frame| **frame).count() >= MIN_SPEECH_FRAMES
+        || speech
+            .windows(MIN_WORD_FRAMES)
+            .any(|run| run.iter().all(|frame| *frame))
 }
 
 /// Whether each 20 ms frame of `samples` is speech, by the whole clip's
 /// speech level as `speech_pieces` judges. Empty for a clip with no speech.
 pub fn speech_frames(samples: &[f32]) -> Vec<bool> {
-    let levels = frame_levels(samples);
-    match speech_level(&levels) {
+    speech_frames_of(&frame_levels(samples))
+}
+
+/// `speech_frames` of the frames whose levels are `levels`.
+pub fn speech_frames_of(levels: &[f32]) -> Vec<bool> {
+    match speech_level(levels) {
         Some(threshold) => levels.iter().map(|level| *level >= threshold).collect(),
         None => Vec::new(),
     }

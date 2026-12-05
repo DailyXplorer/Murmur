@@ -12,6 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::watch;
 
+use super::boost::BoostTerms;
 use super::session::{BoxFuture, Heard, Loaded, Runtime};
 use super::SAMPLES_PER_SECOND;
 use crate::local_models::LocalModelState;
@@ -81,7 +82,7 @@ impl Runtime for FluidRuntime {
                 // cost off the dictation, and finds a broken model before it.
                 let prewarm = Instant::now();
                 serve
-                    .transcribe(&vec![0.0; SAMPLES_PER_SECOND], &[], None)
+                    .transcribe(&vec![0.0; SAMPLES_PER_SECOND], &BoostTerms::EMPTY, None)
                     .await?;
                 log::info!("Local model prewarm {} ms", prewarm.elapsed().as_millis());
                 anyhow::Ok(serve)
@@ -197,7 +198,7 @@ impl Loaded for Serve {
     fn transcribe<'a>(
         &'a mut self,
         samples: &'a [f32],
-        terms: &'a [String],
+        terms: &'a BoostTerms,
         language: Option<&'a str>,
     ) -> BoxFuture<'a, anyhow::Result<Heard>> {
         Box::pin(async move {
@@ -213,7 +214,12 @@ impl Loaded for Serve {
         &'a mut self,
         samples: &'a [f32],
     ) -> BoxFuture<'a, anyhow::Result<Vec<Word>>> {
-        Box::pin(async move { Ok(self.request(samples, &[], None, true).await?.1) })
+        Box::pin(async move {
+            Ok(self
+                .request(samples, &BoostTerms::EMPTY, None, true)
+                .await?
+                .1)
+        })
     }
 }
 
@@ -223,7 +229,7 @@ impl Serve {
     async fn request(
         &mut self,
         samples: &[f32],
-        terms: &[String],
+        terms: &BoostTerms,
         language: Option<&str>,
         live: bool,
     ) -> anyhow::Result<(String, Vec<Word>)> {
@@ -233,7 +239,8 @@ impl Serve {
         let mut line = serde_json::to_string(&Request::Transcribe {
             id,
             wav: &wav.0,
-            terms,
+            terms: &terms.words,
+            screen_terms: &terms.screen,
             background: live.then_some(true),
             language,
             words: Some(true),
@@ -324,7 +331,10 @@ done"#,
         assert!(!requests.contains("terms") && !requests.contains("background"));
         assert!(!requests.contains("language"), "{requests}");
 
-        model.transcribe(&samples(), &[], None).await.unwrap();
+        model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap();
         let requests = std::fs::read_to_string(&log).unwrap();
         assert_eq!(requests.lines().count(), 2, "{requests}");
     }
@@ -355,7 +365,12 @@ done"#,
 
         // The next dictation starts a fresh helper, prewarmed again.
         let text = session
-            .transcribe(&samples(), &[], None, Duration::from_secs(30))
+            .transcribe(
+                &samples(),
+                &BoostTerms::EMPTY,
+                None,
+                Duration::from_secs(30),
+            )
             .await
             .unwrap();
         assert_eq!(text.text, "ok 2");
@@ -430,7 +445,10 @@ done"#
         // 44 bytes of header, then 16-bit samples.
         let expected = format!("Bonjour {}", 44 + 2 * samples().len());
         for _ in 0..2 {
-            let heard = model.transcribe(&samples(), &[], None).await.unwrap();
+            let heard = model
+                .transcribe(&samples(), &BoostTerms::EMPTY, None)
+                .await
+                .unwrap();
             assert_eq!(heard.text, expected);
         }
         let left: Vec<_> = std::fs::read_dir(dir.path().join("scratch"))
@@ -448,7 +466,8 @@ done"#
                 r#"echo '{{"type":"ready"}}'
 {READ_REQUESTS}
 case "$line" in
-*'"terms":["Siobhán","Nguyen"]'*) heard=boosted ;;
+*'"terms":["Siobhán"],"screen_terms":["useSettingsStore"]'*) heard=both ;;
+*'"screen_terms":["useSettingsStore"]'*) heard=screen ;;
 *terms*) heard=garbled ;;
 *) heard=plain ;;
 esac
@@ -457,10 +476,25 @@ done"#
             ),
         );
         let mut model = runtime.load().await.unwrap();
-        let terms = ["Siobhán".to_string(), "Nguyen".to_string()];
-        let heard = model.transcribe(&samples(), &terms, None).await.unwrap();
-        assert_eq!(heard.text, "boosted");
-        let heard = model.transcribe(&samples(), &[], None).await.unwrap();
+        let both = BoostTerms {
+            words: vec!["Siobhán".to_string()],
+            screen: vec!["useSettingsStore".to_string()],
+        };
+        let heard = model.transcribe(&samples(), &both, None).await.unwrap();
+        assert_eq!(heard.text, "both");
+        let screen_only = BoostTerms {
+            words: Vec::new(),
+            screen: vec!["useSettingsStore".to_string()],
+        };
+        let heard = model
+            .transcribe(&samples(), &screen_only, None)
+            .await
+            .unwrap();
+        assert_eq!(heard.text, "screen");
+        let heard = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap();
         assert_eq!(heard.text, "plain");
     }
 
@@ -482,9 +516,15 @@ done"#
             ),
         );
         let mut model = runtime.load().await.unwrap();
-        let heard = model.transcribe(&samples(), &[], Some("fr")).await.unwrap();
+        let heard = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, Some("fr"))
+            .await
+            .unwrap();
         assert_eq!(heard.text, "french");
-        let heard = model.transcribe(&samples(), &[], None).await.unwrap();
+        let heard = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap();
         assert_eq!(heard.text, "detected");
     }
 
@@ -501,7 +541,10 @@ done"#
             ),
         );
         let mut model = runtime.load().await.unwrap();
-        let heard = model.transcribe(&samples(), &[], None).await.unwrap();
+        let heard = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap();
         assert_eq!(
             heard,
             Heard {
@@ -528,9 +571,15 @@ done"#
             ),
         );
         let mut model = runtime.load().await.unwrap();
-        let error = model.transcribe(&samples(), &[], None).await.unwrap_err();
+        let error = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("bad audio"), "{error}");
-        let heard = model.transcribe(&samples(), &[], None).await.unwrap();
+        let heard = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap();
         assert_eq!(heard.text, "ok");
     }
 
@@ -598,7 +647,10 @@ done"#
             ),
         );
         let mut model = crashes.load().await.unwrap();
-        let error = model.transcribe(&samples(), &[], None).await.unwrap_err();
+        let error = model
+            .transcribe(&samples(), &BoostTerms::EMPTY, None)
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("stopped"), "{error}");
     }
 }

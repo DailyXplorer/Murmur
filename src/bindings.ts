@@ -277,6 +277,14 @@ async changeMuteWhileRecordingSetting(enabled: boolean) : Promise<Result<null, s
     else return { status: "error", error: String(e) };
 }
 },
+async changeMediaDuringDictationSetting(mode: MediaBehavior) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_media_during_dictation_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async changeLeadingSpaceSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_leading_space_setting", { enabled }) };
@@ -841,6 +849,14 @@ async changeDictationLiveTextSetting(enabled: boolean) : Promise<Result<null, st
     else return { status: "error", error: String(e) };
 }
 },
+async changeVoiceCommandsEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_voice_commands_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async getHistoryEntries(cursor: number | null, limit: number | null) : Promise<Result<PaginatedHistory, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_history_entries", { cursor, limit }) };
@@ -1346,6 +1362,29 @@ async changeMeetingLiveTranscriptSetting(enabled: boolean) : Promise<Result<null
 }
 },
 /**
+ * Applies at once, to the meeting recording too.
+ */
+async changeMeetingAlertWordsSetting(words: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_meeting_alert_words_setting", { words }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
+ * Mutes or unmutes the sound of the meeting recording, which goes on
+ * capturing it. A Mac only.
+ */
+async setMeetingSoundMuted(muted: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_meeting_sound_muted", { muted }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
  * Applies from the next meeting processed: one being transcribed goes on
  * as it started.
  */
@@ -1461,7 +1500,7 @@ selected_channel?: number | null; clamshell_microphone?: string | null; selected
 /**
  * How Murmur handles a misheard word fixed the same way twice.
  */
-learn_words_mode?: LearnWordsMode; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; mute_while_recording?: boolean; leading_space?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; accent_color?: AccentColor; experimental_enabled?: boolean; lazy_stream_close?: boolean; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
+learn_words_mode?: LearnWordsMode; word_correction_threshold?: number; history_limit?: number; recording_retention_period?: RecordingRetentionPeriod; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; mute_while_recording?: boolean; media_during_dictation?: MediaBehavior; leading_space?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; accent_color?: AccentColor; experimental_enabled?: boolean; lazy_stream_close?: boolean; show_tray_icon?: boolean; paste_delay_ms?: number; paste_delay_after_ms?: number; 
 /**
  * Required guarded paste path. AppKit does not identify the process
  * reading promised data, so settlement waits a bounded window. macOS only.
@@ -1511,6 +1550,12 @@ meeting_call_prompt?: boolean;
  */
 meeting_live_transcript?: boolean; 
 /**
+ * While a meeting's sound is muted, the live transcript of the remote
+ * side is watched for these: the user's name and a few words. A Mac
+ * only, as the mute is.
+ */
+meeting_alert_words?: string[]; 
+/**
  * Transcribes meetings on this Mac when the local model is ready, so
  * their audio is not uploaded. Off: Codex transcribes them.
  */
@@ -1556,7 +1601,12 @@ cloud_stream_enabled?: boolean;
  * With ChatGPT transcription, the recording overlay shows the words as
  * the server hears them.
  */
-dictation_live_text?: boolean }
+dictation_live_text?: boolean; 
+/**
+ * Intercept short standalone voice commands (such as "scroll down" or
+ * "go back") and run them on the frontmost app instead of pasting.
+ */
+voice_commands_enabled?: boolean }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 /**
  * Where a meeting's audio is.
@@ -1600,7 +1650,7 @@ position: OverlayPosition }
  * The style of dictations into one kind of app, when it is not the general
  * `DictationStyle`. `Off` pastes them without AI cleanup.
  */
-export type CategoryStyle = "formal" | "normal" | "casual" | "off"
+export type CategoryStyle = "formal" | "normal" | "casual" | "prompt" | "off"
 export type CategoryUsage = { category: AppCategory; count: number }
 /**
  * What happened to a transcript, as kept in history.
@@ -1668,7 +1718,7 @@ file_word_count: number }
  * How much AI cleanup reshapes the dictation. It applies only when cleanup
  * runs; `Normal` is the cleanup Murmur had before styles existed.
  */
-export type DictationStyle = "formal" | "normal" | "casual"
+export type DictationStyle = "formal" | "normal" | "casual" | "prompt"
 /**
  * Why a download stopped, as the user is told.
  */
@@ -1920,6 +1970,11 @@ export type McpSetup = {
  */
 command: string }
 /**
+ * What Murmur does to playing media in other apps while dictating.
+ * Never applied while a meeting is recording.
+ */
+export type MediaBehavior = "off" | "pause" | "lower_volume"
+/**
  * How long a processed meeting keeps its audio. Its transcript and summary
  * stay either way. The names are spelled out: serde and the TypeScript
  * bindings split `Days7` differently.
@@ -1933,7 +1988,12 @@ analysis: AnalysisSupport;
 /**
  * Telling that a call started, for the call prompt.
  */
-call_detection: boolean }
+call_detection: boolean; 
+/**
+ * Muting a recorded call's sound, with alerts when the remote side says
+ * an alert word: a Mac with system audio and the live transcript.
+ */
+mute_with_alerts: boolean }
 /**
  * Which sources a meeting records. Without system audio support (before
  * macOS 14.4, or on Intel) every mode records the microphone only; the

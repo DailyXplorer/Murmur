@@ -38,6 +38,8 @@ mod live_text;
 mod notices;
 mod placement;
 mod recording;
+#[cfg(target_os = "macos")]
+mod word_alert;
 
 use call_prompt::*;
 pub use call_prompt::{hide_call_prompt, show_call_prompt};
@@ -54,6 +56,8 @@ use notices::*;
 pub use notices::{show_cancelled_notice, show_error_overlay, show_mic_lost_notice};
 use placement::*;
 pub use recording::create_recording_overlay;
+#[cfg(target_os = "macos")]
+pub use word_alert::{clear_word_alert, show_word_alert};
 
 #[cfg(target_os = "macos")]
 tauri_panel! {
@@ -128,19 +132,28 @@ enum Notice {
     WordSuggestion {
         word: String,
     },
+    /// Someone said an alert word on the muted meeting; Unmute brings its
+    /// sound back.
+    #[cfg(target_os = "macos")]
+    WordAlert,
 }
 
 impl Notice {
-    /// The pills the webview sizes to their text and Escape dismisses.
+    /// The pills the webview sizes to their text and Escape dismisses:
+    /// every notice but the error capsule.
     fn is_fitted(&self) -> bool {
-        matches!(
-            self,
-            Notice::Copy { .. }
-                | Notice::MicLost
-                | Notice::Cancelled
-                | Notice::MeetingNews(_)
-                | Notice::WordSuggestion { .. }
-        )
+        !matches!(self, Notice::Error)
+    }
+
+    /// The pills a dictation's overlay replaces whatever its state: they do
+    /// not belong to a dictation.
+    fn yields_to_dictation(&self) -> bool {
+        match self {
+            Notice::Cancelled | Notice::MeetingNews(_) | Notice::WordSuggestion { .. } => true,
+            #[cfg(target_os = "macos")]
+            Notice::WordAlert => true,
+            Notice::Error | Notice::Copy { .. } | Notice::MicLost => false,
+        }
     }
 }
 
@@ -319,13 +332,9 @@ fn show_overlay_state(app_handle: &AppHandle, state: &str) {
 /// the cancelled pill or meeting news directly, without a recording state.
 fn dictation_takes_overlay(notice: &mut Option<Notice>, state: &str) -> bool {
     if state != "recording"
-        && notice.as_ref().is_some_and(|notice| {
-            notice.is_fitted()
-                && !matches!(
-                    notice,
-                    Notice::Cancelled | Notice::MeetingNews(_) | Notice::WordSuggestion { .. }
-                )
-        })
+        && notice
+            .as_ref()
+            .is_some_and(|notice| notice.is_fitted() && !notice.yields_to_dictation())
     {
         return false;
     }

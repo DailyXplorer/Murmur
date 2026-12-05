@@ -50,6 +50,8 @@
     "overlayAddWord": "Hinzufügen",
     "overlayAddedWord": "Hinzugefügt",
     "overlayDismissWord": "Ignorieren",
+    "overlayWordHeard": "Jemand hat „{{word}}“ gesagt",
+    "overlayUnmute": "Ton einschalten",
     "restoreCancelled": "Abgebrochenes Diktat wiederherstellen ({{duration}})",
     "callRecordQuestion": "Dieses Meeting aufnehmen?",
     "callRecord": "Aufnehmen",
@@ -63,6 +65,8 @@
     "liveOthers": "Die anderen",
     "startMeeting": "Meeting starten",
     "stopMeeting": "Meeting beenden",
+    "muteMeetingSound": "Meeting-Ton stummschalten",
+    "unmuteMeetingSound": "Meeting-Ton einschalten",
     "meetingSystemAudioUnavailable": "Systemton ist nicht verfügbar, daher nimmt das Meeting nur dein Mikrofon auf.",
     "meetingMicrophoneUnavailable": "Das Mikrofon ist nicht verfügbar, daher nimmt das Meeting nur den Systemton auf.",
     "meetingStartFailed": "Das Meeting konnte nicht starten. Prüfe das Mikrofon und die Audioberechtigungen.",
@@ -311,6 +315,15 @@
       "volume": {
         "title": "Lautstärke",
         "description": "Lautstärke der Audio-Feedback-Töne anpassen"
+      },
+      "mediaDuringDictation": {
+        "title": "Medien beim Diktieren",
+        "description": "Pausiert laufende Medien oder senkt die Lautstärke anderer Apps beim Diktieren und stellt sie nach dem Einfügen wieder her. Während einer Besprechungsaufnahme nie aktiv.",
+        "options": {
+          "off": "Aus",
+          "pause": "Medien pausieren",
+          "lower_volume": "Lautstärke senken"
+        }
       }
     },
     "advanced": {
@@ -466,6 +479,11 @@
         "label": "Live-Transkript von Meetings",
         "description": "Zeigt den Text des Meetings während der Aufnahme. Er entsteht auf diesem Mac mit dem lokalen Modell, nie in der Cloud.",
         "descriptionWindows": "Zeigt den Text des Meetings während der Aufnahme. Er entsteht auf diesem PC mit dem lokalen Modell, nie in der Cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Hinweise bei stummem Meeting",
+        "description": "Während ein Meeting aufgenommen wird, schaltet „Meeting-Ton stummschalten“ in der Menüleiste den Anruf stumm, und Murmur nimmt weiter auf. Stummschalten betrifft alle Apps auf dem Mac, nicht nur den Anruf. Sagt jemand eines dieser Wörter, etwa deinen Namen, bietet ein Hinweis an, den Ton einzuschalten. Trenne die Wörter mit Kommas. Erfordert das Live-Transkript von Meetings.",
+        "placeholder": "Dein Name, ein Thema"
       },
       "meetingOnDevice": {
         "label": "Transkript von Meetings auf dem Gerät",
@@ -710,13 +728,14 @@
       },
       "style": {
         "title": "Diktierstil",
-        "description": "Förmlich: vollständige Zeichensetzung und schriftliche Formulierungen. Normal: etwas weniger Zeichensetzung, deine Worte bleiben. Locker: entspannt, wie eine Chatnachricht.",
+        "description": "Förmlich: vollständige Zeichensetzung und schriftliche Formulierungen. Normal: etwas weniger Zeichensetzung, deine Worte bleiben. Locker: entspannt, wie eine Chatnachricht. Prompt: gliedert längere Anfragen für einen KI-Assistenten in Ziel, Einschränkungen, Fertig-Kriterien und offene Fragen.",
         "cleanupOff": "Stile wirken nur, wenn die Bereinigung an ist.",
         "error": "Der Diktierstil konnte nicht geändert werden.",
         "options": {
           "formal": "Förmlich",
           "normal": "Normal",
-          "casual": "Locker"
+          "casual": "Locker",
+          "prompt": "Prompt"
         }
       },
       "learnWords": {
@@ -731,11 +750,15 @@
       },
       "windowNames": {
         "title": "Kontext aus dem aktiven Fenster",
-        "description": "Beim Start des Diktats liest Murmur über die Bedienungshilfen den Text des vordersten Fensters und sendet die gefundenen Namen an die Bereinigung, damit sie richtig geschrieben werden. Außerdem sendet Murmur einen kurzen Auszug des Textes rund um den Cursor. Nichts wird gespeichert. Passwortfelder und Passwortmanager werden nie gelesen."
+        "description": "Beim Start des Diktats liest Murmur über die Bedienungshilfen den Text des vordersten Fensters und sendet die gefundenen Namen an die Bereinigung, damit sie richtig geschrieben werden. Außerdem sendet Murmur einen kurzen Auszug des Textes rund um den Cursor. Bei lokaler Transkription auf einem Mac mit Apple Silicon achtet das Modell auf diesem Mac zudem auf seltene dort sichtbare Begriffe. Nichts wird gespeichert. Passwortfelder und Passwortmanager werden nie gelesen."
       },
       "whisperMode": {
         "title": "Flüstermodus",
         "description": "Erhöht die Empfindlichkeit für sehr leise Sprache weiter und teilt der KI-Bereinigung mit, dass die Sprache leise sein kann. Stille und Hintergrundgeräusche werden nie verstärkt."
+      },
+      "voiceCommands": {
+        "title": "Sprachbefehle",
+        "description": "Führt kurze einzelne Befehle wie „scroll down“ oder „go back“ in der vordersten App aus, statt sie einzufügen. Nur auf Englisch und Französisch; Befehle werden nicht im Verlauf gespeichert."
       },
       "engine": {
         "local": {

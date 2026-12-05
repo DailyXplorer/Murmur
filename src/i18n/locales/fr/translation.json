@@ -50,6 +50,8 @@
     "overlayAddWord": "Ajouter",
     "overlayAddedWord": "Ajouté",
     "overlayDismissWord": "Ignorer",
+    "overlayWordHeard": "Quelqu’un a dit « {{word}} »",
+    "overlayUnmute": "Rétablir le son",
     "restoreCancelled": "Restaurer la dictée annulée ({{duration}})",
     "callRecordQuestion": "Enregistrer cette réunion ?",
     "callRecord": "Enregistrer",
@@ -63,6 +65,8 @@
     "liveOthers": "Les autres",
     "startMeeting": "Démarrer une réunion",
     "stopMeeting": "Arrêter la réunion",
+    "muteMeetingSound": "Couper le son de la réunion",
+    "unmuteMeetingSound": "Rétablir le son de la réunion",
     "meetingSystemAudioUnavailable": "L’audio du système n’est pas disponible : la réunion n’enregistre que votre microphone.",
     "meetingMicrophoneUnavailable": "Le microphone n’est pas disponible : la réunion n’enregistre que l’audio du système.",
     "meetingStartFailed": "Impossible de démarrer la réunion. Vérifiez le microphone et les autorisations audio.",
@@ -311,6 +315,15 @@
       "volume": {
         "title": "Volume",
         "description": "Ajuster le volume du signal sonore"
+      },
+      "mediaDuringDictation": {
+        "title": "Médias pendant la dictée",
+        "description": "Met en pause les médias en cours ou baisse le volume des autres apps pendant la dictée, puis les rétablit après le collage. Jamais actif pendant l’enregistrement d’une réunion.",
+        "options": {
+          "off": "Désactivé",
+          "pause": "Mettre en pause",
+          "lower_volume": "Baisser le volume"
+        }
       }
     },
     "advanced": {
@@ -466,6 +479,11 @@
         "label": "Transcription en direct des réunions",
         "description": "Affiche le texte de la réunion pendant l’enregistrement. Il est produit sur ce Mac par le modèle local, jamais dans le cloud.",
         "descriptionWindows": "Affiche le texte de la réunion pendant l’enregistrement. Il est produit sur ce PC par le modèle local, jamais dans le cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Alertes en réunion muette",
+        "description": "Pendant l’enregistrement d’une réunion, « Couper le son de la réunion » dans la barre des menus rend l’appel muet et Murmur continue de l’enregistrer. Couper le son rend muettes toutes les apps du Mac, pas seulement l’appel. Quand quelqu’un prononce l’un de ces mots, par exemple votre prénom, une notification propose de rétablir le son. Séparez les mots par des virgules. Nécessite la transcription en direct des réunions.",
+        "placeholder": "Votre prénom, un sujet"
       },
       "meetingOnDevice": {
         "label": "Transcription des réunions sur l’appareil",
@@ -710,13 +728,14 @@
       },
       "style": {
         "title": "Style de dictée",
-        "description": "Formel : ponctuation complète et tournures écrites. Normal : un peu moins de ponctuation, vos mots restent les vôtres. Détendu : plus relâché, comme un message à un ami.",
+        "description": "Formel : ponctuation complète et tournures écrites. Normal : un peu moins de ponctuation, vos mots restent les vôtres. Détendu : plus relâché, comme un message à un ami. Prompt : structure les demandes longues pour un assistant IA en objectif, contraintes, critères de fin et questions ouvertes.",
         "cleanupOff": "Les styles s’appliquent seulement quand le nettoyage est activé.",
         "error": "Impossible de changer le style de dictée.",
         "options": {
           "formal": "Formel",
           "normal": "Normal",
-          "casual": "Détendu"
+          "casual": "Détendu",
+          "prompt": "Prompt"
         }
       },
       "learnWords": {
@@ -731,11 +750,15 @@
       },
       "windowNames": {
         "title": "Contexte de la fenêtre active",
-        "description": "Au début de la dictée, Murmur lit le texte de la fenêtre au premier plan via l’Accessibilité et envoie au nettoyage les noms qu’il y trouve, pour bien les orthographier. Il envoie aussi un court extrait du texte autour du curseur. Rien n’est conservé. Les champs de mot de passe et les gestionnaires de mots de passe ne sont jamais lus."
+        "description": "Au début de la dictée, Murmur lit le texte de la fenêtre au premier plan via l’Accessibilité et envoie au nettoyage les noms qu’il y trouve, pour bien les orthographier. Il envoie aussi un court extrait du texte autour du curseur. Avec la transcription locale sur un Mac avec puce Apple, le modèle de ce Mac guette aussi les termes peu courants visibles dans la fenêtre. Rien n’est conservé. Les champs de mot de passe et les gestionnaires de mots de passe ne sont jamais lus."
       },
       "whisperMode": {
         "title": "Mode chuchotement",
         "description": "Augmente encore la sensibilité pour une voix très basse et signale au nettoyage IA que la parole peut être faible. Le silence et le bruit de fond ne sont jamais amplifiés."
+      },
+      "voiceCommands": {
+        "title": "Commandes vocales",
+        "description": "Exécute des phrases courtes isolées comme « défiler vers le bas » ou « revenir en arrière » dans l’application au premier plan au lieu de les coller. En anglais et en français uniquement ; non enregistrées dans l’historique."
       },
       "engine": {
         "local": {
