@@ -14,6 +14,7 @@
     "allow-copy-meeting-notice",
     "allow-open-meeting-notice",
     "allow-fit-copy-notice",
-    "allow-restore-cancelled-dictation"
+    "allow-restore-cancelled-dictation",
+    "allow-set-meeting-sound-muted"
   ]
 }

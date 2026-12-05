@@ -106,6 +106,8 @@ impl MeetingsManager {
         let runtime = Arc::new(Mutex::new(MeetingRuntime::Idle));
         let emitter = app.clone();
         app.manage(Arc::new(live::Live::new(Box::new(move |update| {
+            #[cfg(target_os = "macos")]
+            super::mute::heard(&emitter, &update.appended);
             if let Err(error) = update.emit(&emitter) {
                 error!("Failed to emit the live transcript: {error}");
             }

@@ -46,6 +46,8 @@
     "overlayCancelled": "Dictée annulée",
     "overlayConfirmCancel": "Appuyez encore sur {{shortcut}} pour annuler",
     "overlayRestore": "Restaurer",
+    "overlayWordHeard": "Quelqu’un a dit « {{word}} »",
+    "overlayUnmute": "Rétablir le son",
     "restoreCancelled": "Restaurer la dictée annulée ({{duration}})",
     "callRecordQuestion": "Enregistrer cette réunion ?",
     "callRecord": "Enregistrer",
@@ -59,6 +61,8 @@
     "liveOthers": "Les autres",
     "startMeeting": "Démarrer une réunion",
     "stopMeeting": "Arrêter la réunion",
+    "muteMeetingSound": "Couper le son de la réunion",
+    "unmuteMeetingSound": "Rétablir le son de la réunion",
     "meetingSystemAudioUnavailable": "L’audio du système n’est pas disponible : la réunion n’enregistre que votre microphone.",
     "meetingMicrophoneUnavailable": "Le microphone n’est pas disponible : la réunion n’enregistre que l’audio du système.",
     "meetingStartFailed": "Impossible de démarrer la réunion. Vérifiez le microphone et les autorisations audio.",
@@ -471,6 +475,11 @@
         "label": "Transcription en direct des réunions",
         "description": "Affiche le texte de la réunion pendant l’enregistrement. Il est produit sur ce Mac par le modèle local, jamais dans le cloud.",
         "descriptionWindows": "Affiche le texte de la réunion pendant l’enregistrement. Il est produit sur ce PC par le modèle local, jamais dans le cloud."
+      },
+      "meetingAlertWords": {
+        "label": "Alertes en réunion muette",
+        "description": "Pendant l’enregistrement d’une réunion, « Couper le son de la réunion » dans la barre des menus rend l’appel muet et Murmur continue de l’enregistrer. Couper le son rend muettes toutes les apps du Mac, pas seulement l’appel. Quand quelqu’un prononce l’un de ces mots, par exemple votre prénom, une notification propose de rétablir le son. Séparez les mots par des virgules. Nécessite la transcription en direct des réunions.",
+        "placeholder": "Votre prénom, un sujet"
       },
       "meetingOnDevice": {
         "label": "Transcription des réunions sur l’appareil",

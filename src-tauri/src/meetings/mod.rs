@@ -41,6 +41,8 @@ pub mod import_audio;
 pub mod live;
 pub mod merge;
 pub mod models;
+#[cfg(target_os = "macos")]
+pub mod mute;
 pub mod offline;
 pub mod open_panel;
 pub mod paths;
@@ -124,6 +126,9 @@ pub const PREVIOUS_DEFAULT_BINDING: &str = "ctrl+option+command+m";
 #[cfg(target_os = "windows")]
 pub const DEFAULT_BINDING: &str = "alt+shift+m";
 pub const TRAY_ITEM_ID: &str = "meeting_toggle";
+/// Mutes or unmutes the sound of the meeting recording.
+#[cfg(target_os = "macos")]
+pub const MUTE_TRAY_ITEM_ID: &str = "meeting_mute";
 
 /// Sent whenever a meeting starts or stops.
 #[derive(Serialize, Debug, Clone, Type, Event)]
@@ -159,6 +164,9 @@ pub struct MeetingCapabilities {
     pub analysis: AnalysisSupport,
     /// Telling that a call started, for the call prompt.
     pub call_detection: bool,
+    /// Muting a recorded call's sound, with alerts when the remote side says
+    /// an alert word: a Mac with system audio and the live transcript.
+    pub mute_with_alerts: bool,
 }
 
 /// Recorded meetings wait here and are processed one at a time, in order.

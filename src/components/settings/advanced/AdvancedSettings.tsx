@@ -12,6 +12,7 @@ import { MeetingsAudioRetention } from "../MeetingsAudioRetention";
 import { MeetingCallPrompt } from "../MeetingCallPrompt";
 import { McpAccess } from "../McpAccess";
 import { MeetingLiveTranscript } from "../MeetingLiveTranscript";
+import { MeetingAlertWords } from "../MeetingAlertWords";
 import { MeetingOnDevice } from "../MeetingOnDevice";
 import { useSettings } from "../../../hooks/useSettings";
 import { LazyStreamClose } from "../LazyStreamClose";
@@ -36,6 +37,7 @@ export const AdvancedSettings: React.FC = () => {
         <MeetingsToggle grouped={true} />
         {meetingsEnabled && <MeetingCallPrompt />}
         {meetingsEnabled && <MeetingLiveTranscript />}
+        {meetingsEnabled && <MeetingAlertWords />}
         {meetingsEnabled && <MeetingOnDevice />}
         {meetingsEnabled && <MeetingsAudioRetention />}
       </SettingsGroup>

@@ -330,6 +330,8 @@ const settingUpdaters: {
     commands.changeMcpIncludeDictationsSetting(value as boolean),
   meeting_live_transcript: (value) =>
     commands.changeMeetingLiveTranscriptSetting(value as boolean),
+  meeting_alert_words: (value) =>
+    commands.changeMeetingAlertWordsSetting(value as string[]),
   meeting_on_device: (value) =>
     commands.changeMeetingOnDeviceSetting(value as boolean),
   transcription_engine: (value) =>

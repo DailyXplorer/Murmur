@@ -67,6 +67,7 @@ export const RESPONSES: Record<string, unknown> = {
     analysis,
     system_audio: systemAudio,
     call_detection: callDetection,
+    mute_with_alerts: callDetection && !windows,
   },
   get_meeting_runtime: MEETING_RUNTIME,
   get_system_audio_permission: systemAudioPermission,

@@ -46,6 +46,8 @@
     "overlayCancelled": "Ditado cancelado",
     "overlayConfirmCancel": "Pressione {{shortcut}} novamente para cancelar",
     "overlayRestore": "Restaurar",
+    "overlayWordHeard": "Alguém disse “{{word}}”",
+    "overlayUnmute": "Reativar o som",
     "restoreCancelled": "Restaurar o ditado cancelado ({{duration}})",
     "callRecordQuestion": "Gravar esta reunião?",
     "callRecord": "Gravar",
@@ -59,6 +61,8 @@
     "liveOthers": "Os outros",
     "startMeeting": "Iniciar reunião",
     "stopMeeting": "Parar reunião",
+    "muteMeetingSound": "Silenciar a reunião",
+    "unmuteMeetingSound": "Reativar o som da reunião",
     "meetingSystemAudioUnavailable": "O áudio do sistema não está disponível, então a reunião grava apenas o microfone.",
     "meetingMicrophoneUnavailable": "O microfone não está disponível, então a reunião grava apenas o áudio do sistema.",
     "meetingStartFailed": "Não foi possível iniciar a reunião. Verifique o microfone e as permissões de áudio.",
@@ -471,6 +475,11 @@
         "label": "Transcrição ao vivo das reuniões",
         "description": "Mostra o texto da reunião enquanto você grava. Ele é feito neste Mac pelo modelo local, nunca na nuvem.",
         "descriptionWindows": "Mostra o texto da reunião enquanto você grava. Ele é feito neste PC pelo modelo local, nunca na nuvem."
+      },
+      "meetingAlertWords": {
+        "label": "Alertas em reunião silenciada",
+        "description": "Enquanto uma reunião é gravada, “Silenciar a reunião” na barra de menus silencia a chamada e o Murmur continua a gravá-la. Silenciar desativa o som de todas as apps do Mac, não só da chamada. Quando alguém diz uma destas palavras, como o seu nome, um aviso propõe reativar o som. Separe as palavras com vírgulas. Requer a transcrição ao vivo das reuniões.",
+        "placeholder": "O seu nome, um assunto"
       },
       "meetingOnDevice": {
         "label": "Transcrição das reuniões no dispositivo",

@@ -1336,6 +1336,29 @@ async changeMeetingLiveTranscriptSetting(enabled: boolean) : Promise<Result<null
 }
 },
 /**
+ * Applies at once, to the meeting recording too.
+ */
+async changeMeetingAlertWordsSetting(words: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_meeting_alert_words_setting", { words }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
+ * Mutes or unmutes the sound of the meeting recording, which goes on
+ * capturing it. A Mac only.
+ */
+async setMeetingSoundMuted(muted: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_meeting_sound_muted", { muted }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+/**
  * Applies from the next meeting processed: one being transcribed goes on
  * as it started.
  */
@@ -1496,6 +1519,12 @@ meeting_call_prompt?: boolean;
  * local model is ready.
  */
 meeting_live_transcript?: boolean; 
+/**
+ * While a meeting's sound is muted, the live transcript of the remote
+ * side is watched for these: the user's name and a few words. A Mac
+ * only, as the mute is.
+ */
+meeting_alert_words?: string[]; 
 /**
  * Transcribes meetings on this Mac when the local model is ready, so
  * their audio is not uploaded. Off: Codex transcribes them.
@@ -1925,7 +1954,12 @@ analysis: AnalysisSupport;
 /**
  * Telling that a call started, for the call prompt.
  */
-call_detection: boolean }
+call_detection: boolean; 
+/**
+ * Muting a recorded call's sound, with alerts when the remote side says
+ * an alert word: a Mac with system audio and the live transcript.
+ */
+mute_with_alerts: boolean }
 /**
  * Which sources a meeting records. Without system audio support (before
  * macOS 14.4, or on Intel) every mode records the microphone only; the

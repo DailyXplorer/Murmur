@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::meetings::coordinator::MeetingRuntime;
@@ -298,6 +298,9 @@ pub fn get_meeting_capabilities() -> MeetingCapabilities {
         system_audio: meetings::capture::system::support(),
         analysis: meetings::helper::support(),
         call_detection: meetings::call_watch::supported(),
+        mute_with_alerts: cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && meetings::capture::system::support()
+                == meetings::capture::system::SystemAudioSupport::Available,
     }
 }
 
@@ -464,6 +467,57 @@ pub fn change_meeting_live_transcript_setting(app: AppHandle, enabled: bool) -> 
     Ok(())
 }
 
+/// How many alert words a muted meeting watches for, and how long each is.
+const MAX_ALERT_WORDS: usize = 20;
+const MAX_ALERT_WORD_CHARS: usize = 50;
+
+/// The alert words as kept: spaces collapsed, blank, too long and repeated
+/// ones (whatever their case) dropped, the first `MAX_ALERT_WORDS` kept.
+fn clean_alert_words(words: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    words
+        .into_iter()
+        .map(|word| word.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|word| !word.is_empty() && word.chars().count() <= MAX_ALERT_WORD_CHARS)
+        .filter(|word| seen.insert(word.to_lowercase()))
+        .take(MAX_ALERT_WORDS)
+        .collect()
+}
+
+/// Applies at once, to the meeting recording too.
+#[tauri::command]
+#[specta::specta]
+pub fn change_meeting_alert_words_setting(
+    app: AppHandle,
+    words: Vec<String>,
+) -> Result<(), String> {
+    let words = clean_alert_words(words);
+    update_settings(&app, |settings| settings.meeting_alert_words = words);
+    // The list kept can be shorter than the one sent: the page reads it back.
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({"setting": "meeting_alert_words"}),
+    );
+    Ok(())
+}
+
+/// Mutes or unmutes the sound of the meeting recording, which goes on
+/// capturing it. A Mac only.
+#[tauri::command]
+#[specta::specta]
+pub fn set_meeting_sound_muted(app: AppHandle, muted: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return meetings::mute::set(&app, muted);
+    #[cfg(target_os = "windows")]
+    {
+        let _ = app;
+        if muted {
+            return Err("Muting a meeting's sound needs macOS".to_string());
+        }
+        Ok(())
+    }
+}
+
 /// Applies from the next meeting processed: one being transcribed goes on
 /// as it started.
 #[tauri::command]
@@ -533,7 +587,10 @@ pub async fn get_meetings_storage(app: AppHandle) -> Result<MeetingsStorage, Str
 
 #[cfg(test)]
 mod tests {
-    use super::{page_limit, toggle_meetings, with_capture_mode, MeetingShortcutChange};
+    use super::{
+        clean_alert_words, page_limit, toggle_meetings, with_capture_mode, MeetingShortcutChange,
+        MAX_ALERT_WORDS,
+    };
     use crate::meetings::live::PASTE_BINDING_ID;
     use crate::meetings::{BINDING_ID, DEFAULT_BINDING};
     use crate::settings::{get_default_settings, AppSettings, MeetingCaptureMode};
@@ -746,5 +803,23 @@ mod tests {
         assert_eq!(changed, ["meeting_capture_mode"]);
         assert_eq!(after["meeting_capture_mode"], "system_only");
         assert_eq!(before.len(), after.len());
+    }
+
+    #[test]
+    fn alert_words_are_kept_tidy_and_few() {
+        let words = |list: &[&str]| list.iter().map(|word| word.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            clean_alert_words(words(&[
+                "  Jane   Doe ",
+                "",
+                "   ",
+                "jane doe",
+                "budget",
+                &"x".repeat(51)
+            ])),
+            words(&["Jane Doe", "budget"])
+        );
+        let many: Vec<String> = (0..30).map(|n| format!("word{n}")).collect();
+        assert_eq!(clean_alert_words(many).len(), MAX_ALERT_WORDS);
     }
 }

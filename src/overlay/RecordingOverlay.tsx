@@ -1,6 +1,7 @@
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { SpeakerHighIcon } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { emitTo, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import React, {
   useEffect,
@@ -44,6 +45,7 @@ type View =
   | { kind: "copy"; labels: CopyLabels; copied: boolean }
   | { kind: "warning"; message: string }
   | { kind: "cancelled"; labels: CancelledLabels }
+  | { kind: "wordAlert"; labels: WordAlertLabels }
   | {
       kind: "meetingNotice";
       labels: MeetingNoticeLabels;
@@ -89,6 +91,12 @@ interface CopyLabels {
 interface CancelledLabels {
   note: string;
   restore: string;
+}
+
+/** Payload of `show-overlay-word-alert`, from `overlay::WordAlertLabels`. */
+interface WordAlertLabels {
+  note: string;
+  unmute: string;
 }
 
 /** Ticks once a second while a meeting records. */
@@ -282,6 +290,13 @@ const RecordingOverlay: React.FC = () => {
       refreshPosition();
     }).then(storeUnlistener, () => undefined);
 
+    // Someone said an alert word on the muted meeting: Unmute brings its
+    // sound back.
+    void listen<WordAlertLabels>("show-overlay-word-alert", (event) => {
+      setView({ kind: "wordAlert", labels: event.payload });
+      refreshPosition();
+    }).then(storeUnlistener, () => undefined);
+
     const hideListener = listen("hide-overlay", () => {
       setView({ kind: "hidden" });
     }).then(storeUnlistener);
@@ -357,6 +372,7 @@ const RecordingOverlay: React.FC = () => {
     view.kind === "copy" ||
     view.kind === "warning" ||
     view.kind === "cancelled" ||
+    view.kind === "wordAlert" ||
     view.kind === "meetingNotice"
       ? view
       : null;
@@ -578,6 +594,46 @@ const RecordingOverlay: React.FC = () => {
               />
               <span id={`${noticeId}-action`} className="ov-copy-label">
                 {view.labels.restore}
+              </span>
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  if (view.kind === "wordAlert") {
+    const unmute = () => {
+      void commands
+        .setMeetingSoundMuted(false)
+        .then((result) => {
+          if (result.status === "error") throw new Error(result.error);
+        })
+        .catch((error: unknown) => {
+          console.warn("Unmuting the meeting failed:", error);
+        });
+    };
+    // The overlay never takes the focus: a status region reads the alert out.
+    return (
+      <div className={`ov-stage ${position}`} role="status">
+        <button
+          ref={setPill}
+          type="button"
+          dir="auto"
+          className="ov-capsule ov-copy"
+          aria-labelledby={`${noticeId}-action`}
+          aria-describedby={`${noticeId}-note`}
+          onClick={unmute}
+        >
+          <span ref={noticeBodyRef} className="ov-copy-body">
+            <Glyph kind="ring" />
+            <span id={`${noticeId}-note`} className="ov-copy-note">
+              {view.labels.note}
+            </span>
+            <span className="ov-copy-action">
+              <SpeakerHighIcon size={14} weight="bold" aria-hidden="true" />
+              <span id={`${noticeId}-action`} className="ov-copy-label">
+                {view.labels.unmute}
               </span>
             </span>
           </span>

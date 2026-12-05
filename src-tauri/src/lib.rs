@@ -233,6 +233,10 @@ fn initialize_core_logic(app_handle: &AppHandle) {
             meetings::TRAY_ITEM_ID => {
                 meetings::request_toggle(app);
             }
+            #[cfg(target_os = "macos")]
+            meetings::MUTE_TRAY_ITEM_ID => {
+                meetings::mute::toggle(app);
+            }
             "cancel" => {
                 if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
                     coordinator.send_cancel();
@@ -475,6 +479,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             overlay::fit_call_prompt,
             overlay::get_call_prompt,
             commands::meetings::change_meeting_live_transcript_setting,
+            commands::meetings::change_meeting_alert_words_setting,
+            commands::meetings::set_meeting_sound_muted,
             commands::meetings::change_meeting_on_device_setting,
             commands::meetings::get_live_transcript,
         ])
