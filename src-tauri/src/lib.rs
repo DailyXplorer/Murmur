@@ -626,6 +626,10 @@ pub fn run(cli_args: CliArgs) {
                 let app_handle = app.handle().clone();
                 let transcription_manager = Arc::new(TranscriptionManager::new(&app_handle));
                 app_handle.manage(transcription_manager);
+                // The file routes like a dictation: to the local model when
+                // it is chosen and ready, never to the cloud for lack of it.
+                local_models::init_headless(&app_handle);
+                let scratch = engine::local::init_headless(&app_handle);
 
                 let handle = app_handle.clone();
                 let args = cli_args.clone();
@@ -635,6 +639,9 @@ pub fn run(cli_args: CliArgs) {
                         .state::<Arc<TranscriptionManager>>()
                         .inner()
                         .shutdown();
+                    if let Some(scratch) = scratch {
+                        let _ = std::fs::remove_dir_all(scratch);
+                    }
                     settings::flush_pending_save(&handle);
                     use std::io::Write;
                     let _ = std::io::stdout().flush();

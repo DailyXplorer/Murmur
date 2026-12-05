@@ -21,7 +21,7 @@ mod pinned;
 pub mod verify;
 
 pub use crate::meetings::helper::AnalysisSupport;
-pub use app::{init, switch_if_asked};
+pub use app::{init, init_headless, switch_if_asked};
 
 use serde::Serialize;
 use specta::Type;

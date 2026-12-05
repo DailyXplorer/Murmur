@@ -168,11 +168,24 @@ fn models_dir(app_data: &Path) -> PathBuf {
 
 /// Registers the models as app state, before meetings, which use them.
 pub fn init(app: &AppHandle) {
+    if let Some(models) = register(app) {
+        models.resume_on_launch(get_settings(app).local_model_download_wanted);
+    }
+}
+
+/// Registers the models as they are on disk for `--transcribe-file`, which
+/// must not start a download, an upgrade or a compile: a one-shot command
+/// reads what is ready and leaves the rest to the app.
+pub fn init_headless(app: &AppHandle) {
+    register(app);
+}
+
+fn register(app: &AppHandle) -> Option<Arc<LocalModels>> {
     let app_data = match app.path().app_data_dir() {
         Ok(dir) => dir,
         Err(error) => {
             log::error!("Local models are unavailable: {error}");
-            return;
+            return None;
         }
     };
     #[cfg(target_os = "windows")]
@@ -190,6 +203,6 @@ pub fn init(app: &AppHandle) {
         manifest::HUGGING_FACE.to_string(),
         Arc::new(AppHost { app: app.clone() }),
     );
-    models.resume_on_launch(get_settings(app).local_model_download_wanted);
-    app.manage(models);
+    app.manage(models.clone());
+    Some(models)
 }
