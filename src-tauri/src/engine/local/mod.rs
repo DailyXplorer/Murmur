@@ -27,6 +27,7 @@ use crate::ProcessingOperation;
 use boost::BoostTerms;
 use seams::join;
 use session::{Heard, Runtime, Session};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -251,19 +252,18 @@ fn padded(piece: &[f32]) -> Vec<f32> {
 }
 
 #[cfg(target_arch = "aarch64")]
-fn runtime(app: &AppHandle, models: &LocalModels) -> Option<Box<dyn Runtime>> {
+fn runtime(scratch: Option<PathBuf>, models: &LocalModels) -> Option<Box<dyn Runtime>> {
     let program = crate::meetings::helper::helper_path()?;
-    let scratch = app.path().app_cache_dir().ok()?.join(SCRATCH_DIR);
     Some(Box::new(fluid::FluidRuntime::new(
         program,
         models.dir().to_path_buf(),
-        scratch,
+        scratch?,
         models.subscribe(),
     )))
 }
 
 #[cfg(not(target_arch = "aarch64"))]
-fn runtime(_app: &AppHandle, models: &LocalModels) -> Option<Box<dyn Runtime>> {
+fn runtime(_scratch: Option<PathBuf>, models: &LocalModels) -> Option<Box<dyn Runtime>> {
     Some(Box::new(cpu::CpuRuntime {
         models: models.dir().to_path_buf(),
     }))
@@ -275,12 +275,51 @@ pub fn engine(
     app: &AppHandle,
     recording: Box<dyn Fn() -> bool + Send + Sync>,
 ) -> Option<LocalEngine> {
+    let scratch = app
+        .path()
+        .app_cache_dir()
+        .ok()
+        .map(|cache| cache.join(SCRATCH_DIR));
+    engine_in(app, recording, scratch)
+}
+
+/// An engine whose pieces go to `scratch` (the helper of Apple silicon names
+/// them by a counter of its own, so two processes must not share a folder).
+fn engine_in(
+    app: &AppHandle,
+    recording: Box<dyn Fn() -> bool + Send + Sync>,
+    scratch: Option<PathBuf>,
+) -> Option<LocalEngine> {
     let models = app.try_state::<Arc<LocalModels>>()?;
     Some(LocalEngine::new(
-        runtime(app, &models)?,
+        runtime(scratch, &models)?,
         MAX_PIECE,
         recording,
     ))
+}
+
+/// The pieces folder of `--transcribe-file`: its own, in the temporary
+/// folder, so a running Murmur's pieces are neither overwritten nor deleted.
+fn headless_scratch(temp: &std::path::Path, pid: u32) -> PathBuf {
+    temp.join(format!("murmur-{SCRATCH_DIR}-{pid}"))
+}
+
+/// Registers the dictation engine for `--transcribe-file`, after
+/// `local_models::init_headless`, so a file routes like a dictation: to the
+/// local model when it is chosen and ready. Returns the pieces folder to
+/// delete before the process exits.
+pub fn init_headless(app: &AppHandle) -> Option<PathBuf> {
+    let scratch = headless_scratch(&std::env::temp_dir(), std::process::id());
+    match engine_in(app, Box::new(|| false), Some(scratch.clone())) {
+        Some(engine) => {
+            app.manage(Arc::new(engine));
+            Some(scratch)
+        }
+        None => {
+            log::warn!("Local transcription is unavailable in this build");
+            None
+        }
+    }
 }
 
 /// Registers the dictation engine, after the local models. Pieces an
@@ -319,6 +358,18 @@ mod tests {
     use crate::OperationId;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use std::sync::Mutex;
+
+    #[test]
+    fn transcribe_file_never_shares_the_pieces_folder_of_a_running_app() {
+        let temp = std::path::Path::new("/tmp");
+        let headless = headless_scratch(temp, 4242);
+        assert_eq!(headless, temp.join("murmur-local-stt-4242"));
+        assert_ne!(headless, headless_scratch(temp, 4243));
+        assert_ne!(
+            headless.file_name(),
+            Some(std::ffi::OsStr::new(SCRATCH_DIR))
+        );
+    }
 
     #[test]
     fn pieces_left_by_an_earlier_run_are_deleted() {
