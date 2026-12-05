@@ -5,9 +5,9 @@
 //! read.
 
 use super::diff::{self, Correction};
+use super::gate::Ticket;
 use log::debug;
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -22,17 +22,9 @@ const MID_WATCH_SETTLE_POLLS: u32 = 4;
 /// Larger fields (whole documents) are skipped so polling stays lightweight.
 const MAX_FIELD_CHARS: usize = 100_000;
 
-static GENERATION: AtomicU64 = AtomicU64::new(0);
-
-/// Ends the current watch. The next dictation calls this before it starts,
-/// so its own paste is never mistaken for a user edit.
-pub fn stop_observing() {
-    GENERATION.fetch_add(1, Ordering::AcqRel);
-}
-
 /// Starts watching the focused field after `inserted` was pasted into it.
-pub fn watch_pasted_text(app: &AppHandle, inserted: String) {
-    let generation = GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+/// `ticket` was issued by the gate; the watch ends when it stops being current.
+pub(super) fn watch_pasted_text(app: &AppHandle, inserted: String, ticket: Ticket) {
     let app = app.clone();
     std::thread::spawn(move || {
         let Some(fields) = platform_fields() else {
@@ -46,9 +38,9 @@ pub fn watch_pasted_text(app: &AppHandle, inserted: String) {
                 poll_interval: POLL_INTERVAL,
                 watch_window: WATCH_WINDOW,
             },
-            || GENERATION.load(Ordering::Acquire) == generation,
+            || super::is_watching(&ticket),
             |corrections| {
-                super::record_corrections(&app, corrections);
+                super::record_corrections(&app, &ticket, corrections);
             },
         );
     });
@@ -65,6 +57,9 @@ pub(super) struct WatchConfig {
 /// exposes them.
 pub(super) trait Fields {
     type Field;
+    /// Whether `text` turns every line break into `\n`, in which case the
+    /// pasted text is compared the same way.
+    const NORMALIZES_LINE_BREAKS: bool = false;
     /// The keyboard focus of the frontmost app, unless it is a password
     /// field or the app is Murmur or a password manager.
     fn focused(&self) -> Option<Self::Field>;
@@ -84,19 +79,36 @@ pub(super) fn watch_with<F: Fields>(
     mut is_current: impl FnMut() -> bool,
     mut on_corrections: impl FnMut(Vec<Correction>),
 ) {
+    if !is_current() {
+        return;
+    }
+    // The field focused right after the paste is the paste target; one the
+    // user moves to during the settle delay is never watched.
+    let Some(field) = fields.focused() else {
+        debug!("Correction watch: no readable text field focused");
+        return;
+    };
     if !config.settle_delay.is_zero() {
         std::thread::sleep(config.settle_delay);
     }
     if !is_current() {
         return;
     }
-    let Some(field) = fields.focused() else {
-        debug!("Correction watch: no readable text field focused");
+    if !fields
+        .focused()
+        .is_some_and(|focused| fields.same(&focused, &field))
+    {
+        debug!("Correction watch: focus left the pasted field");
         return;
-    };
+    }
     let Some(before) = fields.text(&field, MAX_FIELD_CHARS) else {
         debug!("Correction watch: focused field text unavailable");
         return;
+    };
+    let inserted = if F::NORMALIZES_LINE_BREAKS {
+        normalize_line_breaks(inserted)
+    } else {
+        inserted.to_string()
     };
     let trimmed = inserted.trim();
     if trimmed.is_empty() || !before.contains(trimmed) {
@@ -110,6 +122,8 @@ pub(super) fn watch_with<F: Fields>(
     let started = Instant::now();
     let mut still_focused = true;
     let mut stable = initial_span.to_string();
+    // The last readable, non-empty span: what the user left in the field.
+    let mut latest = stable.clone();
     let mut previous: Option<String> = None;
     let mut unchanged_polls: u32 = 0;
     let mut last_reviewed = trimmed.to_string();
@@ -132,6 +146,7 @@ pub(super) fn watch_with<F: Fields>(
             Some(span) if !span.trim().is_empty() => span.to_string(),
             _ => break,
         };
+        latest.clone_from(&span);
         if previous.as_deref() == Some(span.as_str()) {
             unchanged_polls = unchanged_polls.saturating_add(1);
             stable.clone_from(&span);
@@ -139,6 +154,7 @@ pub(super) fn watch_with<F: Fields>(
                 flush_settled(
                     trimmed,
                     &stable,
+                    None,
                     &mut last_reviewed,
                     &mut recorded,
                     &mut on_corrections,
@@ -150,18 +166,28 @@ pub(super) fn watch_with<F: Fields>(
         }
     }
 
+    // A fix the user undid after it settled is not one: only the words the
+    // field still holds count. A field cleared (a message sent) keeps the
+    // last text it showed.
     flush_settled(
         trimmed,
         &stable,
+        Some(&latest),
         &mut last_reviewed,
         &mut recorded,
         &mut on_corrections,
     );
 }
 
+/// Line breaks as the Windows field reader returns them.
+pub(super) fn normalize_line_breaks(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 fn flush_settled(
     inserted: &str,
     stable: &str,
+    still_in: Option<&str>,
     last_reviewed: &mut String,
     recorded: &mut HashSet<(String, String)>,
     on_corrections: &mut impl FnMut(Vec<Correction>),
@@ -174,6 +200,9 @@ fn flush_settled(
         Ok(corrections) => {
             let fresh: Vec<Correction> = corrections
                 .into_iter()
+                .filter(|correction| {
+                    still_in.is_none_or(|text| diff::contains_word(text, &correction.word))
+                })
                 .filter(|correction| {
                     recorded.insert((correction.heard_as.to_lowercase(), correction.word.clone()))
                 })
@@ -226,6 +255,7 @@ fn platform_fields() -> Option<crate::uia::Automation> {
 #[cfg(target_os = "windows")]
 impl Fields for crate::uia::Automation {
     type Field = crate::uia::Element;
+    const NORMALIZES_LINE_BREAKS: bool = true;
 
     fn focused(&self) -> Option<Self::Field> {
         let app = crate::uia::frontmost_app()?;
@@ -241,8 +271,6 @@ impl Fields for crate::uia::Automation {
     /// field mid-watch is never read. Normalizes line breaks to `\n`.
     fn text(&self, field: &Self::Field, max: usize) -> Option<String> {
         let refreshed = self.refreshed(field)?;
-        refreshed
-            .text(max)
-            .map(|text| text.replace("\r\n", "\n").replace('\r', "\n"))
+        refreshed.text(max).map(|text| normalize_line_breaks(&text))
     }
 }

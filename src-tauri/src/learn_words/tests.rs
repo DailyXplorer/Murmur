@@ -1,5 +1,6 @@
-use super::diff::{edited_span, extract_corrections, Correction, Rejected};
-use super::observer::{watch_with, Fields, WatchConfig};
+use super::diff::{contains_word, edited_span, extract_corrections, Correction, Rejected};
+use super::gate::Gate;
+use super::observer::{normalize_line_breaks, watch_with, Fields, WatchConfig};
 use super::store::{CorrectionStore, REQUIRED_FIXES};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -287,7 +288,8 @@ fn watcher_reports_settled_edit_once_and_ignores_unstable_typing() {
     // Initial read, then unstable half-typed "Murmu", then 4 settled polls of "Murmur", then field cleared.
     let fields = FakeFields::new(
         vec![
-            Some(1), // initial focused
+            Some(1), // focused right after the paste
+            Some(1), // still focused after the settle delay
             Some(1),
             Some(1),
             Some(1),
@@ -345,7 +347,7 @@ fn watcher_skips_secure_or_unfocused_fields() {
 
     // Field becomes secure mid-watch (`text()` returns None)
     let fields = FakeFields::new(
-        vec![Some(1), Some(1)],
+        vec![Some(1), Some(1), Some(1)],
         vec![Some("I use Murmure".into()), None],
     );
     watch_with(
@@ -363,7 +365,7 @@ fn watcher_skips_secure_or_unfocused_fields() {
 #[test]
 fn watcher_flushes_settled_edit_when_stopped_by_next_dictation() {
     let fields = FakeFields::new(
-        vec![Some(1), Some(1), Some(1), Some(1)],
+        vec![Some(1), Some(1), Some(1), Some(1), Some(1)],
         vec![
             Some("I use Murmure".into()),  // before
             Some("I use Murmur".into()),   // poll 1
@@ -379,8 +381,9 @@ fn watcher_flushes_settled_edit_when_stopped_by_next_dictation() {
         fast_config(),
         || {
             polls += 1;
-            // initial check (1), poll 1 (2), poll 2 (3), stop before poll 3 (4)
-            polls <= 3
+            // before and after the settle delay (1, 2), poll 1 (3), poll 2 (4),
+            // stop before poll 3 (5)
+            polls <= 4
         },
         |batch| seen.extend(batch),
     );
@@ -393,4 +396,274 @@ fn watcher_flushes_settled_edit_when_stopped_by_next_dictation() {
     );
     // The 4th snapshot was never consumed because `is_current` returned false.
     assert_eq!(fields.text_sequence.borrow().len(), 1);
+}
+
+fn murmur_fix() -> Vec<Correction> {
+    vec![Correction {
+        heard_as: "Murmure".into(),
+        word: "Murmur".into(),
+    }]
+}
+
+fn watch(fields: &FakeFields, inserted: &str) -> Vec<Correction> {
+    let mut seen = Vec::new();
+    watch_with(
+        fields,
+        inserted,
+        fast_config(),
+        || true,
+        |batch| seen.extend(batch),
+    );
+    seen
+}
+
+#[test]
+fn a_watch_starting_while_learning_is_turned_off_never_runs() {
+    use std::sync::mpsc;
+    let gate = Gate::new();
+    let (checked, off_may_start) = mpsc::channel();
+    let ticket = std::thread::scope(|scope| {
+        let starting = scope.spawn(|| {
+            gate.start_watch(|| {
+                // The watch read "Suggest"; Off is clicked now.
+                checked.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(100));
+                false
+            })
+        });
+        off_may_start.recv().unwrap();
+        gate.turn_off(|| Ok::<(), ()>(())).unwrap();
+        starting.join().unwrap()
+    })
+    .expect("the watch started before Off");
+    assert!(!gate.is_watching(&ticket), "Off stops the watch it raced");
+    assert_eq!(gate.commit(&ticket, || ()), None);
+
+    // After Off, a watch does not start at all.
+    assert!(gate.start_watch(|| true).is_none());
+}
+
+#[test]
+fn a_correction_read_before_off_takes_no_effect_after_it() {
+    let gate = Gate::new();
+    let ticket = gate.start_watch(|| false).unwrap();
+    // The correction was read while Suggest was on; Off lands before it commits.
+    gate.turn_off(|| Ok::<(), ()>(())).unwrap();
+    let mut offered = false;
+    assert_eq!(gate.commit(&ticket, || offered = true), None);
+    assert!(!offered);
+}
+
+#[test]
+fn a_failed_off_save_keeps_the_watch_and_its_effects() {
+    let gate = Gate::new();
+    let ticket = gate.start_watch(|| false).unwrap();
+    assert_eq!(
+        gate.turn_off(|| Err::<(), _>("disk full")),
+        Err("disk full")
+    );
+    assert!(gate.is_watching(&ticket));
+    assert_eq!(gate.commit(&ticket, || 1), Some(1));
+}
+
+#[test]
+fn the_next_dictation_ends_the_watch_but_keeps_what_was_settled() {
+    let gate = Gate::new();
+    let ticket = gate.start_watch(|| false).unwrap();
+    gate.stop_watch();
+    assert!(!gate.is_watching(&ticket));
+    assert_eq!(gate.commit(&ticket, || 1), Some(1));
+}
+
+#[test]
+fn a_full_custom_word_list_is_an_error_and_a_known_word_is_not() {
+    let mut words: Vec<String> = (0..crate::settings::MAX_CUSTOM_WORDS)
+        .map(|index| format!("Word{index}"))
+        .collect();
+    assert_eq!(super::push_custom_word(&mut words, "Word3"), Ok(false));
+    assert!(super::push_custom_word(&mut words, "Murmur").is_err());
+    assert_eq!(words.len(), crate::settings::MAX_CUSTOM_WORDS);
+    words.pop();
+    assert_eq!(super::push_custom_word(&mut words, "Murmur"), Ok(true));
+}
+
+struct WindowsLikeFields(FakeFields);
+
+impl Fields for WindowsLikeFields {
+    type Field = u32;
+    const NORMALIZES_LINE_BREAKS: bool = true;
+
+    fn focused(&self) -> Option<u32> {
+        self.0.focused()
+    }
+
+    fn same(&self, a: &u32, b: &u32) -> bool {
+        a == b
+    }
+
+    fn text(&self, field: &u32, max: usize) -> Option<String> {
+        self.0
+            .text(field, max)
+            .map(|text| normalize_line_breaks(&text))
+    }
+}
+
+#[test]
+fn a_transcript_with_windows_line_breaks_is_found_in_the_field() {
+    let fields = WindowsLikeFields(FakeFields::new(
+        vec![Some(1); 4],
+        vec![
+            Some("I use Murmure\r\nevery day".into()),
+            Some("I use Murmur\r\nevery day".into()),
+            Some("I use Murmur\r\nevery day".into()),
+            Some(String::new()),
+        ],
+    ));
+    let mut seen = Vec::new();
+    watch_with(
+        &fields,
+        "I use Murmure\r\nevery day",
+        fast_config(),
+        || true,
+        |batch| seen.extend(batch),
+    );
+    assert_eq!(seen, murmur_fix());
+}
+
+#[test]
+fn the_same_text_twice_in_the_field_is_not_watched() {
+    let before = "I use Murmure. I use Murmure.";
+    assert_eq!(edited_span(before, "I use Murmure.", before), None);
+    let fields = FakeFields::new(
+        vec![Some(1); 5],
+        vec![
+            Some(before.into()),
+            Some("I use Murmur. I use Murmure.".into()),
+            Some("I use Murmur. I use Murmure.".into()),
+            Some(String::new()),
+        ],
+    );
+    assert!(watch(&fields, "I use Murmure.").is_empty());
+}
+
+#[test]
+fn decomposed_and_composed_accents_give_the_same_word() {
+    let composed = vec![Correction {
+        heard_as: "Caffay".into(),
+        word: "Café".into(),
+    }];
+    for edited in [
+        "I visited Café today",
+        "I visited Cafe\u{301} today",
+        "I visited Cafe\u{301}.",
+        "I visited Café.",
+    ] {
+        let inserted = if edited.ends_with('.') {
+            "I visited Caffay."
+        } else {
+            "I visited Caffay today"
+        };
+        assert_eq!(
+            extract_corrections(inserted, edited).unwrap(),
+            composed,
+            "{edited}"
+        );
+    }
+    // A mark that has no composed form stays on the word.
+    assert_eq!(
+        extract_corrections("Meet Zoe at noon", "Meet Zoe\u{308}\u{301} at noon").unwrap()[0]
+            .word
+            .chars()
+            .last(),
+        Some('\u{301}')
+    );
+}
+
+#[test]
+fn focus_moving_to_another_field_during_the_settle_delay_stops_the_watch() {
+    // Field 2 holds the same text as the field the paste went to.
+    let fields = FakeFields::new(
+        vec![Some(1), Some(2), Some(2), Some(2), Some(2)],
+        vec![
+            Some("I use Murmure".into()),
+            Some("I use Murmur".into()),
+            Some("I use Murmur".into()),
+            Some(String::new()),
+        ],
+    );
+    assert!(watch(&fields, "I use Murmure").is_empty());
+    assert_eq!(
+        fields.text_sequence.borrow().len(),
+        4,
+        "field 2 is never read"
+    );
+}
+
+#[test]
+fn a_fix_undone_before_the_watch_ends_is_not_recorded() {
+    let fields = FakeFields::new(
+        vec![Some(1), Some(1), Some(1), Some(1), Some(1), None],
+        vec![
+            Some("I use Murmure".into()),
+            Some("I use Murmur".into()),
+            Some("I use Murmur".into()),  // settled
+            Some("I use Murmure".into()), // undone, then focus leaves
+        ],
+    );
+    assert!(watch(&fields, "I use Murmure").is_empty());
+
+    // A fix still in the field when focus leaves, next to typing that has not
+    // settled, is recorded.
+    let fields = FakeFields::new(
+        vec![Some(1), Some(1), Some(1), Some(1), Some(1), None],
+        vec![
+            Some("I use Murmure".into()),
+            Some("I use Murmur".into()),
+            Some("I use Murmur".into()),
+            Some("I use Murmur dai".into()),
+        ],
+    );
+    assert_eq!(watch(&fields, "I use Murmure"), murmur_fix());
+    assert!(contains_word("Open d'Murmur's menu.", "Murmur"));
+    assert!(!contains_word("Open Murmure", "Murmur"));
+}
+
+#[test]
+fn a_word_that_could_not_be_offered_is_offered_at_the_next_fix() {
+    let mut store = CorrectionStore::default();
+    store.record(&murmur_fix(), &[]);
+    assert_eq!(store.record(&murmur_fix(), &[]), vec!["Murmur".to_string()]);
+    // The pill could not show (overlay off): nothing was delivered.
+    assert_eq!(store.due(&[]), vec!["Murmur".to_string()]);
+
+    // One more fix of anything offers it again, and fixing it again does not
+    // count it twice.
+    store.record(&murmur_fix(), &[]);
+    assert_eq!(store.due(&[]), vec!["Murmur".to_string()]);
+    assert!(store.pairs.is_empty());
+
+    store.delivered("Murmur");
+    assert!(store.due(&[]).is_empty());
+
+    // A word added or dismissed meanwhile is no longer due.
+    store.pending = vec!["Murmur".into(), "Kubernetes".into()];
+    store.dismiss("kubernetes");
+    assert_eq!(store.due(&["Murmur".into()]), Vec::<String>::new());
+}
+
+#[test]
+fn dismissing_many_words_keeps_the_first_dismissal() {
+    let mut store = CorrectionStore::default();
+    store.dismiss("Murmur");
+    for index in 0..300 {
+        store.dismiss(&format!("Word{index}"));
+    }
+    assert!(store.is_dismissed("Murmur"));
+    store.record(&murmur_fix(), &[]);
+    assert!(store.record(&murmur_fix(), &[]).is_empty());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("correction_counts.json");
+    store.save(&path).unwrap();
+    assert!(CorrectionStore::load(&path).is_dismissed("Murmur"));
 }

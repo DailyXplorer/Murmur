@@ -8,15 +8,15 @@
 //! according to `learn_words_mode`).
 
 mod diff;
+mod gate;
 mod observer;
 mod store;
 
 #[cfg(test)]
 mod tests;
 
-pub use observer::stop_observing;
-
 use diff::Correction;
+use gate::{Gate, Ticket};
 use log::{debug, warn};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -28,13 +28,43 @@ use crate::settings::{self, LearnWordsMode, MAX_CUSTOM_WORDS, MAX_CUSTOM_WORD_CH
 const STORE_FILE_NAME: &str = "correction_counts.json";
 
 static STORE: Mutex<Option<CorrectionStore>> = Mutex::new(None);
+static GATE: Gate = Gate::new();
 
 /// Starts watching the focused text field after a paste, unless learning is off.
 pub fn watch_pasted_text(app: &AppHandle, inserted: String) {
-    if settings::get_settings(app).learn_words_mode == LearnWordsMode::Off {
+    let Some(ticket) =
+        GATE.start_watch(|| settings::get_settings(app).learn_words_mode == LearnWordsMode::Off)
+    else {
         return;
+    };
+    observer::watch_pasted_text(app, inserted, ticket);
+}
+
+/// Ends the current watch. The next dictation calls this before it starts,
+/// so its own paste is never mistaken for a user edit.
+pub fn stop_observing() {
+    GATE.stop_watch();
+}
+
+fn is_watching(ticket: &Ticket) -> bool {
+    GATE.is_watching(ticket)
+}
+
+/// Saves `mode`. Turning learning Off stops the watch and any correction in
+/// flight before this returns; a failed save changes nothing and is returned.
+pub fn set_mode(app: &AppHandle, mode: LearnWordsMode) -> Result<(), String> {
+    let save = || {
+        settings::update_settings_checked(app, |value| {
+            value.learn_words_mode = mode;
+            Ok(())
+        })
+    };
+    if mode != LearnWordsMode::Off {
+        return save();
     }
-    observer::watch_pasted_text(app, inserted);
+    GATE.turn_off(save)?;
+    crate::overlay::clear_word_suggestions(app);
+    Ok(())
 }
 
 fn store_path(app: &AppHandle) -> Option<PathBuf> {
@@ -63,45 +93,63 @@ fn with_store<R>(app: &AppHandle, f: impl FnOnce(&mut CorrectionStore) -> (R, bo
     result
 }
 
-pub(super) fn record_corrections(app: &AppHandle, corrections: Vec<Correction>) {
+fn record_corrections(app: &AppHandle, ticket: &Ticket, corrections: Vec<Correction>) {
     if corrections.is_empty() {
         return;
     }
+    // Under the gate: turning Off waits for this to finish, and a correction
+    // read before Off never takes effect after it.
+    GATE.commit(ticket, || deliver_corrections(app, &corrections));
+}
+
+fn deliver_corrections(app: &AppHandle, corrections: &[Correction]) {
     let current = settings::get_settings(app);
     if current.learn_words_mode == LearnWordsMode::Off {
         return;
     }
-    let ready = with_store(app, |store| {
-        let ready = store.record(&corrections, &current.custom_words);
-        (ready, true)
+    let due = with_store(app, |store| {
+        store.record(corrections, &current.custom_words);
+        (store.due(&current.custom_words), true)
     });
-    if ready.is_empty() {
+    if due.is_empty() {
         return;
     }
     debug!(
         "Correction learning: {} word(s) reached threshold",
-        ready.len()
+        due.len()
     );
-    match current.learn_words_mode {
-        LearnWordsMode::Off => {}
-        LearnWordsMode::Suggest => {
-            for word in ready {
-                crate::overlay::show_word_suggestion(app, word);
-            }
-        }
-        LearnWordsMode::Auto => {
-            for word in ready {
-                if let Err(error) = add_custom_word(app, &word) {
+    let delivered: Vec<String> = due
+        .into_iter()
+        .filter(|word| match current.learn_words_mode {
+            LearnWordsMode::Off => false,
+            LearnWordsMode::Suggest => crate::overlay::show_word_suggestion(app, word.clone()),
+            LearnWordsMode::Auto => match add_custom_word(app, word) {
+                Ok(_) => true,
+                Err(error) => {
                     warn!("Failed to add learned custom word: {error}");
+                    false
                 }
+            },
+        })
+        .collect();
+    if !delivered.is_empty() {
+        with_store(app, |store| {
+            for word in &delivered {
+                store.delivered(word);
             }
-        }
+            ((), true)
+        });
     }
+}
+
+/// Whether learning is on, for a suggestion about to show.
+pub fn is_on(app: &AppHandle) -> bool {
+    settings::get_settings(app).learn_words_mode != LearnWordsMode::Off
 }
 
 /// Adds `word` to `custom_words` when the user accepts a suggestion (or in Auto
 /// mode). Returns `Ok(true)` if the word was added, `Ok(false)` if it was
-/// already present or the list is full.
+/// already present, and an error when the list is full.
 pub fn accept_suggestion(app: &AppHandle, word: &str) -> Result<bool, String> {
     let added = add_custom_word(app, word)?;
     with_store(app, |store| {
@@ -124,19 +172,14 @@ fn add_custom_word(app: &AppHandle, word: &str) -> Result<bool, String> {
     if normalized.is_empty() || normalized.chars().count() > MAX_CUSTOM_WORD_CHARS {
         return Err("Invalid custom word".to_string());
     }
-    let mut added = false;
-    settings::update_settings_checked(app, |value| {
-        if value.custom_words.iter().any(|known| known == &normalized)
-            || value.custom_words.len() >= MAX_CUSTOM_WORDS
-        {
-            return Ok(());
-        }
+    let added = settings::update_settings_checked(app, |value| {
         let mut next = value.custom_words.clone();
-        next.push(normalized.clone());
+        if !push_custom_word(&mut next, &normalized)? {
+            return Ok(false);
+        }
         settings::validate_custom_words(&next)?;
         value.custom_words = next;
-        added = true;
-        Ok(())
+        Ok(true)
     })?;
     if added {
         let _ = app.emit(
@@ -145,4 +188,19 @@ fn add_custom_word(app: &AppHandle, word: &str) -> Result<bool, String> {
         );
     }
     Ok(added)
+}
+
+/// Appends `word` to `words`. `Ok(false)` when it is already there; an
+/// error when the list is full, so the caller never reports a word as added.
+fn push_custom_word(words: &mut Vec<String>, word: &str) -> Result<bool, String> {
+    if words.iter().any(|known| known == word) {
+        return Ok(false);
+    }
+    if words.len() >= MAX_CUSTOM_WORDS {
+        return Err(format!(
+            "The custom word list is full ({MAX_CUSTOM_WORDS} words)"
+        ));
+    }
+    words.push(word.to_string());
+    Ok(true)
 }
