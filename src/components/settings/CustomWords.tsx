@@ -232,28 +232,34 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
         </SettingContainer>
         {customWords.length > 0 && (
           <div
-            className={`px-4 py-2 ${grouped ? "" : "rounded-lg border border-mid-gray/20"}`}
+            className={`px-4 py-3 ${grouped ? "" : "rounded-[var(--radius-container)] border border-[var(--color-border)]"}`}
           >
-            <div className="flex flex-wrap justify-start gap-1">
+            <div className="flex flex-wrap justify-start gap-1.5">
               {customWords.map((word) => (
-                <Button
+                // Drawn like an Astryx token: the whole chip removes the
+                // word, so it stays one button with one accessible name.
+                <button
                   key={word}
+                  type="button"
                   // The next chip slides in under the rest of a double
                   // click, which would remove that word too.
                   onClick={(event) => {
                     if (event.detail <= 1) handleRemoveWord(word);
                   }}
                   disabled={updating}
-                  size="chip"
-                  className="max-w-full min-w-0 gap-1"
+                  className="inline-flex h-7 max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--radius-element)] border border-[var(--color-border)] bg-[var(--color-background-muted)] ps-2.5 pe-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-border-emphasized)] hover:bg-[var(--color-overlay-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-outline-color)] disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={t("settings.advanced.customWords.remove", {
                     word,
                   })}
                   title={word}
                 >
                   <span className="min-w-0 truncate">{word}</span>
-                  <XIcon className="shrink-0" size={12} />
-                </Button>
+                  <XIcon
+                    className="shrink-0 text-[var(--color-icon-secondary)]"
+                    size={12}
+                    aria-hidden="true"
+                  />
+                </button>
               ))}
             </div>
           </div>
@@ -268,6 +274,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
           footer={
             <>
               <Button
+                variant="secondary"
                 disabled={applyingImport}
                 onClick={() => setImportPreview(null)}
               >
@@ -307,12 +314,12 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
                   )}
                 </p>
               )}
-              <div className="mt-3 max-h-56 overflow-y-auto rounded-md border border-mid-gray/20 p-2">
+              <div className="mt-3 max-h-56 overflow-y-auto ax-well p-2">
                 <div className="flex flex-wrap gap-1.5">
                   {importPreview.added.map((word) => (
                     <span
                       key={word}
-                      className="inline-flex max-w-full items-center rounded-md border border-mid-gray/20 bg-mid-gray/10 px-2.5 py-1 text-xs font-medium text-text"
+                      className="inline-flex max-w-full items-center ax-well px-2.5 py-1 text-xs font-medium text-text"
                       title={word}
                     >
                       <span className="min-w-0 truncate">{word}</span>

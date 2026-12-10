@@ -14,6 +14,7 @@ src-tauri/gen
 
 # Generated files
 src/bindings.ts
+src/styles/astryx/murmur-family.*
 src-tauri/src/catalog/catalog.json
 src-tauri/src/meetings/soak-report.md
 

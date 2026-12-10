@@ -48,7 +48,7 @@ const Preview: React.FC<{
   return (
     <div ref={frameRef} className="flex w-full justify-center">
       <div
-        className="relative overflow-hidden rounded-lg border border-mid-gray/20"
+        className="relative overflow-hidden ax-card"
         style={{ width: side, height: side }}
       >
         {/* The card is drawn at its real size and scaled down for the

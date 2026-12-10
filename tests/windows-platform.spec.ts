@@ -469,7 +469,7 @@ test("leaves a gap between the logo divider and the first tab on Windows", async
   page,
 }) => {
   await page.goto("/tests/fixtures/settings-pages.html?platform=windows");
-  const tabs = page.locator("nav > div").first();
+  const tabs = page.locator("nav > div:nth-child(2)");
   // The tab list's top padding (pt-2) sits between the divider and the
   // first tab, as on macOS. It was missing on Windows, so the active tab
   // touched the divider.

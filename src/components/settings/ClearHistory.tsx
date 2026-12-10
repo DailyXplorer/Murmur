@@ -56,7 +56,11 @@ export const ClearHistory: React.FC<ClearHistoryProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button disabled={clearing} onClick={() => setOpen(false)}>
+            <Button
+              variant="secondary"
+              disabled={clearing}
+              onClick={() => setOpen(false)}
+            >
               {t("meetings.cancel")}
             </Button>
             <Button

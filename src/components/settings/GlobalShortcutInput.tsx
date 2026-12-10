@@ -10,6 +10,7 @@ import {
 import { useKeyNames } from "../../hooks/useKeyNames";
 import { ResetButton } from "../ui/ResetButton";
 import {
+  FIELD_INTERACTIVE_CLASSES,
   FIELD_SIZE_CLASSES,
   FIELD_SURFACE_CLASSES,
 } from "../ui/controlClasses";
@@ -387,7 +388,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
               role="status"
               aria-live="polite"
               data-control="field"
-              className={`${FIELD_SIZE_CLASSES} flex min-w-0 flex-1 items-center border-logo-primary bg-logo-primary/30`}
+              className={`${FIELD_SIZE_CLASSES} flex min-w-0 flex-1 items-center border-[var(--color-accent)] bg-[var(--color-accent-muted)] outline-2 outline-offset-2 outline-[var(--focus-outline-color)]`}
             >
               <span className="truncate">{formatCurrentKeys()}</span>
             </div>
@@ -397,7 +398,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
               aria-label={`${translatedName}: ${t("settings.general.shortcut.pressKeys")}`}
               disabled={disabled || isUpdating(`binding_${shortcutId}`)}
               data-control="field"
-              className={`${FIELD_SIZE_CLASSES} ${FIELD_SURFACE_CLASSES} min-w-0 flex-1 cursor-pointer truncate hover:border-logo-primary hover:bg-logo-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text disabled:cursor-not-allowed disabled:opacity-50`}
+              className={`${FIELD_SIZE_CLASSES} ${FIELD_SURFACE_CLASSES} min-w-0 flex-1 cursor-pointer truncate ${FIELD_INTERACTIVE_CLASSES} disabled:cursor-not-allowed disabled:opacity-50`}
               onClick={(event) => {
                 event.stopPropagation();
                 startRecording(shortcutId);

@@ -50,7 +50,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
         <div
           role="radiogroup"
           aria-label={t("settings.transcription.style.title")}
-          className="w-full divide-y divide-mid-gray/20 rounded-lg border border-mid-gray/20 bg-background"
+          className="w-full divide-y divide-mid-gray/20 ax-card"
         >
           {ONBOARDING_STYLES.map((option) => (
             <RadioOption

@@ -580,7 +580,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button onClick={() => setDiscardId(null)}>
+            <Button variant="secondary" onClick={() => setDiscardId(null)}>
               {t("meetings.discardDialog.keep")}
             </Button>
             <Button
@@ -614,7 +614,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button onClick={() => setPendingDelete(null)}>
+            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
               {t("meetings.cancel")}
             </Button>
             <Button

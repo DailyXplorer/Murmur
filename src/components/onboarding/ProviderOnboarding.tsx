@@ -130,7 +130,9 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
                   {t("onboarding.provider.continue")}
                 </Button>
               ) : signIn.phase === "waiting" ? (
-                <Button onClick={cancel}>{t("meetings.cancel")}</Button>
+                <Button variant="secondary" onClick={cancel}>
+                  {t("meetings.cancel")}
+                </Button>
               ) : (
                 <Button onClick={() => void start()}>
                   {t("onboarding.provider.start")}

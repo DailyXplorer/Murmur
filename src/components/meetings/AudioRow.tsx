@@ -75,7 +75,7 @@ export const AudioRow: React.FC<{
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button onClick={() => setPending(null)}>
+            <Button variant="secondary" onClick={() => setPending(null)}>
               {t("meetings.cancel")}
             </Button>
             <Button onClick={() => void confirm()}>

@@ -201,14 +201,14 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
           disabled={isUpdateDisabled}
           className={`transition-colors disabled:opacity-50 tabular-nums ${
             updateAvailable
-              ? "-my-0.5 rounded-full bg-background-ui px-2.5 py-0.5 font-medium text-on-accent hover:bg-background-ui-hover active:bg-background-ui-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-              : "text-text/60 hover:text-text/80"
+              ? "-my-0.5 rounded-full bg-[var(--color-accent)] px-2.5 py-0.5 font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-background-ui-hover)] active:bg-[var(--color-background-ui-active)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-outline-color)]"
+              : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
           }`}
         >
           {getUpdateStatusText()}
         </button>
       ) : (
-        <span className="text-text/60 tabular-nums">
+        <span className="tabular-nums text-[var(--color-text-secondary)]">
           {getUpdateStatusText()}
         </span>
       )}

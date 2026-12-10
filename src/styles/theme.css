@@ -1,237 +1,79 @@
-/* Murmur colors */
+/* Murmur's names for the Astryx theme's colors.
+
+   Every color comes from the Astryx theme (src/styles/murmurTheme.ts), which
+   the root `Theme` applies to <html>. Murmur's Tailwind classes keep their
+   names (`text-text`, `bg-background`, `border-mid-gray/20`,
+   `bg-background-ui`...), and each name below points at the Astryx token
+   that plays its part, so any markup still written with them follows the
+   theme, its mode and its accent.
+
+   These rules sit on :root, the element the theme's tokens are set on, so
+   `var()` resolves against them. Never redefine an Astryx token here
+   (`--color-warning`, `--color-error`, `--color-on-error`, `--color-on-accent`
+   are Astryx's own): an unlayered rule on :root would beat the theme. */
 
 :root {
-  /* Palette source of truth. Each themed color is defined once as a
-     light/dark pair; the active tokens and `data-theme` overrides below
-     reference these, so a hex value lives in exactly one place. */
-  --light-color-text: #0f0f0f;
-  --light-color-background: #fbfbfb;
-  --dark-color-text: #fbfbfb;
-  --dark-color-background: #2c2b29;
+  --color-text: var(--color-text-primary);
+  --color-background: var(--color-background-body);
+  /* Murmur's "secondary" gray, also used with an opacity for borders and
+     quiet fills (`border-mid-gray/20`, `bg-mid-gray/10`). */
+  --color-mid-gray: var(--color-text-secondary);
+  --color-slider-track: var(--color-border-emphasized);
 
-  /* Semantic status colors owned by the shared palette. */
-  --light-color-warning: #d97706;
-  --light-color-error: #dc2626;
-  --dark-color-warning: #fbbf24;
-  --dark-color-error: #f87171;
-  /* Text and icons on a solid error surface (destructive buttons). */
-  --light-color-on-error: #ffffff;
-  --dark-color-on-error: #0f0f0f;
+  /* Filled accent surfaces and their pressed states. */
+  --color-background-ui: var(--color-accent);
+  --color-background-ui-hover: color-mix(
+    in srgb,
+    var(--color-accent) 92%,
+    var(--color-on-accent)
+  );
+  --color-background-ui-active: color-mix(
+    in srgb,
+    var(--color-accent) 86%,
+    var(--color-on-accent)
+  );
+  --color-accent-text: var(--color-text-accent);
 
-  /* Pink is the original and fallback accent. `data-accent-color` overrides
-     this brand palette without touching the neutral or semantic colors. */
-  --light-color-logo-primary: #faa2ca;
-  --light-color-logo-stroke: #382731;
-  --dark-color-logo-primary: #f28cbb;
-  --dark-color-logo-stroke: #fad1ed;
-  /* The accent as text, links and focus rings: the logo color mixed with the
-     theme's text color until it reads at 4.7:1 on the page and on the 20%
-     accent tint of a selected item. Literal, like the fallbacks below, so
-     macOS 10.15 WebKit needs no color-mix(); tests/accent-contrast.spec.ts
-     checks every accent in both themes. */
-  --light-color-accent-text: #895b70;
-  --dark-color-accent-text: #f399c3;
-  /* Literal interaction colors are fallbacks for WebKit versions without
-     color-mix() (including the macOS 10.15 deployment target). */
-  --light-color-background-ui-hover-fallback: #e796bb;
-  --light-color-background-ui-active-fallback: #de90b4;
-  --dark-color-background-ui-hover-fallback: #e082ad;
-  --dark-color-background-ui-active-fallback: #d77da6;
-  /* The raster wordmark needs saturation and luminance correction as well as
-     hue rotation. The browser test samples its fill against this palette. */
+  /* The logo keeps its own palette: the wordmark is a raster recoloured
+     per accent, and its stroke is drawn darker than any UI accent. */
+  --color-logo-primary: var(--color-accent);
+  --color-logo-stroke: light-dark(#382731, #fad1ed);
+  --color-text-stroke: #f6f6f6;
   --accent-image-filter: none;
 
-  /* Tokens that do not change between light and dark */
-  --color-text-stroke: #f6f6f6;
-  --color-mid-gray: #808080;
-  /* Dark enough to remain distinct from every pastel accent in both themes. */
-  --color-slider-track: #525252;
-  /* The white knob of range sliders and toggle switches, like native macOS
-     controls, so it suits every accent colour in both themes. */
-  --knob-border: rgb(0 0 0 / 0.18);
-  --knob-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
-
-  /* Active palette — defaults to light, follows the OS via the media query
-     below, or is forced by `data-theme` (see the overrides below). */
-  --color-text: var(--light-color-text);
-  --color-background: var(--light-color-background);
-  --color-logo-primary: var(--light-color-logo-primary);
-  --color-logo-stroke: var(--light-color-logo-stroke);
-  --color-accent-text: var(--light-color-accent-text);
-  --color-warning: var(--light-color-warning);
-  --color-error: var(--light-color-error);
-  --color-on-error: var(--light-color-on-error);
-  --color-background-ui-hover-fallback: var(
-    --light-color-background-ui-hover-fallback
-  );
-  --color-background-ui-active-fallback: var(
-    --light-color-background-ui-active-fallback
-  );
-
-  /* Solid accent surfaces share the active logo color instead of introducing
-     a separate, darker palette. Interaction states stay close to the selected
-     color, while the foreground token keeps text and icons readable. */
-  --color-on-accent: #0f0f0f;
-  --color-background-ui: var(--color-logo-primary);
-  --color-background-ui-hover: var(--color-background-ui-hover-fallback);
-  --color-background-ui-active: var(--color-background-ui-active-fallback);
+  /* The white knob of the few native range inputs left (the audio player's
+     seek bar), like Astryx's slider thumb. */
+  --knob-border: var(--color-border-emphasized);
+  --knob-shadow: var(--shadow-low);
 }
 
-/* Custom properties accept unknown functions as token streams, so duplicate
-   declarations alone cannot fall back safely. Gate the enhanced mixes instead;
-   older WebKit keeps the literal values above. */
-@supports (color: color-mix(in srgb, black, white)) {
-  :root {
-    --color-background-ui-hover: color-mix(
-      in srgb,
-      var(--color-background-ui) 92%,
-      var(--color-on-accent)
-    );
-    --color-background-ui-active: color-mix(
-      in srgb,
-      var(--color-background-ui) 88%,
-      var(--color-on-accent)
-    );
-  }
-}
-
+/* The raster wordmark needs saturation and luminance correction as well as
+   hue rotation. The browser test samples its fill against the accent. */
 :root[data-accent-color="blue"] {
-  --light-color-logo-primary: #9cc7ff;
-  --light-color-logo-stroke: #27303a;
-  --dark-color-logo-primary: #80b4f4;
-  --dark-color-logo-stroke: #d1e4fa;
-  --light-color-accent-text: #566b87;
-  --dark-color-accent-text: #8abaf5;
-  --light-color-background-ui-hover-fallback: #91b8ec;
-  --light-color-background-ui-active-fallback: #8bb1e2;
-  --dark-color-background-ui-hover-fallback: #77a7e2;
-  --dark-color-background-ui-active-fallback: #72a0d9;
+  --color-logo-stroke: light-dark(#27303a, #d1e4fa);
   --accent-image-filter: hue-rotate(-105deg) saturate(104%) brightness(100.3%)
     contrast(102.4%);
 }
 
-/* The Murmur website palette: neon #6bff86 on deep green #03201d. The neon is
-   bright enough for both themes, and the deep green replaces the neutral
-   on-accent text, as on the site's buttons. */
 :root[data-accent-color="green"] {
-  --light-color-logo-primary: #6bff86;
-  --light-color-logo-stroke: #03201d;
-  --dark-color-logo-primary: #6bff86;
-  --dark-color-logo-stroke: #d9ffe1;
-  --light-color-accent-text: #377943;
-  --dark-color-accent-text: #6bff86;
-  --light-color-background-ui-hover-fallback: #63ed7e;
-  --light-color-background-ui-active-fallback: #5fe479;
-  --dark-color-background-ui-hover-fallback: #63ed7e;
-  --dark-color-background-ui-active-fallback: #5fe479;
-  --color-on-accent: #03201d;
+  --color-logo-stroke: light-dark(#03201d, #d9ffe1);
   --accent-image-filter: hue-rotate(159deg) saturate(200%) brightness(120%);
 }
 
 :root[data-accent-color="yellow"] {
-  --light-color-logo-primary: #f2d66b;
-  --light-color-logo-stroke: #383427;
-  --dark-color-logo-primary: #e4c54f;
-  --dark-color-logo-stroke: #faf1d1;
-  --light-color-accent-text: #776b39;
-  --dark-color-accent-text: #e4c54f;
-  --light-color-background-ui-hover-fallback: #e0c664;
-  --light-color-background-ui-active-fallback: #d7be60;
-  --dark-color-background-ui-hover-fallback: #d3b64a;
-  --dark-color-background-ui-active-fallback: #caaf47;
+  --color-logo-stroke: light-dark(#383427, #faf1d1);
   --accent-image-filter: hue-rotate(92deg) saturate(154%) brightness(112%)
     contrast(94%);
 }
 
 :root[data-accent-color="orange"] {
-  --light-color-logo-primary: #f9bc82;
-  --light-color-logo-stroke: #382e27;
-  --dark-color-logo-primary: #f4a964;
-  --dark-color-logo-stroke: #fae2d1;
-  --light-color-accent-text: #826447;
-  --dark-color-accent-text: #f4a964;
-  --light-color-background-ui-hover-fallback: #e6ae79;
-  --light-color-background-ui-active-fallback: #dda774;
-  --dark-color-background-ui-hover-fallback: #e29d5d;
-  --dark-color-background-ui-active-fallback: #d9975a;
+  --color-logo-stroke: light-dark(#382e27, #fae2d1);
   --accent-image-filter: hue-rotate(70deg) saturate(125%) brightness(102.5%)
     contrast(99%);
 }
 
 :root[data-accent-color="red"] {
-  --light-color-logo-primary: #f6a0a3;
-  --light-color-logo-stroke: #382827;
-  --dark-color-logo-primary: #f28c91;
-  --dark-color-logo-stroke: #fad2d1;
-  --light-color-accent-text: #895c5d;
-  --dark-color-accent-text: #f39ca0;
-  --light-color-background-ui-hover-fallback: #e49497;
-  --light-color-background-ui-active-fallback: #da8f91;
-  --dark-color-background-ui-hover-fallback: #e08287;
-  --dark-color-background-ui-active-fallback: #d77d81;
+  --color-logo-stroke: light-dark(#382827, #fad2d1);
   --accent-image-filter: hue-rotate(35deg) saturate(102%) brightness(93.7%)
     contrast(106.4%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-text: var(--dark-color-text);
-    --color-background: var(--dark-color-background);
-    --color-logo-primary: var(--dark-color-logo-primary);
-    --color-logo-stroke: var(--dark-color-logo-stroke);
-    --color-accent-text: var(--dark-color-accent-text);
-    --color-warning: var(--dark-color-warning);
-    --color-error: var(--dark-color-error);
-    --color-on-error: var(--dark-color-on-error);
-    --color-background-ui-hover-fallback: var(
-      --dark-color-background-ui-hover-fallback
-    );
-    --color-background-ui-active-fallback: var(
-      --dark-color-background-ui-active-fallback
-    );
-  }
-}
-
-/*
- * Explicit theme override, driven by the `theme` setting via
- * `document.documentElement.dataset.theme`. When set, the higher-specificity
- * attribute selectors win over the `prefers-color-scheme` media query above,
- * so a user can keep Murmur light or dark regardless of the OS setting.
- * `system` (or no attribute) leaves the OS in charge.
- *
- * Lives here (not in App.css) so every window that imports the shared palette —
- * the settings window and the recording overlay alike — honours the override.
- */
-:root[data-theme="light"] {
-  --color-text: var(--light-color-text);
-  --color-background: var(--light-color-background);
-  --color-logo-primary: var(--light-color-logo-primary);
-  --color-logo-stroke: var(--light-color-logo-stroke);
-  --color-accent-text: var(--light-color-accent-text);
-  --color-warning: var(--light-color-warning);
-  --color-error: var(--light-color-error);
-  --color-on-error: var(--light-color-on-error);
-  --color-background-ui-hover-fallback: var(
-    --light-color-background-ui-hover-fallback
-  );
-  --color-background-ui-active-fallback: var(
-    --light-color-background-ui-active-fallback
-  );
-}
-
-:root[data-theme="dark"] {
-  --color-text: var(--dark-color-text);
-  --color-background: var(--dark-color-background);
-  --color-logo-primary: var(--dark-color-logo-primary);
-  --color-logo-stroke: var(--dark-color-logo-stroke);
-  --color-accent-text: var(--dark-color-accent-text);
-  --color-warning: var(--dark-color-warning);
-  --color-error: var(--dark-color-error);
-  --color-on-error: var(--dark-color-on-error);
-  --color-background-ui-hover-fallback: var(
-    --dark-color-background-ui-hover-fallback
-  );
-  --color-background-ui-active-fallback: var(
-    --dark-color-background-ui-active-fallback
-  );
 }

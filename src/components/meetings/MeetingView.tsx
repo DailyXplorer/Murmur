@@ -110,10 +110,7 @@ const ProcessingBanner: React.FC<{
       minute: "2-digit",
     }).format(new Date(meeting.held_until_ms));
     return (
-      <div
-        role="status"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">
           {t("meetings.processing.held", { time })}
         </p>
@@ -126,10 +123,7 @@ const ProcessingBanner: React.FC<{
   // Its transcript or its summary: either way it goes on by itself.
   if (meeting.waiting_for_connection) {
     return (
-      <div
-        role="status"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">
           {t("meetings.processing.errors.offline")}
         </p>
@@ -163,10 +157,7 @@ const ProcessingBanner: React.FC<{
                 total: progress.chunks_total,
               });
     return (
-      <div
-        role="status"
-        className="space-y-2 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="space-y-2 ax-card px-4 py-3">
         <p className="text-sm">{label}</p>
         <div
           role="progressbar"
@@ -190,10 +181,7 @@ const ProcessingBanner: React.FC<{
         ? t("meetings.processing.interrupted")
         : t(`meetings.processing.errors.${meeting.error ?? "other"}`);
     return (
-      <div
-        role="alert"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="alert" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">{message}</p>
         {onRetry && (
           <Button onClick={onRetry}>
@@ -235,10 +223,7 @@ const SpeakerNotice: React.FC<{
       <LocalModelAction models={models} />
     );
   return (
-    <div
-      role="status"
-      className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-    >
+    <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
       <p className="flex-1 text-sm">{t(`meetings.speakers.${analysis}`)}</p>
       {action}
     </div>
@@ -443,7 +428,7 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
           placeholder={defaultTitle}
           onCommit={(title) => void rename(title)}
         />
-        <span className="ml-1 inline-flex rounded-md border border-mid-gray/20 px-2 py-0.5 text-xs text-mid-gray tabular-nums">
+        <span className="ml-1 inline-flex ax-well px-2 py-0.5 text-xs text-mid-gray tabular-nums">
           {formatChipDate(meeting.started_at_ms, i18n.language)}
         </span>
       </div>

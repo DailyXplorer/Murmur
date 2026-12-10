@@ -21,8 +21,9 @@ for (const locale of LOCALES) {
   }) => {
     await page.setViewportSize(DEFAULT_WINDOW);
     await page.goto(`/tests/fixtures/settings-pages.html?lang=${locale}`);
-    // The button under the sections opens the project page, not a section.
-    const sections = page.locator("nav > div").first().getByRole("button");
+    // The SideNav holds the logo, then the sections, then the footer with the
+    // button that opens the project page, not a section.
+    const sections = page.locator("nav > div:nth-child(2)").getByRole("button");
     await expect(sections.first()).toBeVisible();
     const count = await sections.count();
     expect(count).toBeGreaterThan(INSIGHTS);
