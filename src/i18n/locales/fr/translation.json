@@ -634,7 +634,7 @@
         "description": "Ajouter une espace après la transcription collée"
       },
       "recordingBuffer": {
-        "title": "Tampon d'enregistrement supplémentaire",
+        "title": "Marge d'enregistrement en plus",
         "description": "Durée minimale (en millisecondes) pendant laquelle l'enregistrement continue après le relâchement de la touche. Murmur garde déjà une courte fin adaptative : 200 ms, jusqu'à 600 ms tant que vous parlez encore. 0 = fin adaptative seulement."
       },
       "cloudStream": {

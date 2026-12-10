@@ -41,7 +41,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       tooltip={label}
       icon={children}
       variant="ghost"
-      size={resolvedSize === "control" ? "lg" : "md"}
+      size={resolvedSize === "control" ? "lg" : "sm"}
       isDisabled={disabled}
       data-control={resolvedSize === "control" ? "icon" : undefined}
       data-active={active ? "true" : undefined}

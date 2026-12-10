@@ -13,7 +13,7 @@ const openAdvanced = async (page: Page, query = "") => {
 };
 
 const onDevice = (page: Page) =>
-  page.getByRole("checkbox", { name: "On-device meeting transcript" });
+  page.getByRole("switch", { name: "On-device meeting transcript" });
 
 const bubble = async (page: Page) => {
   await page

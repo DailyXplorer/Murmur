@@ -1,4 +1,5 @@
-@import "@fontsource-variable/hubot-sans";
+/* The width axis build: same family name, plus font-stretch 75-125 %. */
+@import "@fontsource-variable/hubot-sans/wdth.css";
 
 :root {
   /* Capsule geometry. overlay.rs sizes the native window from these values
@@ -331,6 +332,9 @@
 }
 .ov-error-text {
   font-size: 12.5px;
+  /* Hubot Sans runs wider than the overlay's old face: a slightly narrow
+     cut keeps the longest error within the window's four lines. */
+  font-stretch: 90%;
   line-height: 16px;
   color: var(--ov-ink);
   text-align: start;
@@ -339,6 +343,10 @@
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* Hubot Sans's descenders reach 1px past a 16px line: the padding keeps
+     them inside the box instead of clipped (and inside the half-leading of
+     a clamped fifth line, so none of it shows). */
+  padding-block-end: 1px;
 }
 
 /* Meeting pill: the orb with its red core, and the elapsed time. The width

@@ -131,6 +131,8 @@ const textButtons = (page: Page) =>
           parent && !sticksOutOf;
           parent = parent.parentElement
         ) {
+          // Astryx's Theme wrapper is display: contents and has no box.
+          if (getComputedStyle(parent).display === "contents") continue;
           const bounds = parent.getBoundingClientRect();
           if (box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5) {
             sticksOutOf = parent.className || parent.tagName;

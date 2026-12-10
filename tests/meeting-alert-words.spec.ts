@@ -105,7 +105,7 @@ test("the bubble says how muting and the alerts work", async ({ page }) => {
 test("there is no row where the sound cannot be muted", async ({ page }) => {
   await openAdvanced(page, "?callDetection=0");
   await expect(
-    page.getByRole("checkbox", { name: "Start Hidden" }),
+    page.getByRole("switch", { name: "Start Hidden" }),
   ).toBeVisible();
   await expect(field(page)).toHaveCount(0);
 });

@@ -68,7 +68,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
           <Button disabled={saving} onClick={() => void save()}>
             {t("onboarding.provider.continue")}
           </Button>
-          <Button disabled={saving} onClick={onSkip}>
+          <Button variant="secondary" disabled={saving} onClick={onSkip}>
             {t("onboarding.provider.skip")}
           </Button>
         </div>

@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MIN_WINDOW } from "./windowSizes";
 
+// Every Astryx Button carries an empty live region of its own, for its
+// loading state; the status meant here is the one outside the buttons.
+const OWN_STATUS = '[role="status"]:not(.astryx-button [role="status"])';
+
 const fixturePath = "/tests/fixtures/provider-onboarding.html";
 const localesDir = fileURLToPath(
   new URL("../src/i18n/locales/", import.meta.url),
@@ -27,7 +31,7 @@ test("Start signs in in the browser, and Continue appears once the session is sa
   await waitForProviderStep(page);
   const step = page.getByTestId("provider-onboarding");
   const buttons = step.getByRole("button");
-  const line = step.getByRole("status");
+  const line = step.locator(OWN_STATUS);
 
   await step.getByRole("button", { name: "Start" }).click();
   await expect(buttons).toHaveText(["Cancel", "Retry"]);
@@ -79,7 +83,7 @@ test("a failed sign-in says why and brings Start back", async ({ page }) => {
   await waitForProviderStep(page);
   const step = page.getByTestId("provider-onboarding");
   const buttons = step.getByRole("button");
-  const line = step.getByRole("status");
+  const line = step.locator(OWN_STATUS);
 
   for (const [error, message] of [
     [
@@ -124,7 +128,7 @@ test("Cancel stops the sign-in under way", async ({ page }) => {
   await step.getByRole("button", { name: "Start" }).click();
   await step.getByRole("button", { name: "Cancel" }).click();
   await expect(buttons).toHaveText(["Start", "Retry"]);
-  await expect(step.getByRole("status")).toHaveText("");
+  await expect(step.locator(OWN_STATUS)).toHaveText("");
   expect(await calls(page)).toContain("cancel_chatgpt_sign_in");
 
   await step.getByRole("button", { name: "Start" }).click();
@@ -328,7 +332,7 @@ test("Retry says it is checking until the answer comes back", async ({
   await waitForProviderStep(page);
   const step = page.getByTestId("provider-onboarding");
   await step.getByRole("button", { name: "Retry" }).click();
-  const line = step.getByRole("status");
+  const line = step.locator(OWN_STATUS);
   await expect(line).toHaveText("Not signed in");
 
   const refresh = await page.evaluate(() =>
@@ -490,7 +494,7 @@ test("every locale keeps the ChatGPT buttons equal, on one row, at the minimum s
     const chatgpt = settings.transcription.chatgpt;
     const step = page.getByTestId("provider-onboarding");
     const buttons = step.getByRole("button");
-    const line = step.getByRole("status");
+    const line = step.locator(OWN_STATUS);
     await expect(buttons, locale).toHaveText([
       onboarding.provider.start,
       onboarding.provider.retry,

@@ -115,7 +115,12 @@ export const ShareDialog: React.FC<{
       contentFades={false}
       footer={
         <>
-          <Button disabled={busy !== null} onClick={() => void run("save")}>
+          {/* Copy is the main action; saving a file sits beside it. */}
+          <Button
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => void run("save")}
+          >
             {t("insights.share.save.button")}
           </Button>
           <Button disabled={busy !== null} onClick={() => void run("copy")}>

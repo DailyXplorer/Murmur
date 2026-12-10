@@ -150,6 +150,7 @@ const DoneOnboarding: React.FC<DoneOnboardingProps> = ({
           <div className="flex flex-wrap justify-center gap-2">
             {stopped && (
               <Button
+                variant="secondary"
                 onClick={(event) =>
                   void run(event, commands.downloadLocalModel)
                 }

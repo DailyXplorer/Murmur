@@ -18,7 +18,9 @@
   /* Murmur's "secondary" gray, also used with an opacity for borders and
      quiet fills (`border-mid-gray/20`, `bg-mid-gray/10`). */
   --color-mid-gray: var(--color-text-secondary);
-  --color-slider-track: var(--color-border-emphasized);
+  /* The unfilled part of a native range (the audio player's seek bar): dark
+     enough that the pastel fill beside it keeps 3:1 in both modes. */
+  --color-slider-track: #525252;
 
   /* Filled accent surfaces and their pressed states. */
   --color-background-ui: var(--color-accent);
@@ -29,7 +31,7 @@
   );
   --color-background-ui-active: color-mix(
     in srgb,
-    var(--color-accent) 86%,
+    var(--color-accent) 87%,
     var(--color-on-accent)
   );
   --color-accent-text: var(--color-text-accent);

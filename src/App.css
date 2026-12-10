@@ -64,7 +64,7 @@
 @theme {
   /* Astryx's large control (--size-element-lg), so fields, Murmur's own
      controls and Astryx buttons line up. */
-  --spacing-control: 2.25rem;
+  --spacing-control: var(--size-element-lg, 36px);
   --spacing-control-button: 10.5rem;
 }
 
@@ -222,6 +222,24 @@ input[type="range"]:disabled::-moz-range-thumb {
   .ax-menu-item:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  /* Murmur's rule for a confirm that deletes for good: filled red, not
+     Astryx's tinted destructive button (AGENTS.md, "destructive confirms
+     are red"). */
+  .murmur-destructive {
+    background-color: var(--color-error);
+    color: var(--color-on-error);
+  }
+  .murmur-destructive:hover:not([aria-disabled="true"]) {
+    background-color: color-mix(in srgb, var(--color-error) 88%, black);
+  }
+
+  /* Astryx draws a white thumb on the checked track; on Murmur's pastel
+     accents that is under 2:1. The ink drawn on the accent keeps it above
+     3:1 in both modes (tests/app.spec.ts). */
+  .astryx-switch[data-checked] .astryx-switch-thumb {
+    background-color: var(--color-on-accent);
   }
 
   /* A recessed well inside a card: code, logs, previews. */

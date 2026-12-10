@@ -111,16 +111,20 @@ test("the sidebar button sits under the sections on every page and opens the pro
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About");
 });
 
-test("a short Windows window scrolls its sidebar to the button", async ({
+test("a short Windows window keeps the button in its pinned footer", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 666, height: 313 });
   await page.goto(`${fixture}?platform=windows`);
   const button = star(page);
 
+  // The SideNav footer stays at the bottom while its item list scrolls, so
+  // the button never needs a scroll, and the last section is still reached.
   await expect(sidebarButton(page, "General")).toBeInViewport({ ratio: 1 });
-  await expect(button).not.toBeInViewport();
-  await button.scrollIntoViewIfNeeded();
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const about = sidebarButton(page, "About");
+  await about.scrollIntoViewIfNeeded();
+  await expect(about).toBeInViewport({ ratio: 1 });
   await expect(button).toBeInViewport({ ratio: 1 });
 
   await button.click();
@@ -144,13 +148,19 @@ for (const [size, viewport] of [
       });
 
       const { cut, spare } = await label.evaluate((span) => {
+        const textRight = (element: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getBoundingClientRect().right;
+        };
         const button = span.closest("button")!;
         const inner =
           button.getBoundingClientRect().right -
           parseFloat(getComputedStyle(button).paddingRight);
         return {
           cut: span.scrollWidth > span.clientWidth,
-          spare: inner - span.getBoundingClientRect().right,
+          // The text's own box: the SideNav label span fills the row.
+          spare: inner - textRight(span),
         };
       });
       expect(cut).toBe(false);

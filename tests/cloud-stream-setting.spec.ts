@@ -9,7 +9,7 @@ const openDebug = async (page: Page) => {
 };
 
 const stream = (page: Page) =>
-  page.getByRole("checkbox", { name: "Stream dictations to ChatGPT" });
+  page.getByRole("switch", { name: "Stream dictations to ChatGPT" });
 
 test("dictations stream to ChatGPT until the switch is turned off", async ({
   page,

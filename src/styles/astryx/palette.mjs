@@ -5,8 +5,9 @@
  * fill: filled surfaces (primary buttons, switches, sliders, selection).
  * onFill: text and icons on `fill`. The accents are pastel, so the ink is
  *   dark in both modes; white on pastel pink would not be readable.
- * text: the accent as text, links and focus rings, the values Murmur already
- *   calibrated to 4.7:1 on the page (tests/accent-contrast.spec.ts).
+ * text: the accent as text, links and focus rings: at least 4.7:1 on the
+ *   Astryx page and card, and on the accent tint (`--color-accent-muted`)
+ *   that marks a selection (tests/accent-contrast.spec.ts).
  */
 const DARK_INK = "#0f0f0f";
 
@@ -14,33 +15,33 @@ export const ACCENTS = {
   pink: {
     fill: ["#faa2ca", "#f28cbb"],
     onFill: [DARK_INK, DARK_INK],
-    text: ["#895b70", "#f399c3"],
+    text: ["#83556a", "#f399c3"],
   },
   blue: {
     fill: ["#9cc7ff", "#80b4f4"],
     onFill: [DARK_INK, DARK_INK],
-    text: ["#566b87", "#8abaf5"],
+    text: ["#516682", "#8abaf5"],
   },
   // The Murmur website's neon on deep green, as on the site's buttons.
   green: {
     fill: ["#6bff86", "#6bff86"],
     onFill: ["#03201d", "#03201d"],
-    text: ["#377943", "#6bff86"],
+    text: ["#32743e", "#6bff86"],
   },
   yellow: {
     fill: ["#f2d66b", "#e4c54f"],
     onFill: [DARK_INK, DARK_INK],
-    text: ["#776b39", "#e4c54f"],
+    text: ["#736735", "#e4c54f"],
   },
   orange: {
     fill: ["#f9bc82", "#f4a964"],
     onFill: [DARK_INK, DARK_INK],
-    text: ["#826447", "#f4a964"],
+    text: ["#7d5f42", "#f4a964"],
   },
   red: {
     fill: ["#f6a0a3", "#f28c91"],
     onFill: [DARK_INK, DARK_INK],
-    text: ["#895c5d", "#f39ca0"],
+    text: ["#835657", "#f39ca0"],
   },
 };
 

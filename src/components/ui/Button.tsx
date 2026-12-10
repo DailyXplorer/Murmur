@@ -88,7 +88,7 @@ export const Button: React.FC<ButtonProps> = ({
       isDisabled={disabled}
       tooltip={title}
       data-control={size}
-      className={`${size === "text" ? "min-w-control-button" : ""} ${className}`}
+      className={`${size === "text" ? "min-w-control-button" : ""} ${resolved === "destructive" ? "murmur-destructive" : ""} ${className}`}
     />
   );
 };

@@ -114,8 +114,11 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
             <div
               className={`inline-grid grid-flow-col auto-cols-fr gap-2 ${checked ? "" : "invisible"}`}
             >
+              {/* One filled button per step (Continue or Start); Back, Retry
+                  and Skip are secondary beside it. */}
               {onBack && (
                 <Button
+                  variant="secondary"
                   onClick={() => {
                     if (signIn.phase === "waiting") cancel();
                     onBack();
@@ -139,6 +142,7 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
                 </Button>
               )}
               <Button
+                variant="secondary"
                 onClick={() => {
                   setRetried(true);
                   void refreshStatus();
@@ -148,7 +152,11 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
                 {t("onboarding.provider.retry")}
               </Button>
               {optional && !connected && (
-                <Button onClick={() => void skip()} disabled={!canSkip}>
+                <Button
+                  variant="secondary"
+                  onClick={() => void skip()}
+                  disabled={!canSkip}
+                >
                   {t("onboarding.provider.skip")}
                 </Button>
               )}

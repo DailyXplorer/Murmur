@@ -111,7 +111,7 @@ test("Sign in waits for the browser, then shows the session", async ({
   await expect(actions(page)).toHaveText(["Sign out"]);
   await expect(row(page).getByText("Signed in", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("checkbox", { name: "Cleanup and formatting" }),
+    page.getByRole("switch", { name: "Cleanup and formatting" }),
   ).toBeEnabled();
   await expectNoUnhandledCommands(page);
 });

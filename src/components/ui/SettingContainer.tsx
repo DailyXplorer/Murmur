@@ -101,13 +101,15 @@ export const DescriptionTooltip: React.FC<DescriptionTooltipProps> = ({
   }, [hideTooltip, inDialog, visible]);
 
   return (
+    // The hit area is a control tall but only 2rem wide: it reaches 10px past
+    // the icon, inside the row's 1rem gap, so it never covers the control.
     <span className="-my-1 inline-flex h-control w-5 shrink-0 items-center">
       <button
         ref={triggerRef}
         type="button"
         aria-label={description}
         aria-describedby={visible ? tooltipId : undefined}
-        className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-[var(--color-icon-secondary)] transition-colors duration-150 after:absolute after:start-0 after:top-1/2 after:size-control after:-translate-y-1/2 hover:text-[var(--color-icon-accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-outline-color)]"
+        className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-[var(--color-icon-secondary)] transition-colors duration-150 after:absolute after:start-0 after:top-1/2 after:h-control after:w-8 after:-translate-y-1/2 hover:text-[var(--color-icon-accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-outline-color)]"
         onMouseEnter={showTooltip}
         onMouseLeave={scheduleTooltipHide}
         onFocus={showTooltip}

@@ -28,11 +28,11 @@ test.describe("settings control widths", () => {
     const slots = horizontalControlMarkers.map((marker) =>
       marker.locator(".."),
     );
+    // A switch takes only its own width (`controlWidth="fit"`), so its title
+    // keeps the room, but it ends on the same right edge as the rail.
     const toggleSlot = page
-      .getByRole("checkbox", { name: "Recording indicator" })
-      .locator("..")
-      .locator("..");
-    slots.push(toggleSlot);
+      .getByRole("switch", { name: "Recording indicator" })
+      .locator("xpath=ancestor::div[contains(@class, 'text-end')][1]");
 
     const slotMeasurements = await Promise.all(
       slots.map(async (slot) =>
@@ -55,6 +55,10 @@ test.describe("settings control widths", () => {
       );
       expect(measurement.right).toBeCloseTo(slotMeasurements[0].right, 1);
     }
+    const toggleRight = await toggleSlot.evaluate(
+      (element) => element.getBoundingClientRect().right,
+    );
+    expect(toggleRight).toBeCloseTo(slotMeasurements[0].right, 1);
 
     const directTrigger = page
       .getByRole("button", { name: "First option" })
@@ -94,7 +98,7 @@ test.describe("settings control widths", () => {
         .getByRole("button", { name: "Add" })
         .boundingBox(),
       page
-        .getByRole("checkbox", { name: "Recording indicator" })
+        .getByRole("switch", { name: "Recording indicator" })
         .locator("..")
         .boundingBox(),
       page

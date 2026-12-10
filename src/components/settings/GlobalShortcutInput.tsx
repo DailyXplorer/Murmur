@@ -381,7 +381,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       layout="horizontal"
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex min-w-0 items-center space-x-1">
+        <div className="flex min-w-0 items-center gap-1">
           {editingShortcutId === shortcutId ? (
             <div
               ref={(ref) => setShortcutRef(shortcutId, ref)}

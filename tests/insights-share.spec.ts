@@ -157,7 +157,7 @@ test("Share opens the card, and Save and Copy send its PNG to the app", async ({
   await expect(
     dialog.getByRole("button", { name: "Copy image" }),
   ).toBeVisible();
-  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
   await expect(dialog.getByRole("switch")).toHaveCount(0);
   if (SHOTS)
     await page.screenshot({ path: `${SHOTS}/insights-share-dialog.png` });

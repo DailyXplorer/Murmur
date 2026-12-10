@@ -26,7 +26,11 @@ const colours = (element: Locator) =>
     return {
       background: style.backgroundColor,
       color: style.color,
-      ring: style.boxShadow,
+      // Astryx draws focus as an outline; "none" means no ring at all.
+      ring:
+        style.outlineStyle !== "none"
+          ? `${style.outlineStyle} ${style.outlineColor}`
+          : style.boxShadow,
     };
   });
 
@@ -77,22 +81,32 @@ for (const theme of THEMES) {
       await open(page, `update=1&accent=${accent}`, theme);
       const pill = page.getByRole("button", { name: "Update available" });
       await expect(pill).toBeVisible();
-      const selected = page
-        .getByRole("navigation")
-        .locator('button[aria-current="page"]');
+      // The accent fill of a filled Astryx button: the selected sidebar
+      // item is a neutral grey since the redesign.
+      const accentFill = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--color-accent)";
+        probe.style.color = "var(--color-on-accent)";
+        document.body.append(probe);
+        const style = getComputedStyle(probe);
+        const result = {
+          background: style.backgroundColor,
+          color: style.color,
+        };
+        probe.remove();
+        return result;
+      });
 
       await expect
         .poll(async () => {
-          const [ours, theirs] = await Promise.all([
-            colours(pill),
-            colours(selected),
-          ]);
+          const ours = await colours(pill);
+          const theirs = accentFill;
           return [ours.background, ours.color].join(" on ") ===
             [theirs.background, theirs.color].join(" on ")
-            ? "same as the selected sidebar item"
-            : `${ours.color} on ${ours.background}, sidebar ${theirs.color} on ${theirs.background}`;
+            ? "the accent fill"
+            : `${ours.color} on ${ours.background}, accent ${theirs.color} on ${theirs.background}`;
         })
-        .toBe("same as the selected sidebar item");
+        .toBe("the accent fill");
       expect(
         await page.evaluate(() => document.documentElement.dataset.accentColor),
       ).toBe(accent);
