@@ -133,7 +133,7 @@ export const LiveMeetingView: React.FC<{
     >
       <BackButton onBack={onBack} />
       <div className="space-y-2">
-        <h1 className="px-1 font-title text-[28px] font-normal leading-tight text-text">
+        <h1 className="px-1 font-title text-[28px] font-semibold leading-tight tracking-tight text-[var(--color-text-primary)]">
           {t("meetings.live.title")}
         </h1>
         <div className="flex items-center gap-2">
@@ -146,7 +146,11 @@ export const LiveMeetingView: React.FC<{
           <Button disabled={speech.length === 0} onClick={copyAll}>
             {t("meetings.live.copyAll")}
           </Button>
-          <Button disabled={busy} onClick={(event) => void stop(event)}>
+          <Button
+            variant="default"
+            disabled={busy}
+            onClick={(event) => void stop(event)}
+          >
             {t("meetings.stop")}
           </Button>
         </div>

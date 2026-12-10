@@ -19,12 +19,42 @@ interface ButtonProps extends NativeProps {
    * beside it, for the way out of a dialog (Cancel, Not now). `destructive`
    * is the red confirm of an action that deletes something for good;
    * undoable deletes (Trash, a model that downloads again) and the rows that
-   * open such a dialog stay `default`. Unset, it is `default`, or
-   * `secondary` inside a settings row. */
-  variant?: "default" | "secondary" | "destructive";
+   * open such a dialog stay `default`. `ghost` has no fill, for moving
+   * back (All meetings). Unset, it is `default`, or `secondary` inside a
+   * settings row. */
+  variant?: "default" | "secondary" | "ghost" | "destructive";
   /** Shown on hover and focus, as an Astryx tooltip. */
   title?: string;
   ref?: React.Ref<HTMLButtonElement>;
+}
+
+/**
+ * Astryx lays out an icon, the label and an end slot itself; content handed
+ * to it as `children` is stacked in one box instead. So `<Icon /> text` and
+ * `text <Caret />`, the shapes Murmur's buttons use, become `icon`, `label`
+ * and `endContent`. Anything else is passed through as `children`.
+ */
+function splitContent(children: React.ReactNode): {
+  icon?: React.ReactNode;
+  text?: string;
+  end?: React.ReactNode;
+  rest?: React.ReactNode;
+} {
+  if (typeof children === "string") return { text: children };
+  const parts = React.Children.toArray(children);
+  const texts = parts.filter(
+    (part) => typeof part === "string" || typeof part === "number",
+  );
+  if (texts.length !== 1 || parts.length > 3) return { rest: children };
+  const at = parts.indexOf(texts[0]);
+  const before = parts.slice(0, at);
+  const after = parts.slice(at + 1);
+  if (before.length > 1 || after.length > 1) return { rest: children };
+  return {
+    icon: before[0],
+    text: String(texts[0]).trim(),
+    end: after[0],
+  };
 }
 
 /** The filled, accent-coloured button (Astryx `primary`); `variant="destructive"`
@@ -42,17 +72,17 @@ export const Button: React.FC<ButtonProps> = ({
   // Unset, a button is filled, except in a settings row (rowContext.ts).
   const inRow = useContext(InSettingsRow);
   const resolved = variant ?? (inRow ? "secondary" : "default");
-  const label =
-    typeof children === "string"
-      ? children
-      : (props["aria-label"] ?? title ?? "");
+  const { icon, text, end, rest } = splitContent(children);
+  const label = text ?? props["aria-label"] ?? title ?? "";
   return (
     <AstryxButton
       {...props}
       type={type}
       label={label}
+      icon={icon}
+      endContent={end}
       // Astryx renders `children` in place of the label text when given.
-      children={typeof children === "string" ? undefined : children}
+      children={rest}
       variant={resolved === "default" ? "primary" : resolved}
       size={size === "text" ? "lg" : "md"}
       isDisabled={disabled}

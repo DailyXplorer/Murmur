@@ -1,4 +1,4 @@
-@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/hubot-sans";
 
 :root {
   /* Capsule geometry. overlay.rs sizes the native window from these values
@@ -39,6 +39,28 @@
 
   --ov-ring: var(--light-ov-ring);
   --ov-shadow: var(--light-ov-shadow);
+
+  /* The accent on a dark capsule: the dark-mode fills of the Astryx theme
+     family (src/styles/astryx/palette.mjs), since the capsule is dark in
+     both themes. mount.tsx sets data-accent-color. */
+  --ov-accent: #f28cbb;
+  --ov-on-accent: #0f0f0f;
+}
+:root[data-accent-color="blue"] {
+  --ov-accent: #80b4f4;
+}
+:root[data-accent-color="green"] {
+  --ov-accent: #6bff86;
+  --ov-on-accent: #03201d;
+}
+:root[data-accent-color="yellow"] {
+  --ov-accent: #e4c54f;
+}
+:root[data-accent-color="orange"] {
+  --ov-accent: #f4a964;
+}
+:root[data-accent-color="red"] {
+  --ov-accent: #f28c91;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -64,7 +86,7 @@
   justify-content: center;
   align-items: flex-end;
   font-family:
-    "Instrument Sans Variable",
+    "Hubot Sans Variable",
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -421,7 +443,7 @@
   transform: scale(0.97);
 }
 .ov-copy:focus-visible {
-  outline: 2px solid rgb(10 132 255);
+  outline: 2px solid var(--ov-accent);
   outline-offset: 2px;
 }
 @keyframes ov-fade-in {
@@ -481,17 +503,17 @@
   background: rgb(255 255 255 / 0.2);
 }
 .ov-call-button.accept {
-  color: rgb(24 24 27);
-  background: rgb(255 255 255 / 0.92);
+  color: var(--ov-on-accent);
+  background: var(--ov-accent);
 }
 .ov-call-button.accept:hover {
-  background: rgb(255 255 255);
+  background: color-mix(in srgb, var(--ov-accent) 88%, white);
 }
 .ov-call-button:active {
   transform: scale(0.96);
 }
 .ov-call-button:focus-visible {
-  outline: 2px solid rgb(10 132 255);
+  outline: 2px solid var(--ov-accent);
   outline-offset: 2px;
 }
 

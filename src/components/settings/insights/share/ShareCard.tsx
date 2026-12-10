@@ -36,9 +36,10 @@ const HERO = "#382731";
 const MID = "#808080";
 const ACCENT_TEXT = "#895b70";
 const LINE = "rgba(128, 128, 128, 0.22)";
-const SANS =
-  '"Instrument Sans Variable", "Instrument Sans", system-ui, sans-serif';
-const SERIF = '"Faculty Glyphic", Georgia, serif';
+// The app's type, named in full: html-to-image draws the card from inline
+// styles, so it cannot read the Astryx theme variables.
+const SANS = '"Hubot Sans Variable", system-ui, sans-serif';
+const SERIF = '"Libre Franklin Variable", system-ui, sans-serif';
 
 const HEATMAP_LEVELS = [
   "rgba(128, 128, 128, 0.15)",
@@ -50,6 +51,12 @@ const HEATMAP_LEVELS = [
 
 const CELL = 21;
 const GAP = 4;
+/** The weeks the streak panel holds beside its 260px of figures: the card's
+ * 928px inside its margins, less the panel's border and 32px paddings, the
+ * 36px gap and the heatmap's 12px end margin, leave 554px, so 22 columns of
+ * 21px with 4px between. Insights keeps 26 weeks; the card shows the latest
+ * ones, which ran past the panel's edge before. */
+const MAX_WEEKS = Math.floor((554 + GAP) / (CELL + GAP));
 
 const panel: React.CSSProperties = {
   background: "#ffffff",
@@ -291,7 +298,9 @@ const Stat: React.FC<{ icon: Icon; label: string; value: string }> = ({
 const Heatmap: React.FC<{ days: ShareStats["heatmap"] }> = ({ days }) => {
   const format = useFormatters();
   // Counts are not part of the share stats; the month labels only need dates.
-  const weeks = toWeeks(days.map((day) => ({ ...day, count: 0 })));
+  const weeks = toWeeks(days.map((day) => ({ ...day, count: 0 }))).slice(
+    -MAX_WEEKS,
+  );
   const monthColumns = monthLabelColumns(weeks);
 
   return (

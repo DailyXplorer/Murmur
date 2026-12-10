@@ -172,8 +172,8 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   }
 
   const horizontalContainerClasses = grouped
-    ? "flex min-h-14 items-center justify-between gap-5 px-4 py-2"
-    : "flex min-h-14 items-center justify-between gap-5 rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-2";
+    ? "flex min-h-14 items-center justify-between gap-4 px-4 py-2"
+    : "flex min-h-14 items-center justify-between gap-4 rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-2";
 
   return (
     <div className={horizontalContainerClasses}>

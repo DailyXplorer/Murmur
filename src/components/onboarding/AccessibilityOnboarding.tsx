@@ -291,7 +291,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
 
       <div className="max-w-md w-full flex flex-col items-center gap-4">
         <div className="text-center mb-2">
-          <h2 className="mb-2 text-balance font-title text-2xl font-normal text-text">
+          <h2 className="mb-2 text-balance font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
             {t("onboarding.permissions.title")}
           </h2>
           <p className="text-text/70 text-pretty">

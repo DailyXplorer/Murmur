@@ -54,10 +54,13 @@ export const AudioRow: React.FC<{
       </p>
       {finished && meeting.audio !== "deleted" && (
         <div className="flex shrink-0 items-center gap-2">
-          <Button onClick={() => setPending("retranscribe")}>
+          <Button
+            variant="secondary"
+            onClick={() => setPending("retranscribe")}
+          >
             {t("meetings.audio.retranscribe")}
           </Button>
-          <Button onClick={() => setPending("delete")}>
+          <Button variant="secondary" onClick={() => setPending("delete")}>
             {t("meetings.audio.delete")}
           </Button>
         </div>

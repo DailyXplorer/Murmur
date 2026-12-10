@@ -97,7 +97,7 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
         <MurmurTextLogo width={160} />
         <div className="w-full max-w-xl">
           <div className="mb-2 text-center">
-            <h2 className="font-title text-2xl font-normal text-text">
+            <h2 className="font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
               {optional
                 ? t("onboarding.provider.optionalTitle")
                 : t("onboarding.provider.title")}

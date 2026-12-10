@@ -124,7 +124,7 @@ const DoneOnboarding: React.FC<DoneOnboardingProps> = ({
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-4">
         <MurmurTextLogo width={160} />
         <div className="text-center" aria-live="polite">
-          <h2 className="text-balance font-title text-2xl font-normal text-text">
+          <h2 className="text-balance font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
             {stopped
               ? t("onboarding.done.stoppedTitle")
               : t("onboarding.done.title")}

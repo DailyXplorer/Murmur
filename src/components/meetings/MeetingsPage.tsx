@@ -379,7 +379,10 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
                 >
                   {t("meetings.discard")}
                 </Button>
+                {/* Stop and Start are the page's main action, filled even
+                    inside a settings row. */}
                 <Button
+                  variant="default"
                   disabled={busy}
                   onClick={(event) =>
                     void run(event, commands.stopMeeting, "meetings.stopError")
@@ -390,6 +393,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
               </>
             ) : (
               <Button
+                variant="default"
                 disabled={busy}
                 onClick={(event) =>
                   void run(event, commands.startMeeting, "meetings.startError")
@@ -563,6 +567,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         {hasMore && !loading && search.status === "idle" && (
           <div className="flex justify-center px-4 py-2">
             <Button
+              variant="secondary"
               onClick={() => void loadMeetings(meetings.length + PAGE_SIZE)}
             >
               {t("meetings.list.loadMore")}
