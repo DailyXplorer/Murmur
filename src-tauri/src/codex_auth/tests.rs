@@ -105,6 +105,14 @@ pub(super) fn refusing_refresh_endpoint() -> String {
 }
 
 fn refuse_refresh(stream: std::net::TcpStream) {
+    // A client that never finishes its request must not hold the thread
+    // for the rest of the process.
+    if stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .is_err()
+    {
+        return;
+    }
     let Ok(clone) = stream.try_clone() else {
         return;
     };

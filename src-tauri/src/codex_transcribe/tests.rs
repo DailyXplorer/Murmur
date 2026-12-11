@@ -584,13 +584,30 @@ fn live_codex_session_transcribes() {
             (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.2
         })
         .collect();
+    // The stored session, never refreshed: a test must not rotate the
+    // tokens every Codex client shares.
+    let auth_path = codex_auth::auth_path().unwrap();
+    let session = codex_auth::stored_session(&auth_path).unwrap();
+    let audio = AudioFormat::Flac.encode(&samples).unwrap();
+    let request = UploadRequest {
+        format: AudioFormat::Flac,
+        language: Some("fr"),
+        ..upload(&audio)
+    };
     let operation = ProcessingOperation::new(OperationId(1));
-    let result = tauri::async_runtime::block_on(transcribe(&samples, Some("fr"), &operation));
-    assert!(
-        result.is_ok(),
-        "Codex transcription failed: {:?}",
-        result.err()
-    );
+    let result = tauri::async_runtime::block_on(transcribe_with_session_at(
+        TRANSCRIBE_URL,
+        &session,
+        &request,
+        &operation,
+    ));
+    match result {
+        Ok(_) => {}
+        Err(RequestError::Cancelled) => panic!("Codex transcription was cancelled"),
+        Err(RequestError::DictationQuotaSpent(error) | RequestError::Failed(error)) => {
+            panic!("Codex transcription failed: {error}")
+        }
+    }
 }
 
 fn has(body: &[u8], part: &[u8]) -> bool {

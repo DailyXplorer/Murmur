@@ -322,14 +322,22 @@ fn refresh_endpoint() -> String {
     )
 }
 
-/// Unit tests never send their invented refresh tokens to the real server:
-/// its answer would depend on the machine's network (refused on CI, a
-/// network failure on a Mac behind a filter). A local server refuses them
-/// the way the real one does, unless the variable names another server.
+/// Unit tests never send a refresh token to the real server: its answer
+/// to their invented tokens depends on the machine's network (a refusal on
+/// CI, a transport error on some Macs), and a live test must not rotate the
+/// user's real tokens. A local server refuses them the way the real one
+/// does. The override keeps the app's rule: a debug build only.
 #[cfg(test)]
 fn refresh_endpoint() -> String {
-    std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR)
-        .unwrap_or_else(|_| tests::refusing_refresh_endpoint())
+    let configured = endpoint(
+        std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR).ok(),
+        cfg!(debug_assertions),
+    );
+    if configured == REFRESH_TOKEN_URL {
+        tests::refusing_refresh_endpoint()
+    } else {
+        configured
+    }
 }
 
 /// The refresh request carries the refresh token, so only a debug build lets
