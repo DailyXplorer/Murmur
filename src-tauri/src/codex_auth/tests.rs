@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::net::TcpListener;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::sync::mpsc;
+use std::sync::{mpsc, OnceLock};
 use std::thread;
 
 fn jwt(claims: Value) -> String {
@@ -82,6 +82,57 @@ fn one_shot_server(
         request_tx.send(head).unwrap();
     });
     (endpoint, request_rx)
+}
+
+/// The refresh endpoint of every unit test (see `refresh_endpoint`): one
+/// server for the whole test process, which answers each request with the
+/// 401 the real server gives an unknown refresh token. It reads the whole
+/// request first, so the client never sees a reset instead of the answer.
+pub(super) fn refusing_refresh_endpoint() -> String {
+    static ENDPOINT: OnceLock<String> = OnceLock::new();
+    ENDPOINT
+        .get_or_init(|| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let endpoint = format!("http://{}/oauth/token", listener.local_addr().unwrap());
+            thread::spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    thread::spawn(move || refuse_refresh(stream));
+                }
+            });
+            endpoint
+        })
+        .clone()
+}
+
+fn refuse_refresh(stream: std::net::TcpStream) {
+    let Ok(clone) = stream.try_clone() else {
+        return;
+    };
+    let mut reader = BufReader::new(clone);
+    let mut content_length = 0;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
+        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            content_length = value.trim().parse().unwrap_or(0);
+        }
+        if line == "\r\n" {
+            break;
+        }
+    }
+    let mut body = vec![0; content_length];
+    if reader.read_exact(&mut body).is_err() {
+        return;
+    }
+    let reply = r#"{"error":{"code":"refresh_token_invalidated"}}"#;
+    let mut stream = stream;
+    let _ = write!(
+        stream,
+        "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+        reply.len()
+    );
 }
 
 fn expiring_token() -> String {

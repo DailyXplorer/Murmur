@@ -314,11 +314,22 @@ pub fn auth_path() -> Result<PathBuf, TranscriptionError> {
     Ok(PathBuf::from(home).join(".codex").join("auth.json"))
 }
 
+#[cfg(not(test))]
 fn refresh_endpoint() -> String {
     endpoint(
         std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR).ok(),
         cfg!(debug_assertions),
     )
+}
+
+/// Unit tests never send their invented refresh tokens to the real server:
+/// its answer would depend on the machine's network (refused on CI, a
+/// network failure on a Mac behind a filter). A local server refuses them
+/// the way the real one does, unless the variable names another server.
+#[cfg(test)]
+fn refresh_endpoint() -> String {
+    std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR)
+        .unwrap_or_else(|_| tests::refusing_refresh_endpoint())
 }
 
 /// The refresh request carries the refresh token, so only a debug build lets
