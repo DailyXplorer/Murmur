@@ -54,13 +54,13 @@ export const AudioRow: React.FC<{
       </p>
       {finished && meeting.audio !== "deleted" && (
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => setPending("retranscribe")}
-          >
+          {/* The same pink button side by side: Delete audio opens a
+              deletion, which keeps the accent (AGENTS.md, "UI rules"), and
+              its neighbour matches it (tests/meeting-view.spec.ts). */}
+          <Button variant="default" onClick={() => setPending("retranscribe")}>
             {t("meetings.audio.retranscribe")}
           </Button>
-          <Button variant="secondary" onClick={() => setPending("delete")}>
+          <Button variant="default" onClick={() => setPending("delete")}>
             {t("meetings.audio.delete")}
           </Button>
         </div>

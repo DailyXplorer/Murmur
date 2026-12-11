@@ -71,7 +71,15 @@ function rescope(body: Container, root: string): void {
     // A nested rule is relative to its parent, which already got the root,
     // and a keyframe's `from` or `50%` is not a selector.
     for (let up: Node | undefined = rule.parent; up && up !== body;) {
-      if (up.type === "rule") return;
+      if (up.type === "rule") {
+        // Outside `@scope`, a `:scope` left here would mean `:root`.
+        if (rule.selector.includes(":scope")) {
+          throw new Error(
+            `legacy WebKit CSS: a nested \`:scope\` cannot be flattened (${rule.selector})`,
+          );
+        }
+        return;
+      }
       if (up.type === "atrule" && /keyframes$/i.test((up as AtRule).name)) {
         return;
       }
@@ -98,9 +106,13 @@ export function flattenScopes(css: string): string {
   const root: Root = postcss.parse(css);
   root.walkAtRules("scope", (scope: AtRule) => {
     const group = firstGroup(scope.params);
+    // A scope with no root is scoped to the parent of the sheet's owner
+    // node, which a flattened rule cannot name. Astryx writes none; fail the
+    // build rather than drop its rules.
     if (group == null) {
-      scope.remove();
-      return;
+      throw new Error(
+        `legacy WebKit CSS: \`@scope\` without a root cannot be flattened (@scope ${scope.params})`,
+      );
     }
     rescope(scope, group.inner);
     scope.replaceWith(scope.nodes ?? []);

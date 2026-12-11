@@ -261,8 +261,8 @@ const SystemAudioNotice: React.FC = () => {
 export const BackButton: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { t } = useTranslation();
   return (
-    // Filled like every text button (tests/meeting-view.spec.ts); only icon
-    // buttons stay unframed until hovered.
+    // The quiet secondary button: moving back is not the page's action
+    // (tests/meeting-view.spec.ts).
     <Button size="chip" variant="secondary" onClick={onBack}>
       {/* eslint-disable-next-line murmur/no-icon-in-text-button -- the one text button that keeps its icon */}
       <ArrowLeftIcon size={15} aria-hidden="true" />

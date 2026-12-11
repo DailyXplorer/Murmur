@@ -43,7 +43,9 @@ export const ClearHistory: React.FC<ClearHistoryProps> = ({
         description={t("settings.history.clear.description")}
         grouped={grouped}
       >
-        <Button onClick={() => setOpen(true)}>
+        {/* Opens a deletion: the accent button, even in a row (AGENTS.md,
+            "UI rules"). */}
+        <Button variant="default" onClick={() => setOpen(true)}>
           {t("settings.history.clear.button")}
         </Button>
       </SettingContainer>

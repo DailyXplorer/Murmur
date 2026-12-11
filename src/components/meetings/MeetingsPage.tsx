@@ -371,7 +371,10 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           <div className="flex justify-end gap-2">
             {recording ? (
               <>
+                {/* Opens a deletion: the accent button, even in a row
+                    (AGENTS.md, "UI rules"). */}
                 <Button
+                  variant="default"
                   disabled={busy}
                   onClick={(event) => {
                     if (event.detail <= 1) setDiscardId(runtime.id);

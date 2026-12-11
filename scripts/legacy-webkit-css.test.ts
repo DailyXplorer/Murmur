@@ -100,3 +100,14 @@ test("the page looks for the file the build writes", () => {
   const page = readFileSync(path.join(ROOT, "src/lib/legacyWebKit.ts"), "utf8");
   expect(page).toContain(`const LEGACY_STYLESHEET = "${LEGACY_STYLESHEET}";`);
 });
+
+test("a form the flattening cannot keep fails instead of being dropped", () => {
+  // A scope without a root, and a `:scope` inside a nested rule, would
+  // otherwise lose their rules or match `:root` on an older WebKit.
+  expect(() => flattenScopes("@scope { .x { color: red } }")).toThrow(
+    /without a root/,
+  );
+  expect(() =>
+    flattenScopes("@scope (.a) { .b { :scope > & { color: red } } }"),
+  ).toThrow(/nested `:scope`/);
+});

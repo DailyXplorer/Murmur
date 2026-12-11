@@ -16,12 +16,12 @@ interface ButtonProps extends NativeProps {
    * its content. Icon-only actions use `IconButton`. */
   size?: "text" | "chip";
   /** `default` is the filled accent button. `secondary` is the quiet one
-   * beside it, for the way out of a dialog (Cancel, Not now). `destructive`
-   * is the red confirm of an action that deletes something for good;
-   * undoable deletes (Trash, a model that downloads again) and the rows that
-   * open such a dialog stay `default`. `ghost` has no fill, for moving
-   * back (All meetings). Unset, it is `default`, or `secondary` inside a
-   * settings row. */
+   * beside it, for the way out of a dialog (Cancel, Not now) and for moving
+   * back (All meetings). `destructive` is the red confirm of an action that
+   * deletes something for good; undoable deletes (Trash, a model that
+   * downloads again) and the buttons that open a deletion stay `default`,
+   * even in a row. `ghost` has no fill. Unset, it is `default`, or
+   * `secondary` inside a settings row. */
   variant?: "default" | "secondary" | "ghost" | "destructive";
   /** Shown on hover and focus, as an Astryx tooltip. */
   title?: string;
