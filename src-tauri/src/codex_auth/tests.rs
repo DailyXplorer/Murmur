@@ -589,3 +589,20 @@ fn only_a_debug_build_follows_the_refresh_override() {
     assert_eq!(endpoint(Some(fake), false), REFRESH_TOKEN_URL);
     assert_eq!(endpoint(None, true), REFRESH_TOKEN_URL);
 }
+
+#[test]
+fn a_live_test_is_stopped_before_a_refresh_it_cannot_make() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth.json");
+    let token_expiring_in =
+        |seconds: i64| jwt(serde_json::json!({"exp": Utc::now().timestamp() + seconds}));
+
+    fs::write(&path, auth_json(&token_expiring_in(3600), "rt")).unwrap();
+    assert!(ensure_no_refresh_due(&path).is_ok());
+
+    fs::write(&path, auth_json(&token_expiring_in(60), "rt")).unwrap();
+    assert_eq!(
+        ensure_no_refresh_due(&path).unwrap_err().kind,
+        FailureKind::SessionExpired
+    );
+}
