@@ -584,6 +584,7 @@ fn live_codex_session_transcribes() {
             (2.0 * std::f32::consts::PI * 440.0 * t).sin() * 0.2
         })
         .collect();
+    codex_auth::ensure_no_refresh_due(&codex_auth::auth_path().unwrap()).unwrap();
     let operation = ProcessingOperation::new(OperationId(1));
     let result = tauri::async_runtime::block_on(transcribe(&samples, Some("fr"), &operation));
     assert!(
