@@ -46,9 +46,21 @@ for (const proto of [Array.prototype, String.prototype]) {
 
 // Safari 15.4. Murmur only clones plain data (parsed Markdown, settings), so
 // this covers what such data holds: objects, arrays, dates, maps, sets and
-// regular expressions, with shared and circular references kept.
+// regular expressions, with shared and circular references kept. Anything
+// else (a function, a symbol, a class instance, a DOM node) throws
+// `DataCloneError` as the native API does, rather than coming back as a
+// silently truncated copy.
 if (typeof globalThis.structuredClone !== "function") {
+  const refuse = (value: unknown): never => {
+    throw new DOMException(
+      `${String(value)} could not be cloned.`,
+      "DataCloneError",
+    );
+  };
   const clone = (value: unknown, seen: Map<unknown, unknown>): unknown => {
+    if (typeof value === "function" || typeof value === "symbol") {
+      return refuse(value);
+    }
     if (value === null || typeof value !== "object") return value;
     if (seen.has(value)) return seen.get(value);
     if (value instanceof Date) return new Date(value.getTime());
@@ -64,6 +76,10 @@ if (typeof globalThis.structuredClone !== "function") {
       seen.set(value, copy);
       value.forEach((v) => copy.add(clone(v, seen)));
       return copy;
+    }
+    const proto = Object.getPrototypeOf(value);
+    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
+      return refuse(value);
     }
     const copy = (Array.isArray(value) ? [] : {}) as Record<string, unknown>;
     seen.set(value, copy);

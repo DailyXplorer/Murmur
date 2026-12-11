@@ -57,6 +57,18 @@ function splitContent(children: React.ReactNode): {
   };
 }
 
+/** The text of `node`, for a button whose content is not a plain label:
+ * Astryx names such a button with `label`, and an empty one would hide the
+ * visible words from screen readers. */
+function textOf(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return `${node}`;
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return textOf(node.props.children);
+  }
+  return "";
+}
+
 /** The filled, accent-coloured button (Astryx `primary`); `variant="destructive"`
  * makes it red. */
 export const Button: React.FC<ButtonProps> = ({
@@ -73,7 +85,10 @@ export const Button: React.FC<ButtonProps> = ({
   const inRow = useContext(InSettingsRow);
   const resolved = variant ?? (inRow ? "secondary" : "default");
   const { icon, text, end, rest } = splitContent(children);
-  const label = text ?? props["aria-label"] ?? title ?? "";
+  const label =
+    text ??
+    props["aria-label"] ??
+    (textOf(rest).replace(/\s+/g, " ").trim() || title || "");
   return (
     <AstryxButton
       {...props}

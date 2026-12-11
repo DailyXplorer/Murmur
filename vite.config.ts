@@ -10,27 +10,36 @@ import {
 
 const host = process.env.TAURI_DEV_HOST;
 
-/** Writes the settings window's stylesheet for an older WebKit beside the
- * main one (scripts/legacy-webkit-css.ts says why and how). The page swaps
- * it in at startup (src/lib/legacyWebKit.ts); a build serves it, dev does
- * not need it. */
+/** Keeps every stylesheet working on an older WebKit (scripts/legacy-webkit-css.ts
+ * says why and how). The settings window's main sheet gets a lowered copy
+ * beside it, which the page swaps in at startup (src/lib/legacyWebKit.ts),
+ * so a current WebKit keeps the smaller modern sheet. Every other sheet (the
+ * overlay windows', any chunk a page loads later) has no swap, so it is
+ * lowered in place: the overlays' sheet is small, and `inset` (Safari 14.1)
+ * or `color-mix()` (16.2) left as written broke the pill's layout there. A
+ * build serves these, dev does not need them. */
 const legacyWebKitCss = (): Plugin => ({
   name: "murmur:legacy-webkit-css",
   apply: "build",
   enforce: "post",
   generateBundle(_options, bundle) {
-    const main = Object.values(bundle).find(
-      (file) =>
-        file.type === "asset" && /(^|\/)main-[^/]*\.css$/.test(file.fileName),
-    );
-    if (main == null || main.type !== "asset") {
+    let main: { fileName: string; source: string } | null = null;
+    for (const file of Object.values(bundle)) {
+      if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
+      if (/(^|\/)main-[^/]*\.css$/.test(file.fileName)) {
+        main = { fileName: file.fileName, source: String(file.source) };
+      } else {
+        file.source = toLegacyWebKitCss(String(file.source), file.fileName);
+      }
+    }
+    if (main == null) {
       this.error("legacy WebKit CSS: no main stylesheet in the bundle");
     }
     const dir = main.fileName.slice(0, main.fileName.lastIndexOf("/") + 1);
     this.emitFile({
       type: "asset",
       fileName: `${dir}${LEGACY_STYLESHEET}`,
-      source: toLegacyWebKitCss(String(main.source), main.fileName),
+      source: toLegacyWebKitCss(main.source, main.fileName),
     });
   },
 });
