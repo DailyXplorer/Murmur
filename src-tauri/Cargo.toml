@@ -110,7 +110,7 @@ core-foundation = "0.10"
 [target.'cfg(target_os = "windows")'.dependencies]
 # The version Tauri already pulls in: a window handle Tauri returns is passed
 # straight to these APIs.
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
