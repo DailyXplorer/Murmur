@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "theme:build": "astryx theme build --family src/styles/astryx/murmur.mjs src/styles/astryx/murmur-blue.mjs src/styles/astryx/murmur-green.mjs src/styles/astryx/murmur-orange.mjs src/styles/astryx/murmur-red.mjs src/styles/astryx/murmur-yellow.mjs --family-key murmur-family",
     "tauri": "tauri",
     "check": "bun scripts/check.ts",
     "lint": "eslint src",
@@ -36,11 +37,16 @@
     "test:doctests": "bun scripts/check-doctests.test.ts",
     "test:versions": "bun scripts/check-versions.test.ts",
     "test:macos-expanded": "bun scripts/macos-expanded.test.ts",
+    "test:legacy-css": "bun test scripts/legacy-webkit-css.test.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@astryxdesign/core": "0.7.22",
+    "@astryxdesign/theme-neutral": "0.7.22",
+    "@fontsource-variable/hubot-sans": "^5.3.1",
+    "@fontsource-variable/libre-franklin": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
+    "@stylexjs/stylex": "^0.19.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-opener": "^2.5.5",
@@ -58,6 +64,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.22",
     "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^22.20.7",
@@ -69,6 +76,8 @@
     "eslint": "^10.16.0",
     "eslint-plugin-i18next": "6.1.5",
     "eslint-plugin-react-hooks": "7.1.1",
+    "lightningcss": "1.33.0",
+    "postcss": "^8.5.26",
     "prettier": "^3.10.1",
     "typescript": "~5.9.3",
     "vite": "^8.4.0"

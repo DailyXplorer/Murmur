@@ -291,7 +291,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
 
       <div className="max-w-md w-full flex flex-col items-center gap-4">
         <div className="text-center mb-2">
-          <h2 className="mb-2 text-balance font-title text-2xl font-normal text-text">
+          <h2 className="mb-2 text-balance font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
             {t("onboarding.permissions.title")}
           </h2>
           <p className="text-text/70 text-pretty">
@@ -303,7 +303,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
           </p>
         </div>
 
-        <div className="w-full p-4 rounded-lg bg-white/5 border border-mid-gray/20">
+        <div className="w-full p-4 ax-card">
           <div className="flex items-center gap-4">
             <div className="p-3 rounded-full bg-logo-primary/20 shrink-0">
               <MicrophoneIcon size={22} className="text-accent-text" />
@@ -368,7 +368,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         </div>
 
         {!isWindows && (
-          <div className="w-full p-4 rounded-lg bg-white/5 border border-mid-gray/20">
+          <div className="w-full p-4 ax-card">
             <div className="flex items-center gap-4">
               <div className="p-3 rounded-full bg-logo-primary/20 shrink-0">
                 <KeyboardIcon size={22} className="text-accent-text" />

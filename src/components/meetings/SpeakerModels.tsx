@@ -78,8 +78,10 @@ export const SpeakerModels: React.FC<{
     failed: t("meetings.models.failed"),
   }[state.state];
 
+  // A deletion: the accent button, even in a row (AGENTS.md, "UI rules").
   const deleteButton = (
     <Button
+      variant="default"
       onClick={(event) => {
         if (dictationUsesIt) setConfirmDelete(true);
         else void run(event, commands.deleteLocalModel);

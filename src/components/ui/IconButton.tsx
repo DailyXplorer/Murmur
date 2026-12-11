@@ -1,50 +1,52 @@
 import React, { createContext, useContext } from "react";
+import { IconButton as AstryxIconButton } from "@astryxdesign/core/IconButton";
 
 type IconButtonSize = "control" | "compact";
 
 const ToolbarSize = createContext<IconButtonSize>("control");
 
 interface IconButtonProps extends Omit<
-  React.ComponentPropsWithRef<"button">,
-  "aria-label"
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "aria-label" | "title" | "color"
 > {
   /** Read by screen readers and shown as the tooltip. */
   label: string;
   /** `compact` sits in toolbars; `control` lines up with fields and buttons.
    * Inside an `IconToolbar` it is `compact` unless set. */
   size?: IconButtonSize;
-  /** A toggle that is on. */
+  /** A toggle that is on, or the button of a menu that is open: drawn with
+   * the accent tint. The caller sets the matching aria state. */
   active?: boolean;
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
-/** An unframed icon that takes a light accent tint on hover, never a border. */
+/** An unframed (ghost) Astryx icon button; its label is its tooltip. */
 export const IconButton: React.FC<IconButtonProps> = ({
   label,
   size,
   active = false,
   className = "",
   children,
+  disabled,
+  type = "button",
   ...props
 }) => {
   const toolbarSize = useContext(ToolbarSize);
   const resolvedSize = size ?? toolbarSize;
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      data-control={resolvedSize === "control" ? "icon" : undefined}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-[color,background-color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-transparent disabled:text-text/25 disabled:active:scale-100 ${
-        resolvedSize === "control" ? "size-control" : "size-7"
-      } ${
-        active
-          ? "bg-logo-primary/15 text-accent-text hover:bg-logo-primary/25"
-          : "text-text/60 hover:bg-logo-primary/15 hover:text-text"
-      } ${className}`}
+    <AstryxIconButton
       {...props}
-    >
-      {children}
-    </button>
+      type={type}
+      label={label}
+      tooltip={label}
+      icon={children}
+      variant="ghost"
+      size={resolvedSize === "control" ? "lg" : "sm"}
+      isDisabled={disabled}
+      data-control={resolvedSize === "control" ? "icon" : undefined}
+      data-active={active ? "true" : undefined}
+      className={`${active ? "murmur-icon-active" : ""} ${className}`}
+    />
   );
 };
 
@@ -56,6 +58,6 @@ export const IconToolbar: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => (
   <ToolbarSize.Provider value="compact">
-    <div className="flex shrink-0 items-center gap-1">{children}</div>
+    <div className="flex shrink-0 items-center gap-0.5">{children}</div>
   </ToolbarSize.Provider>
 );

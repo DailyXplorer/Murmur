@@ -27,7 +27,7 @@ const SignOutDialog: React.FC<{
       closeLabel={t("common.close")}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("meetings.cancel")}
           </Button>
           <Button
@@ -94,7 +94,9 @@ export const ChatGptRow: React.FC<{
       }
     >
       {signIn.phase === "waiting" ? (
-        <Button onClick={cancel}>{t("meetings.cancel")}</Button>
+        <Button variant="secondary" onClick={cancel}>
+          {t("meetings.cancel")}
+        </Button>
       ) : signedIn ? (
         <Button onClick={() => setConfirming(true)}>
           {t("settings.transcription.chatgpt.signOut")}

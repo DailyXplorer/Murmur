@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+// Every Astryx Button carries an empty live region of its own, for its
+// loading state; the status meant here is the one outside the buttons.
+const OWN_STATUS = '[role="status"]:not(.astryx-button [role="status"])';
+
 test("settings controls expose names and keyboard-operable roles", async ({
   page,
 }) => {
@@ -9,7 +13,7 @@ test("settings controls expose names and keyboard-operable roles", async ({
     page.getByRole("button", {
       name: "Transcribe shortcut: Press keys...",
     });
-  const shortcutStatus = page.getByRole("status");
+  const shortcutStatus = page.locator(OWN_STATUS);
 
   await expect(shortcutButton()).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset" })).toHaveCount(3);

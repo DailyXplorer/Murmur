@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { Slider as AstryxSlider } from "@astryxdesign/core/Slider";
 import { SettingContainer } from "./SettingContainer";
 import { ResetButton } from "./ResetButton";
 
@@ -36,10 +37,6 @@ export const Slider: React.FC<SliderProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onChange(parseFloat(e.target.value));
-  };
-
   return (
     <SettingContainer
       title={label}
@@ -48,40 +45,34 @@ export const Slider: React.FC<SliderProps> = ({
       layout="horizontal"
       disabled={disabled}
     >
-      <div className="w-full">
-        <div className="flex items-center space-x-1 h-6">
-          <input
-            type="range"
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            aria-label={label}
-            aria-valuetext={formatValue(value)}
-            onChange={handleChange}
-            disabled={disabled}
-            className="flex-grow h-2 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent-text disabled:opacity-50 disabled:cursor-not-allowed"
-            style={{
-              background: `linear-gradient(to right, var(--color-background-ui) ${
-                ((value - min) / (max - min)) * 100
-              }%, var(--color-slider-track) ${
-                ((value - min) / (max - min)) * 100
-              }%)`,
-            }}
+      <div className="flex h-control w-full items-center gap-2">
+        <AstryxSlider
+          label={label}
+          isLabelHidden
+          value={value}
+          min={min}
+          max={max}
+          step={step}
+          isDisabled={disabled}
+          formatValue={formatValue}
+          // The value is printed beside the track, never in a tooltip, so a
+          // drag shows the number where it settles.
+          valueDisplay="none"
+          onChange={onChange}
+          width="100%"
+        />
+        {showValue && (
+          <span className="w-12 shrink-0 text-end text-sm font-medium tabular-nums text-[var(--color-text-secondary)]">
+            {formatValue(value)}
+          </span>
+        )}
+        {onReset && (
+          <ResetButton
+            onClick={onReset}
+            disabled={disabled || isResetting}
+            ariaLabel={`${t("common.reset")}: ${label}`}
           />
-          {showValue && (
-            <span className="text-sm font-medium text-text/90 w-12 text-end">
-              {formatValue(value)}
-            </span>
-          )}
-          {onReset && (
-            <ResetButton
-              onClick={onReset}
-              disabled={disabled || isResetting}
-              ariaLabel={`${t("common.reset")}: ${label}`}
-            />
-          )}
-        </div>
+        )}
       </div>
     </SettingContainer>
   );

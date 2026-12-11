@@ -8,9 +8,11 @@ import React, {
 } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { useTranslation } from "react-i18next";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { FloatingPanel } from "../ui/FloatingPanel";
 import { Input } from "../ui/Input";
 import {
+  FIELD_INTERACTIVE_CLASSES,
   FIELD_SIZE_CLASSES,
   FIELD_SURFACE_CLASSES,
 } from "../ui/controlClasses";
@@ -117,7 +119,7 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
         className={`${FIELD_SIZE_CLASSES} ${FIELD_SURFACE_CLASSES} flex w-full min-w-[200px] items-center justify-between transition-[background-color,border-color] duration-150 ${
           disabled
             ? "opacity-50 cursor-not-allowed"
-            : "hover:bg-logo-primary/10 cursor-pointer hover:border-logo-primary"
+            : `cursor-pointer ${FIELD_INTERACTIVE_CLASSES}`
         }`}
         onClick={handleToggle}
         disabled={disabled}
@@ -138,9 +140,9 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
         open={isMenuOpen}
         anchorRef={triggerRef}
         onDismiss={handleDismiss}
-        className="flex flex-col overflow-hidden rounded-md border border-mid-gray/80 bg-background shadow-lg"
+        className="flex flex-col overflow-hidden ax-popover"
       >
-        <div className="p-2 border-b border-mid-gray/80">
+        <div className="border-b border-[var(--color-border)] p-1.5">
           <Input
             ref={searchInputRef}
             type="text"
@@ -157,10 +159,10 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
           id={menuId}
           role="listbox"
           aria-labelledby={triggerId}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-y-auto p-1"
         >
           {filtered.length === 0 ? (
-            <div className="px-2 py-2 text-sm text-mid-gray text-center">
+            <div className="px-2 py-2 text-center text-sm text-[var(--color-text-secondary)]">
               {t("settings.general.language.noResults")}
             </div>
           ) : (
@@ -171,16 +173,17 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
                 role="option"
                 aria-selected={selected === option.value}
                 tabIndex={option.value === initialTabStopValue ? 0 : -1}
-                className={`min-h-control w-full px-3 py-1 text-sm font-normal text-start hover:bg-logo-primary/10 transition-colors duration-150 ${
-                  selected === option.value
-                    ? "bg-logo-primary/20 text-accent-text"
-                    : ""
-                }`}
+                className="ax-menu-item"
                 onClick={() => void handleSelect(option.value)}
               >
-                <div className="flex items-center justify-between">
-                  <span className="truncate">{option.name}</span>
-                </div>
+                <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                {selected === option.value && (
+                  <CheckIcon
+                    size={14}
+                    className="shrink-0 text-[var(--color-icon-accent)]"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             ))
           )}

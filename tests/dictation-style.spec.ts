@@ -41,7 +41,7 @@ test.describe("the dictation style in Settings", () => {
     await expect(picker(page)).toBeEnabled();
 
     const cleanup = await page
-      .getByRole("checkbox", { name: "Cleanup and formatting" })
+      .getByRole("switch", { name: "Cleanup and formatting" })
       .boundingBox();
     const row = await styleRow(page).boundingBox();
     expect(row!.y, "below AI cleanup").toBeGreaterThan(cleanup!.y);
@@ -122,7 +122,7 @@ test.describe("the dictation style in Settings", () => {
 });
 
 const shortToggle = (page: Page) =>
-  page.getByRole("checkbox", { name: "Also clean up short dictations" });
+  page.getByRole("switch", { name: "Also clean up short dictations" });
 
 test.describe("cleaning up short dictations", () => {
   test("is off by default, under AI cleanup, and saves when turned on", async ({
@@ -132,7 +132,7 @@ test.describe("cleaning up short dictations", () => {
     await expect(shortToggle(page)).not.toBeChecked();
     await expect(shortToggle(page)).toBeEnabled();
     const cleanup = await page
-      .getByRole("checkbox", { name: "Cleanup and formatting" })
+      .getByRole("switch", { name: "Cleanup and formatting" })
       .boundingBox();
     const toggle = await shortToggle(page).boundingBox();
     expect(toggle!.y, "below AI cleanup").toBeGreaterThan(cleanup!.y);

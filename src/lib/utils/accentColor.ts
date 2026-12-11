@@ -21,11 +21,23 @@ export const ACCENT_COLOR_PREVIEWS: Record<AccentColor, string> = {
   red: "#f6a0a3",
 };
 
-const isAccentColor = (value: unknown): value is AccentColor =>
+export const isAccentColor = (value: unknown): value is AccentColor =>
   typeof value === "string" &&
   ACCENT_COLOR_OPTIONS.includes(value as AccentColor);
 
+/** The Astryx theme of an accent: its member of the compiled family
+ * (src/styles/astryx). Pink is the family's root, "murmur". */
+export const astryxThemeName = (accentColor: AccentColor): string =>
+  accentColor === "pink" ? "murmur" : `murmur-${accentColor}`;
+
 export const applyAccentColor = (accentColor: AccentColor): void => {
+  // Set here as well as by the root Theme, so windows and test pages that
+  // render no Theme (the overlay, component fixtures) get the palette too,
+  // and the first paint already has it.
+  document.documentElement.setAttribute(
+    "data-astryx-theme",
+    astryxThemeName(accentColor),
+  );
   document.documentElement.dataset.accentColor = accentColor;
   try {
     localStorage.setItem(ACCENT_COLOR_STORAGE_KEY, accentColor);

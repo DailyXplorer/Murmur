@@ -76,7 +76,7 @@ const AccessibilityPermissions: React.FC = () => {
   }
 
   return (
-    <div className="p-4 w-full rounded-lg border border-mid-gray">
+    <div className="p-4 w-full ax-card">
       <div className="flex justify-between items-center gap-2">
         <div className="">
           <p className="text-sm font-medium">

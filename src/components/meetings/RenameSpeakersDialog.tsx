@@ -93,7 +93,9 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
       initialFocusRef={focusRef}
       footer={
         <>
-          <Button onClick={onClose}>{t("meetings.cancel")}</Button>
+          <Button variant="secondary" onClick={onClose}>
+            {t("meetings.cancel")}
+          </Button>
           <Button
             disabled={saving || !valid || changed.length === 0}
             onClick={() => void save()}

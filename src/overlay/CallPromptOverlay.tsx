@@ -17,9 +17,7 @@ import {
 
 // The window renders no text until its first message, so without this the
 // font would still be loading when the prompt measures its fitted size.
-void document.fonts
-  .load('1em "Instrument Sans Variable"')
-  .catch(() => undefined);
+void document.fonts.load('1em "Hubot Sans Variable"').catch(() => undefined);
 
 const ANSWERS: Record<PromptKind, { accept: CallAnswer; decline: CallAnswer }> =
   {

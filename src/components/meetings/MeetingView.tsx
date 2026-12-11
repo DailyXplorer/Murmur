@@ -42,9 +42,6 @@ const formatChipDate = (milliseconds: number, locale: string) =>
     minute: "2-digit",
   }).format(new Date(milliseconds));
 
-/** The letters with Vietnamese tone marks, which Faculty Glyphic lacks. */
-const VIETNAMESE_TONES = /[Ạ-ỹ]/;
-
 /** A heading that edits in place: Enter or leaving saves, Escape reverts. */
 const TitleField: React.FC<{
   title: string | null;
@@ -60,11 +57,9 @@ const TitleField: React.FC<{
     if (editedFrom.current === null) setDraft(title ?? "");
   }, [title]);
 
-  const font = VIETNAMESE_TONES.test(draft) ? "font-sans" : "font-title";
-
   return (
     <input
-      className={`w-full truncate rounded-md border border-transparent bg-transparent px-1 py-0.5 ${font} text-[28px] font-normal leading-tight text-text placeholder:text-text/50 hover:border-mid-gray/20 focus:border-accent-text focus:outline-none`}
+      className={`w-full truncate rounded-[var(--radius-element)] border border-transparent bg-transparent px-1 py-0.5 font-title text-[28px] font-semibold leading-tight tracking-tight text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] hover:border-[var(--color-border)] focus:border-[var(--color-border-control)] focus:outline-none`}
       value={draft}
       placeholder={placeholder}
       maxLength={120}
@@ -110,10 +105,7 @@ const ProcessingBanner: React.FC<{
       minute: "2-digit",
     }).format(new Date(meeting.held_until_ms));
     return (
-      <div
-        role="status"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">
           {t("meetings.processing.held", { time })}
         </p>
@@ -126,10 +118,7 @@ const ProcessingBanner: React.FC<{
   // Its transcript or its summary: either way it goes on by itself.
   if (meeting.waiting_for_connection) {
     return (
-      <div
-        role="status"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">
           {t("meetings.processing.errors.offline")}
         </p>
@@ -163,10 +152,7 @@ const ProcessingBanner: React.FC<{
                 total: progress.chunks_total,
               });
     return (
-      <div
-        role="status"
-        className="space-y-2 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="status" className="space-y-2 ax-card px-4 py-3">
         <p className="text-sm">{label}</p>
         <div
           role="progressbar"
@@ -190,10 +176,7 @@ const ProcessingBanner: React.FC<{
         ? t("meetings.processing.interrupted")
         : t(`meetings.processing.errors.${meeting.error ?? "other"}`);
     return (
-      <div
-        role="alert"
-        className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-      >
+      <div role="alert" className="flex items-center gap-3 ax-card px-4 py-3">
         <p className="flex-1 text-sm">{message}</p>
         {onRetry && (
           <Button onClick={onRetry}>
@@ -235,10 +218,7 @@ const SpeakerNotice: React.FC<{
       <LocalModelAction models={models} />
     );
   return (
-    <div
-      role="status"
-      className="flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3"
-    >
+    <div role="status" className="flex items-center gap-3 ax-card px-4 py-3">
       <p className="flex-1 text-sm">{t(`meetings.speakers.${analysis}`)}</p>
       {action}
     </div>
@@ -281,10 +261,12 @@ const SystemAudioNotice: React.FC = () => {
 export const BackButton: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const { t } = useTranslation();
   return (
-    <Button size="chip" onClick={onBack}>
+    // The quiet secondary button: moving back is not the page's action
+    // (tests/meeting-view.spec.ts).
+    <Button size="chip" variant="secondary" onClick={onBack}>
       {/* eslint-disable-next-line murmur/no-icon-in-text-button -- the one text button that keeps its icon */}
       <ArrowLeftIcon size={15} aria-hidden="true" />
-      <span>{t("meetings.view.back")}</span>
+      {t("meetings.view.back")}
     </Button>
   );
 };
@@ -443,7 +425,7 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
           placeholder={defaultTitle}
           onCommit={(title) => void rename(title)}
         />
-        <span className="ml-1 inline-flex rounded-md border border-mid-gray/20 px-2 py-0.5 text-xs text-mid-gray tabular-nums">
+        <span className="ml-1 inline-flex ax-well px-2 py-0.5 text-xs text-mid-gray tabular-nums">
           {formatChipDate(meeting.started_at_ms, i18n.language)}
         </span>
       </div>

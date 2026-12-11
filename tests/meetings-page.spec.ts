@@ -39,7 +39,7 @@ test("meetings are on by default and the switch to turn them off is not experime
   const appGroup = page.locator("section").filter({
     has: page.getByRole("heading", { name: "App", exact: true }),
   });
-  const meetingsSwitch = appGroup.getByRole("checkbox", { name: "Meetings" });
+  const meetingsSwitch = appGroup.getByRole("switch", { name: "Meetings" });
   await expect(meetingsSwitch).toBeChecked();
 
   await meetingsSwitch.uncheck({ force: true });
@@ -116,7 +116,9 @@ test("a double click on a meeting's trash leaves the confirmation open", async (
     .getByRole("button", { name: "Delete meeting" });
 
   // The trash lies outside the dialog, so the second click lands on the
-  // backdrop that the first one put up.
+  // backdrop that the first one put up. The list can start below the fold,
+  // and the mouse only reaches what is on screen.
+  await trash.scrollIntoViewIfNeeded();
   const box = await trash.boundingBox();
   if (!box) throw new Error("not laid out");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -1,3 +1,6 @@
+// First, as in src/main.tsx: the shims an older WebKit needs while Astryx
+// loads (tests/legacy-webkit.spec.ts takes those APIs away).
+import "../../src/lib/compat";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";

@@ -7,7 +7,6 @@ type TooltipPosition = "top" | "bottom";
 interface TooltipCoords {
   top: number;
   left: number;
-  arrowLeft: number;
   actualPosition: TooltipPosition;
 }
 
@@ -23,7 +22,6 @@ interface TooltipProps {
 const TOOLTIP_WIDTH = 200;
 const VIEWPORT_PADDING = 12;
 const GAP = 8;
-const ARROW_MARGIN = 12;
 const DEFAULT_HEIGHT = 60;
 
 export const Tooltip: React.FC<TooltipProps> = ({
@@ -75,12 +73,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
       left = window.innerWidth - TOOLTIP_WIDTH - VIEWPORT_PADDING;
     }
 
-    const arrowLeft = Math.min(
-      Math.max(targetCenter - left, ARROW_MARGIN),
-      TOOLTIP_WIDTH - ARROW_MARGIN,
-    );
-
-    setCoords({ top, left, arrowLeft, actualPosition });
+    setCoords({ top, left, actualPosition });
   }, [targetRef, position]);
 
   useEffect(() => {
@@ -95,9 +88,8 @@ export const Tooltip: React.FC<TooltipProps> = ({
     };
   }, [updatePosition]);
 
-  const arrowClasses =
-    coords?.actualPosition === "top" ? "top-full" : "bottom-full rotate-180";
-
+  // Drawn like Astryx's popovers (surface, hairline border, soft shadow);
+  // Murmur keeps its own positioning, which the info bubbles' tests rely on.
   return createPortal(
     <div
       id={id}
@@ -110,16 +102,17 @@ export const Tooltip: React.FC<TooltipProps> = ({
         width: TOOLTIP_WIDTH,
         zIndex: tooltipZIndex,
         opacity: coords ? 1 : 0,
+        background: "var(--color-background-popover)",
+        border: "1px solid var(--color-border)",
+        borderRadius: "var(--radius-element)",
+        boxShadow: "var(--shadow-med)",
+        color: "var(--color-text-primary)",
       }}
-      className="px-3 py-2 bg-background border border-mid-gray/80 rounded-lg shadow-lg whitespace-normal transition-opacity duration-150"
+      className="whitespace-normal px-3 py-2 transition-opacity duration-150"
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
       {children}
-      <div
-        style={{ left: coords?.arrowLeft ?? 0 }}
-        className={`absolute ${arrowClasses} transform -translate-x-1/2 w-0 h-0 border-l-[6px] border-r-[6px] border-t-[6px] border-l-transparent border-r-transparent border-t-mid-gray/80`}
-      />
     </div>,
     document.body,
   );

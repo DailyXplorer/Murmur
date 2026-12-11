@@ -71,7 +71,9 @@ test.describe("Windows build", () => {
     ).toBeVisible();
 
     await nav(page, "Transcription").click();
-    await expect(page.getByText("Cleanup and formatting")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Cleanup and formatting" }),
+    ).toBeVisible();
     // The local engine is named after the PC, never a Mac.
     await expect(page.getByText("On this PC", { exact: true })).toBeVisible();
     await expect(page.getByText(/\bMac\b/)).toHaveCount(0);
@@ -79,13 +81,13 @@ test.describe("Windows build", () => {
     await nav(page, "Advanced").click();
     await expect(page.getByText("Updates", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("checkbox", { name: "Check for updates" }),
+      page.getByRole("switch", { name: "Check for updates" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("checkbox", { name: "Show what's new" }),
+      page.getByRole("switch", { name: "Show what's new" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("checkbox", { name: "Meetings", exact: true }),
+      page.getByRole("switch", { name: "Meetings", exact: true }),
     ).toBeChecked();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -152,7 +154,7 @@ test.describe("Windows build", () => {
     await openWindows(page);
     await nav(page, "Transcription").click();
 
-    const context = page.getByRole("checkbox", {
+    const context = page.getByRole("switch", {
       name: "Context from the active window",
     });
     await expect(context).toBeChecked();
@@ -469,7 +471,7 @@ test("leaves a gap between the logo divider and the first tab on Windows", async
   page,
 }) => {
   await page.goto("/tests/fixtures/settings-pages.html?platform=windows");
-  const tabs = page.locator("nav > div").first();
+  const tabs = page.locator("nav > div:nth-child(2)");
   // The tab list's top padding (pt-2) sits between the divider and the
   // first tab, as on macOS. It was missing on Windows, so the active tab
   // touched the divider.
@@ -517,9 +519,10 @@ for (const viewport of [
       await expectWithinScrollports(button);
       await expect(button.locator("span")).toBeInViewport({ ratio: 1 });
       if (section === "About" && viewport.height === 313) {
+        // The SideNav scrolls its item list; logo and footer stay put.
         expect(
           await page
-            .getByRole("navigation")
+            .locator("nav > div:nth-child(2)")
             .evaluate((element) => element.scrollTop),
         ).toBeGreaterThan(0);
       }
@@ -528,7 +531,7 @@ for (const viewport of [
     }
     const lastSetting = page
       .getByRole("main", { name: "Advanced" })
-      .getByRole("checkbox")
+      .getByRole("switch")
       .last()
       .locator("..");
     await lastSetting.scrollIntoViewIfNeeded();

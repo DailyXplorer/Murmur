@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Every Astryx Button carries an empty live region of its own, for its
+// loading state; the status meant here is the one outside the buttons.
+const OWN_STATUS = '[role="status"]:not(.astryx-button [role="status"])';
+
 const field = (page: Page, id: string) =>
   page
     .getByTestId(`shortcut-${id}`)
     .getByRole("button", { name: /: Press keys\.\.\.$/ });
 
 const capture = (page: Page, id: string) =>
-  page.getByTestId(`shortcut-${id}`).getByRole("status");
+  page.getByTestId(`shortcut-${id}`).locator(OWN_STATUS);
 
 const calls = (page: Page) =>
   page.evaluate(() => window.shortcutCapture.calls());

@@ -1,7 +1,19 @@
+/* Cascade layers, named before anything else names them (see
+   `astryx docs styling-libraries/tailwind`): the Astryx reset lowest, then
+   Tailwind's theme and preflight, then Astryx's components and themes, then
+   Tailwind utilities, so a utility class on an Astryx component still wins.
+   This line must stay above the Tailwind import: once Tailwind has named its
+   layers, the statement could only append Astryx's after `utilities`. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
 @import "tailwindcss";
-@import "@fontsource-variable/instrument-sans";
-@import "@fontsource-variable/instrument-sans/wght-italic.css";
-@import "./assets/fonts/faculty-glyphic/faculty-glyphic.css";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+/* Murmur's theme, one member per accent, picked by `data-astryx-theme` on
+   <html> (applyAccentColor). Generated: bun run theme:build. */
+@import "./styles/astryx/murmur-family.css";
+@import "@fontsource-variable/hubot-sans";
+@import "@fontsource-variable/libre-franklin";
 @import "./styles/theme.css";
 
 /* `dark:` follows the theme chosen in Murmur (`data-theme`, see
@@ -20,12 +32,10 @@
 /* Register the shared color tokens (src/styles/theme.css) as Tailwind
    utilities */
 @theme inline {
-  --font-sans:
-    "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui,
-    sans-serif;
-  /* Page and section titles only; body text and controls stay sans. Faculty
-     Glyphic has one weight, so titles set in it use font-normal. */
-  --font-title: "Faculty Glyphic", ui-serif, Georgia, serif;
+  /* The Astryx theme's families: Hubot Sans for text, Libre Franklin for
+     headings (src/styles/astryx/murmur.mjs). */
+  --font-sans: var(--font-family-body);
+  --font-title: var(--font-family-heading);
   --color-text: var(--color-text);
   --color-background: var(--color-background);
   --color-background-ui: var(--color-background-ui);
@@ -38,8 +48,10 @@
   --color-logo-stroke: var(--color-logo-stroke);
   --color-text-stroke: var(--color-text-stroke);
   --color-mid-gray: var(--color-mid-gray);
-  --color-warning: var(--color-warning);
-  --color-error: var(--color-error);
+  /* Warnings and errors are written as text and borders, so they take the
+     theme's text tones, which keep their contrast on the page. */
+  --color-warning: var(--color-text-warning);
+  --color-error: var(--color-text-error);
   --color-on-error: var(--color-on-error);
 }
 
@@ -50,21 +62,20 @@
    Chromium; tests/button-widths.spec.ts checks every label. Longer
    translations widen their button. */
 @theme {
-  --spacing-control: 2.5rem;
+  /* Astryx's large control (--size-element-lg), so fields, Murmur's own
+     controls and Astryx buttons line up. */
+  --spacing-control: var(--size-element-lg, 36px);
   --spacing-control-button: 10.5rem;
 }
 
 :root {
-  font-family: var(--font-sans);
+  /* Murmur's density: a 15px root, as before the redesign. Astryx sizes
+     everything in rem, so its type, controls and spacing scale together
+     (body text 13px, controls 34px); at 16px the settings row titles of the
+     longer locales no longer fit the default window. */
   font-size: 15px;
-  line-height: 24px;
-  font-weight: 400;
-
-  /* Typography settings */
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
 
   --scrollbar-thumb: color-mix(in srgb, var(--color-text), transparent 85%);
@@ -73,7 +84,10 @@
     var(--color-text),
     transparent 70%
   );
-  --settings-control-rail-width: 260px;
+  /* 260px from the default window up; narrower windows give the row title
+     back what the 16px Astryx type took (the page column is the window less
+     the 160px sidebar and its padding). */
+  --settings-control-rail-width: min(260px, calc((100vw - 160px) * 0.44));
 
   /* Log console surface — a subtle shade off the app background so the live log
      viewer reads as a distinct console. In light mode this is a faint gray code
@@ -120,6 +134,12 @@
   stroke-width: 1;
 }
 
+/* An icon button that is on (a starred entry) or whose menu is open. */
+.murmur-icon-active {
+  color: var(--color-icon-accent);
+  background-color: var(--color-accent-muted);
+}
+
 .accent-logo {
   filter: var(--accent-image-filter);
 }
@@ -154,4 +174,78 @@ input[type="range"]:disabled::-webkit-slider-thumb {
 
 input[type="range"]:disabled::-moz-range-thumb {
   cursor: not-allowed;
+}
+
+/* Astryx surfaces for Murmur's own markup, so every framed block draws like
+   an Astryx Card, Popover or inset well. Components layer: a utility on the
+   same element still wins. */
+@layer components {
+  /* A card on the page: surface, hairline border, container radius. */
+  .ax-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-container);
+    background-color: var(--color-background-card);
+  }
+
+  /* A floating menu or panel. */
+  .ax-popover {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-element);
+    background-color: var(--color-background-popover);
+    box-shadow: var(--shadow-high);
+  }
+
+  /* One option of a menu inside an .ax-popover: Astryx's menu item, a
+     rounded row that the hover and keyboard focus tint. */
+  .ax-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius-inner);
+    font-size: var(--text-body-size);
+    text-align: start;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-standard);
+  }
+  .ax-menu-item:hover,
+  .ax-menu-item:focus-visible {
+    background-color: var(--color-overlay-hover);
+    outline: none;
+  }
+  .ax-menu-item[aria-selected="true"] {
+    font-weight: var(--font-weight-medium);
+  }
+  .ax-menu-item:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  /* Murmur's rule for a confirm that deletes for good: filled red, not
+     Astryx's tinted destructive button (AGENTS.md, "destructive confirms
+     are red"). */
+  .murmur-destructive {
+    background-color: var(--color-error);
+    color: var(--color-on-error);
+  }
+  .murmur-destructive:hover:not([aria-disabled="true"]) {
+    background-color: color-mix(in srgb, var(--color-error) 88%, black);
+  }
+
+  /* Astryx draws a white thumb on the checked track; on Murmur's pastel
+     accents that is under 2:1. The ink drawn on the accent keeps it above
+     3:1 in both modes (tests/app.spec.ts). */
+  .astryx-switch[data-checked] .astryx-switch-thumb {
+    background-color: var(--color-on-accent);
+  }
+
+  /* A recessed well inside a card: code, logs, previews. */
+  .ax-well {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-element);
+    background-color: var(--color-background-muted);
+  }
 }

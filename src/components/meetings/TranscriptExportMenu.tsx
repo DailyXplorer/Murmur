@@ -60,13 +60,13 @@ export const TranscriptExportMenu: React.FC<TranscriptExportMenuProps> = ({
         focusFirstOptionOnOpen={true}
         matchAnchorWidth={false}
         align="end"
-        className="flex min-w-[160px] flex-col overflow-hidden rounded-md border border-mid-gray/80 bg-background shadow-lg"
+        className="flex min-w-[160px] flex-col overflow-hidden ax-popover"
       >
         <div
           id={menuId}
           role="listbox"
           aria-label={t("meetings.transcript.export")}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-y-auto p-1"
         >
           {FORMATS.map((format, index) => (
             <button
@@ -75,7 +75,7 @@ export const TranscriptExportMenu: React.FC<TranscriptExportMenuProps> = ({
               role="option"
               aria-selected={false}
               tabIndex={index === 0 ? 0 : -1}
-              className="block min-h-control w-full px-3 py-1 text-start text-sm font-normal transition-colors duration-150 hover:bg-logo-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-text"
+              className="ax-menu-item"
               onClick={() => pick(format)}
             >
               <span className="whitespace-nowrap">

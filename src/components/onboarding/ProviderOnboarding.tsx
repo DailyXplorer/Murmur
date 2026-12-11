@@ -97,7 +97,7 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
         <MurmurTextLogo width={160} />
         <div className="w-full max-w-xl">
           <div className="mb-2 text-center">
-            <h2 className="font-title text-2xl font-normal text-text">
+            <h2 className="font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
               {optional
                 ? t("onboarding.provider.optionalTitle")
                 : t("onboarding.provider.title")}
@@ -114,8 +114,11 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
             <div
               className={`inline-grid grid-flow-col auto-cols-fr gap-2 ${checked ? "" : "invisible"}`}
             >
+              {/* One filled button per step (Continue or Start); Back, Retry
+                  and Skip are secondary beside it. */}
               {onBack && (
                 <Button
+                  variant="secondary"
                   onClick={() => {
                     if (signIn.phase === "waiting") cancel();
                     onBack();
@@ -130,13 +133,16 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
                   {t("onboarding.provider.continue")}
                 </Button>
               ) : signIn.phase === "waiting" ? (
-                <Button onClick={cancel}>{t("meetings.cancel")}</Button>
+                <Button variant="secondary" onClick={cancel}>
+                  {t("meetings.cancel")}
+                </Button>
               ) : (
                 <Button onClick={() => void start()}>
                   {t("onboarding.provider.start")}
                 </Button>
               )}
               <Button
+                variant="secondary"
                 onClick={() => {
                   setRetried(true);
                   void refreshStatus();
@@ -146,7 +152,11 @@ const ProviderOnboarding: React.FC<ProviderOnboardingProps> = ({
                 {t("onboarding.provider.retry")}
               </Button>
               {optional && !connected && (
-                <Button onClick={() => void skip()} disabled={!canSkip}>
+                <Button
+                  variant="secondary"
+                  onClick={() => void skip()}
+                  disabled={!canSkip}
+                >
                   {t("onboarding.provider.skip")}
                 </Button>
               )}

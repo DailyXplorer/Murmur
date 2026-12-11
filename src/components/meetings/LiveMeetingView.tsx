@@ -17,8 +17,7 @@ import { LocalModelAction } from "./LocalModelAction";
 import { BackButton } from "./MeetingView";
 import { useLiveDraft } from "./useLiveDraft";
 
-const NOTICE_CLASSES =
-  "flex items-center gap-3 rounded-xl border border-mid-gray/20 px-4 py-3";
+const NOTICE_CLASSES = "flex items-center gap-3 ax-card px-4 py-3";
 
 const UnavailableNotice: React.FC<{
   reason: Extract<LiveState, { state: "unavailable" }>["reason"];
@@ -134,11 +133,11 @@ export const LiveMeetingView: React.FC<{
     >
       <BackButton onBack={onBack} />
       <div className="space-y-2">
-        <h1 className="px-1 font-title text-[28px] font-normal leading-tight text-text">
+        <h1 className="px-1 font-title text-[28px] font-semibold leading-tight tracking-tight text-[var(--color-text-primary)]">
           {t("meetings.live.title")}
         </h1>
         <div className="flex items-center gap-2">
-          <span className="ml-1 inline-flex rounded-md border border-mid-gray/20 px-2 py-0.5 text-xs text-mid-gray tabular-nums">
+          <span className="ml-1 inline-flex ax-well px-2 py-0.5 text-xs text-mid-gray tabular-nums">
             {t("meetings.recording.active", {
               time: formatDuration(startedAt === null ? 0 : now - startedAt),
             })}
@@ -147,16 +146,17 @@ export const LiveMeetingView: React.FC<{
           <Button disabled={speech.length === 0} onClick={copyAll}>
             {t("meetings.live.copyAll")}
           </Button>
-          <Button disabled={busy} onClick={(event) => void stop(event)}>
+          <Button
+            variant="default"
+            disabled={busy}
+            onClick={(event) => void stop(event)}
+          >
             {t("meetings.stop")}
           </Button>
         </div>
       </div>
       {state.state === "catching_up" && (
-        <p
-          role="status"
-          className="rounded-xl border border-mid-gray/20 px-4 py-1.5 text-xs text-text/80"
-        >
+        <p role="status" className="ax-card px-4 py-1.5 text-xs text-text/80">
           {t("meetings.live.catchingUp")}
         </p>
       )}

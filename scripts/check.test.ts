@@ -19,6 +19,7 @@ assert.deepEqual(
     "bun run test:changed-paths",
     "bun run test:versions",
     "bun run test:macos-expanded",
+    "bun run test:legacy-css",
     "bun run check:versions",
     "bun run lint",
     "bun run format:check",

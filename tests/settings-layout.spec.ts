@@ -313,42 +313,32 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`toggle knobs look like the slider knob, on or off (${theme})`, async ({
+  test(`toggles are Astryx switches with one thumb, on or off (${theme})`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     await openSection(page, "General", `?theme=${theme}`);
-    const toggles = page.getByRole("main").getByRole("checkbox");
-    const knobs = await toggles.evaluateAll((inputs) =>
+    const toggles = page.getByRole("main").getByRole("switch");
+    const states = await toggles.evaluateAll((inputs) =>
       inputs.map((input) => {
-        const knob = getComputedStyle(input.nextElementSibling!, "::after");
+        const track = input.nextElementSibling;
+        const thumb = track?.querySelector(".astryx-switch-thumb");
         return {
           checked: (input as HTMLInputElement).checked,
-          background: knob.backgroundColor,
-          border: [
-            knob.borderTopColor,
-            knob.borderRightColor,
-            knob.borderBottomColor,
-            knob.borderLeftColor,
-          ],
-          // Tailwind puts empty ring layers in front of every shadow.
-          shadow: knob.boxShadow
-            .split("rgba(0, 0, 0, 0) 0px 0px 0px 0px, ")
-            .join(""),
-          transition: [knob.transitionProperty, knob.transitionDuration],
+          // Every toggle draws the shared Astryx track and thumb, never a
+          // look of its own.
+          astryx: track?.classList.contains("astryx-switch") === true,
+          thumb: thumb ? getComputedStyle(thumb).backgroundColor : null,
         };
       }),
     );
 
-    expect(knobs.map((knob) => knob.checked)).toEqual(
+    expect(states.map((state) => state.checked)).toEqual(
       expect.arrayContaining([true, false]),
     );
-    for (const knob of knobs) {
-      expect(knob.background).toBe("rgb(255, 255, 255)");
-      expect(knob.border).toEqual(Array(4).fill("rgba(0, 0, 0, 0.18)"));
-      expect(knob.shadow).toBe("rgba(0, 0, 0, 0.25) 0px 1px 3px 0px");
-      // The knob slides to its new side instead of jumping there.
-      expect(knob.transition).toEqual(["translate", "0.2s"]);
+    for (const state of states) {
+      expect(state.astryx).toBe(true);
+      expect(state.thumb).not.toBeNull();
     }
   });
 }

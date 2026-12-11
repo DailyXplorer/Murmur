@@ -40,7 +40,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center gap-4">
         <MurmurTextLogo width={160} />
         <div className="text-center">
-          <h2 className="text-balance font-title text-2xl font-normal text-text">
+          <h2 className="text-balance font-title text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
             {t("onboarding.style.title")}
           </h2>
           <p className="mt-2 text-pretty text-text/70">
@@ -50,7 +50,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
         <div
           role="radiogroup"
           aria-label={t("settings.transcription.style.title")}
-          className="w-full divide-y divide-mid-gray/20 rounded-lg border border-mid-gray/20 bg-background"
+          className="w-full divide-y divide-mid-gray/20 ax-card"
         >
           {ONBOARDING_STYLES.map((option) => (
             <RadioOption
@@ -68,7 +68,7 @@ const StyleOnboarding: React.FC<StyleOnboardingProps> = ({
           <Button disabled={saving} onClick={() => void save()}>
             {t("onboarding.provider.continue")}
           </Button>
-          <Button disabled={saving} onClick={onSkip}>
+          <Button variant="secondary" disabled={saving} onClick={onSkip}>
             {t("onboarding.provider.skip")}
           </Button>
         </div>
