@@ -99,6 +99,11 @@ export const ciSteps: CheckStep[] = [
     args: ["run", "test:macos-expanded"],
   },
   {
+    name: "legacy WebKit CSS tests",
+    command: "bun",
+    args: ["run", "test:legacy-css"],
+  },
+  {
     name: "release versions",
     command: "bun",
     args: ["run", "check:versions"],
