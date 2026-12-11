@@ -673,6 +673,42 @@ test("a speaker name being typed survives the meeting reloading", async ({
   await expect(field).toHaveValue("Cam");
 });
 
+test("saving one speaker keeps a name supplied by the summary while editing", async ({
+  page,
+}) => {
+  await openTranscript(page, "&summary=pending");
+  await page.getByRole("button", { name: "Rename speakers" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename speakers" });
+  const me = dialog.getByRole("textbox", { name: "Name for Me" });
+  await expect(me).toBeFocused();
+  await me.fill("Alex");
+
+  // The backend publishes the summary and its names with one update.
+  await page.evaluate(async () => {
+    const ipc = window.__TAURI_INTERNALS__;
+    if (!ipc) throw new Error("Tauri internals missing");
+    await ipc.invoke("rename_speaker", { id: 3, key: "s1", name: "Marie" });
+    await ipc.invoke("retry_meeting_summary", { id: 3 });
+    await window.settingsPages.emitMeetingsUpdated(3);
+  });
+  const marie = bubbles(page).getByRole("button", { name: "Marie" });
+  await expect(marie.first()).toBeVisible();
+  await expect(
+    dialog.getByRole("textbox", { name: "Name for Speaker 2" }),
+  ).toHaveValue("Marie");
+  await expect(me).toHaveValue("Alex");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  expect((await callsTo(page, "rename_speaker")).slice(1)).toEqual([
+    { id: 3, key: "me", name: "Alex" },
+  ]);
+  await expect(
+    bubbles(page).getByRole("button", { name: "Alex" }).first(),
+  ).toBeVisible();
+  await expect(marie.first()).toBeVisible();
+});
+
 test("a meeting with failed parts shows them in place and retries them", async ({
   page,
 }) => {

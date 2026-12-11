@@ -516,14 +516,15 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
         )}
       </div>
       <AudioRow meeting={meeting} onChanged={() => void load()} />
-      <RenameSpeakersDialog
-        meetingId={meeting.id}
-        speakers={meeting.speakers}
-        focusKey={renaming?.focus ?? null}
-        open={renaming !== null}
-        onClose={() => setRenaming(null)}
-        onSaved={() => void load()}
-      />
+      {renaming && (
+        <RenameSpeakersDialog
+          meetingId={meeting.id}
+          speakers={meeting.speakers}
+          focusKey={renaming.focus}
+          onClose={() => setRenaming(null)}
+          onSaved={() => void load()}
+        />
+      )}
     </article>
   );
 };

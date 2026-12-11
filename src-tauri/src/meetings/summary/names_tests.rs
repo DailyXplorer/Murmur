@@ -8,6 +8,10 @@ fn unnamed(key: &str, number: u32) -> MeetingSpeaker {
     speaker(key, &format!("Speaker {number}"))
 }
 
+fn with_names(notes: &str, lines: &str) -> String {
+    format!("{notes}\n\n<speaker_names>\n{lines}\n</speaker_names>")
+}
+
 fn names(summary: &Summary) -> Vec<(&str, &str)> {
     summary
         .named
@@ -20,20 +24,26 @@ fn names(summary: &Summary) -> Vec<(&str, &str)> {
 fn the_requests_that_read_the_transcript_ask_for_the_names_said_in_it() {
     for asked in [instructions(), section_instructions()] {
         assert!(asked.contains("`[[key]] = Name`"));
+        assert!(asked.contains("<speaker_names>"));
+        assert!(asked.contains("</speaker_names>"));
         assert!(asked.contains("[[me]] included"));
         assert!(asked.contains("never to the speaker who says it"));
         assert!(asked.contains("would be a guess"));
     }
     // The merge reads notes, where nobody speaks.
     assert!(!merge_instructions().contains("[[key]] = Name"));
+    assert!(!merge_instructions().contains("<speaker_names>"));
 }
 
 #[test]
 fn the_speakers_named_in_the_conversation_are_read_apart_from_the_notes() {
     let speakers = [speaker("me", "Me"), unnamed("s1", 2), unnamed("s2", 3)];
     // As a line, as a list item, in bold or in French quotation marks.
-    let output = "# Budget\nPoint entre [[me]], [[s1]] et [[s2]].\n\n**Budget**\n- [[s1]] valide.\n\n[[s1]] = « Marie Dupont »\n- [[s2]] = **Paul**\n";
-    let summary = parse(output, &speakers, Vec::new()).unwrap();
+    let output = with_names(
+        "# Budget\nPoint entre [[me]], [[s1]] et [[s2]].\n\n**Budget**\n- [[s1]] valide.",
+        "[[s1]] = « Marie Dupont »\n- [[s2]] = **Paul**",
+    );
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
     assert_eq!(names(&summary), [("s1", "Marie Dupont"), ("s2", "Paul")]);
     assert_eq!(
         summary.body,
@@ -47,15 +57,43 @@ fn the_speakers_named_in_the_conversation_are_read_apart_from_the_notes() {
 }
 
 #[test]
-fn a_name_line_among_the_notes_is_not_left_in_them() {
-    let summary = parse(
-        "# T\nContexte.\n[[s1]] = Marie\n**Suite**\n- point",
-        &[unnamed("s1", 2)],
-        Vec::new(),
-    )
-    .unwrap();
-    assert_eq!(summary.body, "Contexte.\n**Suite**\n- point");
+fn a_fenced_reply_keeps_its_names_out_of_the_notes() {
+    let speakers = [speaker("me", "Me"), unnamed("s1", 2), unnamed("s2", 3)];
+    let reply = with_names(
+        "# Budget\nNotes.",
+        "+ [[me]] = Alex\n[[s1]] = Alex\n`[[s2]] = Marie`",
+    );
+    let fenced = format!("```markdown\n{reply}\n\n```").replace('\n', "\r\n");
+    let summary = parse(&fenced, &speakers, Vec::new()).unwrap();
+    assert_eq!(summary.body, "Notes.");
+    assert_eq!(names(&summary), [("s2", "Marie")]);
+}
+
+#[test]
+fn allocations_are_notes_even_when_the_reply_also_names_speakers() {
+    let speakers = [unnamed("s1", 2), unnamed("s2", 3)];
+    let notes = "**Budget**\n- [[s1]] = 25 %\n- [[s2]] = 75 %";
+    let plain = parse(notes, &speakers, Vec::new()).unwrap();
+    assert_eq!(plain.body, notes);
+    assert_eq!(plain.named, []);
+
+    let output = with_names(notes, "[[s1]] = Marie");
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
+    assert_eq!(summary.body, notes);
     assert_eq!(names(&summary), [("s1", "Marie")]);
+}
+
+#[test]
+fn only_a_complete_final_block_can_name_speakers() {
+    for notes in [
+        "Contexte.\n[[s1]] = Marie",
+        "Contexte.\n<speaker_names>\n[[s1]] = Marie",
+        "Contexte.\n<speaker_names>\n[[s1]] = Marie\n</speaker_names>\nSuite.",
+    ] {
+        let summary = parse(notes, &[unnamed("s1", 2)], Vec::new()).unwrap();
+        assert_eq!(summary.body, notes);
+        assert_eq!(summary.named, []);
+    }
 }
 
 #[test]
@@ -63,13 +101,14 @@ fn only_a_name_of_another_speaker_of_the_meeting_is_taken() {
     let speakers = [speaker("me", "Me"), unnamed("s1", 2), unnamed("s2", 3)];
     let long = "x".repeat(crate::meetings::rename::MAX_SPEAKER_CHARS + 1);
     let refused = [
-        ("[[me]] = Louis", "the user"),
+        ("[[me]] = Alex", "the user"),
         ("[[s9]] = Nobody", "a key the meeting has not"),
         ("[[_system]] = System", "the placeholder"),
         ("[[s1]] = speaker 3", "a name a speaker already shows"),
         ("[[s1]] = ", "no name"),
         (&format!("[[s1]] = {long}"), "a name too long for a rename"),
         ("[[s1]] = [[s2]]", "a marker"),
+        ("[[s1]] = 25 %", "a percentage"),
         (
             "[[s1]] = the one who leads the budget review today",
             "a sentence",
@@ -77,14 +116,14 @@ fn only_a_name_of_another_speaker_of_the_meeting_is_taken() {
         ("[[s1]] = unknown: not said", "a remark"),
     ];
     for (line, why) in refused {
-        let summary = parse(&format!("# T\nCorps.\n{line}\n"), &speakers, Vec::new()).unwrap();
+        let summary = parse(&with_names("# T\nCorps.", line), &speakers, Vec::new()).unwrap();
         assert_eq!(summary.named, [], "{why}");
         assert_eq!(summary.body, "Corps.", "{why}");
     }
 
     // The first name of a speaker stands.
-    let output = "# T\nCorps.\n[[s2]] = Paul\n[[s2]] = Pauline\n";
-    let summary = parse(output, &speakers, Vec::new()).unwrap();
+    let output = with_names("# T\nCorps.", "[[s2]] = Paul\n[[s2]] = Pauline");
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
     assert_eq!(names(&summary), [("s2", "Paul")]);
 }
 
@@ -97,20 +136,22 @@ fn a_name_two_speakers_were_given_is_given_to_neither() {
         unnamed("s3", 4),
         unnamed("s4", 5),
     ];
-    // "Thanks Louis", said to the user, is the mistake this catches: the
+    // "Thanks Alex", said to the user, is the mistake this catches: the
     // name went to the speaker who said it.
-    let output = "# T\nCorps.\n\
-                  [[me]] = Louis Martin\n\
-                  [[s1]] = louis\n\
-                  [[s2]] = Sarah\n\
-                  [[s3]] = Sarah\n\
-                  [[s4]] = Marie Dupont\n";
-    let summary = parse(output, &speakers, Vec::new()).unwrap();
+    let output = with_names(
+        "# T\nCorps.",
+        "[[me]] = Alex Martin\n\
+         [[s1]] = alex\n\
+         [[s2]] = Sarah\n\
+         [[s3]] = Sarah\n\
+         [[s4]] = Marie Dupont",
+    );
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
     assert_eq!(names(&summary), [("s4", "Marie Dupont")]);
 
     // Two people who share a first name are two people.
-    let output = "# T\nCorps.\n[[s1]] = Marie Dupont\n[[s2]] = Marie Curie\n";
-    let summary = parse(output, &speakers, Vec::new()).unwrap();
+    let output = with_names("# T\nCorps.", "[[s1]] = Marie Dupont\n[[s2]] = Marie Curie");
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
     assert_eq!(
         names(&summary),
         [("s1", "Marie Dupont"), ("s2", "Marie Curie")]
@@ -136,8 +177,8 @@ fn a_later_name_of_a_speaker_still_tells_that_a_name_went_to_two() {
 #[test]
 fn the_title_never_takes_a_name_the_reply_only_proposes() {
     // The speaker may not take it: the user can rename them meanwhile.
-    let output = "# Entretien avec [[s1]]\nCorps.\n[[s1]] = Marie";
-    let summary = parse(output, &[unnamed("s1", 2)], Vec::new()).unwrap();
+    let output = with_names("# Entretien avec [[s1]]\nCorps.", "[[s1]] = Marie");
+    let summary = parse(&output, &[unnamed("s1", 2)], Vec::new()).unwrap();
     assert_eq!(summary.title.as_deref(), Some("Entretien avec Speaker 2"));
     assert_eq!(names(&summary), [("s1", "Marie")]);
 }
@@ -145,7 +186,20 @@ fn the_title_never_takes_a_name_the_reply_only_proposes() {
 #[test]
 fn a_name_a_speaker_shows_in_another_case_is_not_given() {
     let speakers = [speaker("s1", "Élodie"), unnamed("s2", 3)];
-    let summary = parse("# T\nCorps.\n[[s2]] = élodie", &speakers, Vec::new()).unwrap();
+    let output = with_names("# T\nCorps.", "[[s2]] = élodie");
+    let summary = parse(&output, &speakers, Vec::new()).unwrap();
+    assert_eq!(summary.named, []);
+}
+
+#[test]
+fn equivalent_accents_cannot_give_the_users_name_to_someone_else() {
+    let speakers = [speaker("me", "Me"), unnamed("s1", 2)];
+    // Two parts may spell the same accent with one code point or two.
+    let said = vec![
+        ("me".into(), "Élodie Martin".into()),
+        ("s1".into(), "e\u{301}lodie".into()),
+    ];
+    let summary = parse("# T\nCorps.", &speakers, said).unwrap();
     assert_eq!(summary.named, []);
 }
 
@@ -158,8 +212,14 @@ fn a_long_meeting_keeps_the_names_its_parts_gave_and_merges_notes_without_them()
         turn("s2", 3_725_000, "Paul à l'appareil, désolé du retard."),
     ];
     let script = Script::new(vec![
-        Ok("# A\nPartie un.\n\n[[s1]] = Marie".into()),
-        Ok("# B\nPartie deux.\n\n[[s2]] = Paul\n[[s1]] = Maria".into()),
+        Ok(with_names(
+            "# A\nPartie un.\n- [[s1]] = 25 %",
+            "[[s1]] = Marie",
+        )),
+        Ok(with_names(
+            "# B\nPartie deux.",
+            "[[s2]] = Paul\n[[s1]] = Maria",
+        )),
         Ok("# Point\nTout.".into()),
     ]);
     // Two lines fit in one section, the third starts another.
@@ -184,7 +244,10 @@ fn a_long_meeting_keeps_the_names_its_parts_gave_and_merges_notes_without_them()
     assert!(requests[2]
         .1
         .contains("Notes of part 2 of 2:\n\n# B\nPartie deux."));
-    assert!(!requests[2].1.contains(" = "));
+    assert!(requests[2].1.contains("- [[s1]] = 25 %"));
+    assert!(!requests[2].1.contains("<speaker_names>"));
+    assert!(!requests[2].1.contains("Marie"));
+    assert!(!requests[2].1.contains("Paul"));
 }
 
 /// Runs invented meetings through the model with the stored session, never

@@ -44,7 +44,7 @@ fn a_speaker_whose_name_was_said_in_the_meeting_is_shown_under_it() {
     let h = harness();
     let id = spoken_meeting(&h);
     let summarizer = FakeSummarizer::answering(vec![Ok(
-        "# Point budget\n\n[[s1]] et [[me]] valident le budget.\n\n[[s1]] = Marie\n[[me]] = Louis"
+        "# Point budget\n\n[[s1]] et [[me]] valident le budget.\n\n<speaker_names>\n[[s1]] = Marie\n[[me]] = Alex\n</speaker_names>"
             .into(),
     )]);
     h.process_all(

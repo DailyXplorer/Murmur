@@ -11,6 +11,7 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Duration;
+use unicode_normalization::UnicodeNormalization;
 
 use super::export::clock;
 use super::merge::{ME, PLACEHOLDER};
@@ -34,7 +35,7 @@ const DEADLINE: Duration = Duration::from_secs(180);
 
 const SHAPE: &str = "Write in the language most of the transcript is spoken in.
 
-Output Markdown only, in exactly this shape:
+Write the notes in Markdown, in exactly this shape:
 # <title of at most 8 words>
 <one context paragraph of at most 3 sentences: what the meeting was about and who took part>
 **<Section heading>**
@@ -47,7 +48,7 @@ Then one such section per topic, in the order the topics came up. Then, only whe
 - <owner> — <task> — <due date, only when one was stated>
 Translate the headings \"Decisions\" and \"Action items\" into the language of the meeting.
 
-Refer to the people of the transcript only by their marker, exactly as written there, such as [[me]] or [[s2]]; never write their names. When a speaker says \"I\" or \"I will\", the owner is that speaker's marker. The title is about the topic only: it names no one, by marker or otherwise.
+In the notes refer to people only by their marker, exactly as written in the transcript, such as [[me]] or [[s2]]. Never write their names in the notes. When a speaker says \"I\" or \"I will\", the owner is that speaker's marker. The title is about the topic only: it names no one, by marker or otherwise.
 Leave a blank line between blocks. No preamble, no code fences, no closing remarks. Do not invent anything that was not said.";
 
 const TRANSCRIPT_FORMAT: &str = "Each line of the transcript is one passage: \"[time] [[key]] Name: text\", where [[key]] is the speaker's marker.";
@@ -55,7 +56,11 @@ const TRANSCRIPT_FORMAT: &str = "Each line of the transcript is one passage: \"[
 /// The one place a name is written: the summary's reply ends with the
 /// speakers the conversation itself named. Asked of every request that reads
 /// the transcript; the merge of a long meeting reads notes, not the transcript.
-const NAMES: &str = "After the notes, on lines of their own, give the name of each speaker, [[me]] included, whose own name the transcript makes certain, as `[[key]] = Name`. A name is certain when the speaker says who they are, or when someone calls them by it and they are the one who answers. A name said to someone, as in \"thanks Louis\" or \"Sarah, can you start?\", belongs to the person spoken to, never to the speaker who says it. A person who is only talked about is not a speaker. Write the name as that person would sign it. Leave out every speaker whose name is not said or would be a guess; when no name is certain, write no such line. These lines are the only place where a name is written.";
+const NAMES: &str = "After the notes, append one final block for the speakers, [[me]] included, whose own names the transcript makes certain. Write the opening and closing tags exactly as shown, each on its own line, with one `[[key]] = Name` line per speaker between them:
+<speaker_names>
+[[key]] = Name
+</speaker_names>
+Omit the entire block if no name is certain. A name is certain when the speaker says who they are, or when someone calls them by it and they are the one who answers. A name said to someone, as in \"thanks Alex\" or \"Sarah, can you start?\", belongs to the person spoken to, never to the speaker who says it. A person who is only talked about is not a speaker. Write the name as that person would sign it. Leave out every speaker whose name is not said or would be a guess.";
 
 fn instructions() -> String {
     format!(
@@ -210,38 +215,58 @@ fn name_line(line: &str) -> Option<(&str, &str)> {
     let line = line
         .strip_prefix("- ")
         .or_else(|| line.strip_prefix("* "))
+        .or_else(|| line.strip_prefix("+ "))
         .unwrap_or(line);
-    let (key, name) = line.trim_start().strip_prefix("[[")?.split_once("]]")?;
+    let line = line.trim_start().trim_matches('`');
+    let (key, name) = line.strip_prefix("[[")?.split_once("]]")?;
     let name = name.trim_start().strip_prefix('=')?;
     Some((key.trim(), name.trim()))
 }
 
-/// A reply without its name lines, and what those lines said, in order.
-fn split_names(output: &str) -> (String, Vec<(String, String)>) {
-    let mut names = Vec::new();
-    let notes: Vec<&str> = output
-        .lines()
-        .filter(|line| match name_line(line) {
-            Some((key, name)) => {
-                names.push((key.to_string(), name.to_string()));
-                false
-            }
-            None => true,
-        })
+/// Only a complete, trailing block is metadata. A line like
+/// `- [[s1]] = 25 %` anywhere in the notes is part of the meeting.
+fn split_names(output: &str) -> (Vec<&str>, Vec<(String, String)>) {
+    let mut lines: Vec<&str> = output.trim().lines().collect();
+    // A model may wrap the entire reply, including the block, in a fence.
+    if lines.first().is_some_and(|line| line.starts_with("```")) {
+        lines.remove(0);
+        if lines.last().is_some_and(|line| line.trim() == "```") {
+            lines.pop();
+        }
+    }
+
+    let last = lines.iter().rev().find(|line| !line.trim().is_empty());
+    if last.map(|line| line.trim()) != Some("</speaker_names>") {
+        return (lines, Vec::new());
+    }
+    let Some(start) = lines
+        .iter()
+        .rposition(|line| line.trim() == "<speaker_names>")
+    else {
+        return (lines, Vec::new());
+    };
+    let names = lines
+        .drain(start..)
+        .filter_map(name_line)
+        .map(|(key, name)| (key.to_string(), name.to_string()))
         .collect();
-    (notes.join("\n"), names)
+    (lines, names)
 }
 
-/// Whether two names read the same, whatever their case: "Élodie" and
-/// "élodie" do.
+/// The same accent can arrive as one character or two. Normalize only for
+/// comparison, keeping the spelling the speaker will see.
+fn name_key(name: &str) -> String {
+    name.to_lowercase().nfc().collect()
+}
+
 pub(crate) fn same_name(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
+    name_key(a) == name_key(b)
 }
 
 /// Whether two names may be one person's: the same, or one the start of the
-/// other ("Louis" and "Louis Martin").
+/// other ("Alex" and "Alex Martin").
 fn same_person(a: &str, b: &str) -> bool {
-    let (a, b) = (a.to_lowercase(), b.to_lowercase());
+    let (a, b) = (name_key(a), name_key(b));
     let (a, b): (Vec<&str>, Vec<&str>) = (a.split(' ').collect(), b.split(' ').collect());
     a.starts_with(&b) || b.starts_with(&a)
 }
@@ -263,11 +288,12 @@ fn accepted(candidates: Vec<(String, String)>, speakers: &[MeetingSpeaker]) -> V
                     || matches!(c, '*' | '_' | '`' | '"' | '\'' | '«' | '»' | '“' | '”')
             });
             let name = rename::speaker_name(name).ok()?;
-            // A name, not a sentence about the speaker.
-            let prose = name.split(' ').count() > MAX_NAME_WORDS
-                || name.contains([':', ';', '!', '?'])
-                || name.contains("[[");
-            (!prose).then_some(Named { key, name })
+            // Reject bare amounts and commentary even inside the names block.
+            let plausible = name.chars().any(char::is_alphabetic)
+                && name.split(' ').count() <= MAX_NAME_WORDS
+                && !name.contains([':', ';', '!', '?'])
+                && !name.contains("[[");
+            plausible.then_some(Named { key, name })
         })
         .collect();
     let given = |named: &Named| {
@@ -341,27 +367,16 @@ fn sections(lines: &[String], max_chars: usize) -> Vec<String> {
 /// in it despite the rules becomes the speaker's name as it is now: never a
 /// name the reply only proposes, which the speaker may not take.
 ///
-/// The lines `[[key]] = Name` are the speakers the conversation named, taken
-/// out of the body. `said` are the names the parts of a long meeting gave,
-/// which come before the reply's own.
+/// The final `<speaker_names>` block is kept separate from the body. `said`
+/// holds the names from the parts of a long meeting, in order.
 pub fn parse(
     output: &str,
     speakers: &[MeetingSpeaker],
     mut said: Vec<(String, String)>,
 ) -> Result<Summary, SummaryError> {
-    let (output, own) = split_names(output);
+    let (mut lines, own) = split_names(output);
     said.extend(own);
     let named = accepted(said, speakers);
-    let mut lines: Vec<&str> = output.trim().lines().collect();
-    if lines
-        .first()
-        .is_some_and(|line| line.trim_start().starts_with("```"))
-    {
-        lines.remove(0);
-        if lines.last().is_some_and(|line| line.trim() == "```") {
-            lines.pop();
-        }
-    }
     let first = lines.iter().position(|line| !line.trim().is_empty());
     let mut title = None;
     if let Some(first) = first {
@@ -630,7 +645,7 @@ pub async fn summarize(
                     notes.push(format!(
                         "Notes of part {} of {count}:\n\n{}",
                         index + 1,
-                        part.trim()
+                        part.join("\n").trim()
                     ));
                 }
                 Err(end) => return end,

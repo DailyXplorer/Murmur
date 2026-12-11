@@ -264,6 +264,23 @@ fn a_name_another_speaker_shows_by_then_is_not_given() {
 }
 
 #[test]
+fn a_manual_rename_blocks_the_same_name_with_a_decomposed_accent() {
+    let (_dir, store) = store();
+    let id = waiting_with_speakers(&store, 2);
+    store.rename_speaker(id, "s2", "Élodie").unwrap();
+    let names = [named("s1", "e\u{301}lodie")];
+    assert!(store.save_summary(id, None, "Notes.", &names).unwrap());
+    assert_eq!(
+        shown(&store, id),
+        [
+            pair("me", "Me"),
+            pair("s1", "Speaker 2"),
+            pair("s2", "Élodie")
+        ]
+    );
+}
+
+#[test]
 fn a_summary_no_longer_waited_for_names_nobody() {
     let (_dir, store) = store();
     let id = waiting_with_speakers(&store, 1);

@@ -15,7 +15,6 @@ interface RenameSpeakersDialogProps {
   speakers: MeetingSpeaker[];
   /** The speaker whose field gets the focus, or `null` for the first. */
   focusKey: string | null;
-  open: boolean;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -25,32 +24,21 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
   meetingId,
   speakers,
   focusKey,
-  open,
   onClose,
   onSaved,
 }) => {
   const { t } = useTranslation();
-  const [names, setNames] = useState<Record<string, string>>({});
+  // The summary can name speakers while this dialog is open. Only typed
+  // changes belong to the draft, so untouched fields follow each reload.
+  const [edits, setEdits] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [wasOpen, setWasOpen] = useState(false);
   const focusRef = useRef<HTMLInputElement>(null);
-
-  // Filled as the dialog opens only: the meeting reloads while it is open
-  // (summary or compression done), and that must not wipe what is typed.
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setNames(
-        Object.fromEntries(speakers.map(({ key, name }) => [key, name])),
-      );
-    }
-  }
 
   const changed = speakers.filter(
     ({ key, name }) =>
-      names[key] !== undefined && names[key].trim() !== name.trim(),
+      edits[key] !== undefined && edits[key].trim() !== name.trim(),
   );
-  const valid = speakers.every(({ key }) => (names[key] ?? "x").trim() !== "");
+  const valid = changed.every(({ key }) => edits[key].trim() !== "");
 
   const renameAll = async () => {
     setSaving(true);
@@ -59,7 +47,7 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
         const result = await commands.renameSpeaker(
           meetingId,
           key,
-          names[key].trim(),
+          edits[key].trim(),
         );
         if (result.status === "error") throw new Error(result.error);
       }
@@ -83,7 +71,7 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
@@ -120,17 +108,18 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
             <Input
               ref={index === focusIndex ? focusRef : undefined}
               className="flex-1"
-              value={names[speaker.key] ?? ""}
+              value={edits[speaker.key] ?? speaker.name}
               maxLength={MAX_NAME_LENGTH}
               aria-label={t("meetings.renameDialog.nameLabel", {
                 name: speaker.default_name,
               })}
-              onChange={(event) =>
-                setNames((current) => ({
-                  ...current,
-                  [speaker.key]: event.target.value,
-                }))
-              }
+              onChange={(event) => {
+                const next = { ...edits };
+                const value = event.target.value;
+                if (value === speaker.name) delete next[speaker.key];
+                else next[speaker.key] = value;
+                setEdits(next);
+              }}
             />
           </label>
         ))}
