@@ -108,9 +108,8 @@ block2 = "0.6"
 core-foundation = "0.10"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# The version Tauri already pulls in: a window handle Tauri returns is passed
-# straight to these APIs.
-windows = { version = "0.62.2", features = [
+# Keep windows-core in sync with windows for the generated COM implementations.
+windows = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
@@ -140,8 +139,8 @@ windows = { version = "0.62.2", features = [
 ] }
 # `#[implement]` names this crate in the code it generates: the callback that
 # ends the activation of the system audio capture, and a UI Automation
-# provider in the tests. The version `windows` already pulls in.
-windows-core = "0.62.2"
+# provider in the tests.
+windows-core = "0.101.0"
 # Microphone privacy consent, kept by Windows in the registry: the dictation
 # switch, and which apps hold the microphone for the call prompt.
 winreg = "0.56"

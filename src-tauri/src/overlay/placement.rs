@@ -142,6 +142,7 @@ pub(super) fn place_overlay(
     height: f64,
     extra_gap: f64,
 ) {
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE};
 
     let Some(monitor) = crate::window_placement::monitor_under_cursor(app_handle) else {
@@ -155,7 +156,9 @@ pub(super) fn place_overlay(
         settings::get_settings(app_handle).overlay_position,
     );
     let hwnd = match window.hwnd() {
-        Ok(hwnd) => hwnd,
+        // Tauri uses an older windows crate. Rewrap the same borrowed Win32
+        // handle without transferring ownership of the overlay.
+        Ok(hwnd) => HWND(hwnd.0),
         Err(e) => {
             log::error!("Failed to get the overlay window handle: {e}");
             return;
