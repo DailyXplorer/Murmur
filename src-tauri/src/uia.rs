@@ -10,7 +10,7 @@ use std::time::Instant;
 use crate::field_excerpt::SelectionText;
 use crate::foreground::ForegroundWindow;
 use crate::leading_space::Before;
-use windows::core::BOOL;
+use windows::core::{BOOL, BSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -202,6 +202,12 @@ impl Automation {
     }
 }
 
+// UI Automation can split a surrogate pair at a range boundary. Preserve
+// the previous lossy decoding and embedded NULs in length-prefixed BSTRs.
+fn uia_text(text: BSTR) -> String {
+    String::from_utf16_lossy(&text)
+}
+
 /// An element read with the client's cache request: these getters make no
 /// call to the app, except the reads of its text.
 pub struct Element(IUIAutomationElement);
@@ -231,14 +237,12 @@ impl Element {
                 .CurrentValue()
                 .ok()
         }
-        .map(|value| value.to_string())
+        .map(uia_text)
     }
 
     pub fn name(&self) -> Option<String> {
         // SAFETY: reads the cached property.
-        unsafe { self.0.CachedName() }
-            .ok()
-            .map(|name| name.to_string())
+        unsafe { self.0.CachedName() }.ok().map(uia_text)
     }
 
     /// A password field, or one that cannot tell.
@@ -275,7 +279,7 @@ impl Element {
                 .GetText(limit)
                 .ok()?
         };
-        (text.len() <= max).then(|| text.to_string())
+        (text.len() <= max).then(|| uia_text(text))
     }
 
     /// The first selection of the element's text, else its caret, which
@@ -355,7 +359,7 @@ impl SelectionText for Element {
                 .ok()?;
             // Uncapped: a cap would keep the start, away from the cursor.
             // The range itself holds at most `max` chars.
-            range.GetText(-1).ok().map(|text| text.to_string())
+            range.GetText(-1).ok().map(uia_text)
         }
     }
 
@@ -374,15 +378,22 @@ impl SelectionText for Element {
             range
                 .MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, count)
                 .ok()?;
-            range.GetText(count).ok().map(|text| text.to_string())
+            range.GetText(count).ok().map(uia_text)
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_password_app, Automation};
+    use super::{is_password_app, uia_text, Automation, BSTR};
     use std::sync::{Arc, Barrier};
+
+    #[test]
+    fn automation_text_preserves_nuls_and_replaces_split_surrogates() {
+        let text = BSTR::from_wide(&[0x41, 0, 0xd83d, 0xde03, 0xd83d]);
+        assert_eq!(uia_text(text), "A\0\u{1f603}\u{fffd}");
+        assert_eq!(uia_text(BSTR::new()), "");
+    }
 
     #[test]
     fn clients_start_on_several_threads_at_once() {
