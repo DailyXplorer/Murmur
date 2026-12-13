@@ -131,6 +131,8 @@ const textButtons = (page: Page) =>
           parent && !sticksOutOf;
           parent = parent.parentElement
         ) {
+          // Astryx's Theme wrapper is display: contents and has no box.
+          if (getComputedStyle(parent).display === "contents") continue;
           const bounds = parent.getBoundingClientRect();
           if (box.left < bounds.left - 0.5 || box.right > bounds.right + 0.5) {
             sticksOutOf = parent.className || parent.tagName;
@@ -177,8 +179,13 @@ const visit = async (
     await page.getByRole("button", { name: /Point hebdo produit/ }).click();
     await page.getByRole("tab").nth(1).click();
   }
-  // History, Meetings and Insights load their code on first open.
+  // History, Meetings and Insights load their code on first open. A cold
+  // dev server can still be compiling it at networkidle, so wait for the
+  // page's buttons themselves before measuring them.
   await page.waitForLoadState("networkidle");
+  await expect(
+    page.locator('button[data-control="text"]:visible').first(),
+  ).toBeVisible();
   await page.waitForTimeout(200);
 };
 

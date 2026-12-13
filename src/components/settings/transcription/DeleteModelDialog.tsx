@@ -23,7 +23,7 @@ export const DeleteModelDialog: React.FC<{
       closeLabel={t("common.close")}
       footer={
         <>
-          <Button onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("meetings.cancel")}
           </Button>
           <Button

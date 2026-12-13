@@ -15,7 +15,9 @@ export const FailureLine: React.FC<FailureLineProps> = ({
   className = "",
 }) => (
   <div role="alert" className={`flex items-center gap-3 ${className}`}>
-    <p className="flex-1 text-sm text-mid-gray">{message}</p>
+    <p className="flex-1 text-sm text-[var(--color-text-secondary)]">
+      {message}
+    </p>
     {action}
   </div>
 );

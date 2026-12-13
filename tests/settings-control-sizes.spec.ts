@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const CONTROL_HEIGHT = 37.5;
+// Astryx's large control (--size-element-lg), shared by fields and buttons.
+const CONTROL_HEIGHT = 36;
 const BUTTON_MIN_WIDTH = 90;
 const RAIL_WIDTH = 260;
 const TOLERANCE = 1;

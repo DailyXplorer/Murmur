@@ -8,6 +8,7 @@ import {
 } from "./FloatingLayerContext";
 import { useDismissableLayer } from "./DismissableLayer";
 import { IconButton } from "./IconButton";
+import { InSettingsRow } from "./rowContext";
 import { DescriptionTooltip } from "./SettingContainer";
 
 const FOCUSABLE_SELECTOR = [
@@ -188,66 +189,78 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return createPortal(
     <FloatingLayerContext.Provider value={DIALOG_FLOATING_LAYERS}>
-      <div
-        className="fixed inset-0 flex items-center justify-center bg-black/50 p-4 sm:p-6"
-        style={{ zIndex: LAYER_Z_INDEX.dialog }}
-        onMouseDown={handleBackdropMouseDown}
-      >
+      {/* A dialog opened from a settings row is not part of the row: its
+          confirm is the filled button again. */}
+      <InSettingsRow.Provider value={false}>
         <div
-          ref={contentRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={description ? descriptionId : undefined}
-          tabIndex={-1}
-          className={`flex max-h-[calc(100dvh-2rem)] w-full ${wide ? "max-w-2xl" : "max-w-lg"} flex-col overflow-hidden rounded-lg border border-mid-gray/20 bg-background shadow-xl outline-none sm:max-h-[calc(100dvh-3rem)] ${className}`}
+          className="fixed inset-0 flex items-center justify-center bg-[var(--color-overlay)] p-4 sm:p-6"
+          style={{ zIndex: LAYER_Z_INDEX.dialog }}
+          onMouseDown={handleBackdropMouseDown}
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-mid-gray/20 px-4 py-2.5">
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-0.5">
-                <h2 id={titleId} className="text-base font-semibold text-text">
-                  {title}
-                </h2>
-                {/* The (i) is taller than a line of the title and would push
+          <div
+            ref={contentRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined}
+            tabIndex={-1}
+            // Astryx's dialog surface: popover background, container radius,
+            // the high shadow, no frame.
+            className={`flex max-h-[calc(100dvh-2rem)] w-full ${wide ? "max-w-2xl" : "max-w-lg"} flex-col overflow-hidden rounded-[var(--radius-container)] bg-[var(--color-background-popover)] shadow-[var(--shadow-high)] outline-none sm:max-h-[calc(100dvh-3rem)] ${className}`}
+          >
+            <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-4 pb-2">
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-0.5">
+                  <h2
+                    id={titleId}
+                    className="font-title text-[length:var(--text-heading-3-size)] leading-[var(--text-heading-3-leading)] font-semibold text-[var(--color-text-primary)]"
+                  >
+                    {title}
+                  </h2>
+                  {/* The (i) is taller than a line of the title and would push
                     the description down. */}
-                {titleInfo && (
-                  <span className="flex h-6 items-center">
-                    <DescriptionTooltip
-                      description={titleInfo}
-                      position="top"
-                    />
-                  </span>
+                  {titleInfo && (
+                    <span className="flex h-6 items-center ps-1">
+                      <DescriptionTooltip
+                        description={titleInfo}
+                        position="top"
+                      />
+                    </span>
+                  )}
+                </div>
+                {description && (
+                  <p
+                    id={descriptionId}
+                    className="mt-1 text-sm text-[var(--color-text-secondary)]"
+                  >
+                    {description}
+                  </p>
                 )}
               </div>
-              {description && (
-                <p id={descriptionId} className="mt-1 text-sm text-mid-gray">
-                  {description}
-                </p>
+              {dismissible && showCloseButton && (
+                <IconButton
+                  size="compact"
+                  label={closeLabel}
+                  onClick={() => onOpenChange(false)}
+                >
+                  <XIcon size={15} aria-hidden="true" />
+                </IconButton>
               )}
             </div>
-            {dismissible && showCloseButton && (
-              <IconButton
-                size="compact"
-                label={closeLabel}
-                onClick={() => onOpenChange(false)}
-              >
-                <XIcon size={15} aria-hidden="true" />
-              </IconButton>
+            <div
+              className={`min-h-0 overflow-y-auto px-5 pb-4 pt-2 ${contentClassName}`}
+              style={contentStyle}
+            >
+              {children}
+            </div>
+            {footer && (
+              <div className="flex shrink-0 justify-end gap-2 px-5 pt-2 pb-4">
+                {footer}
+              </div>
             )}
           </div>
-          <div
-            className={`min-h-0 overflow-y-auto px-4 pb-4 pt-3 ${contentClassName}`}
-            style={contentStyle}
-          >
-            {children}
-          </div>
-          {footer && (
-            <div className="flex shrink-0 justify-end gap-2 border-t border-mid-gray/20 px-4 py-3">
-              {footer}
-            </div>
-          )}
         </div>
-      </div>
+      </InSettingsRow.Provider>
     </FloatingLayerContext.Provider>,
     document.body,
   );

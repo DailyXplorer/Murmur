@@ -5,14 +5,16 @@ const fixture = "/tests/fixtures/settings-pages.html";
 const fontFamily = (element: Locator) =>
   element.evaluate((node) => getComputedStyle(node).fontFamily);
 
-test("section titles use Faculty Glyphic", async ({ page }) => {
+test("section titles use Libre Franklin", async ({ page }) => {
   await page.goto(`${fixture}?lang=en`);
   const title = page.getByRole("heading", { level: 2 }).first();
   await expect(title).toBeVisible();
-  expect(await fontFamily(title)).toMatch(/^"Faculty Glyphic"/);
+  expect(await fontFamily(title)).toMatch(/^"Libre Franklin Variable"/);
 });
 
-test("a Vietnamese meeting title keeps the body font", async ({ page }) => {
+// Libre Franklin covers Vietnamese, so a Vietnamese title keeps the title
+// font (the serif it replaced did not, and switched to the body font).
+test("a Vietnamese meeting title keeps the title font", async ({ page }) => {
   await page.goto(`${fixture}?meetings=1`);
   await page
     .getByRole("navigation")
@@ -21,7 +23,7 @@ test("a Vietnamese meeting title keeps the body font", async ({ page }) => {
   await page.getByRole("button", { name: /Point hebdo produit/ }).click();
   const title = page.getByLabel("Meeting title");
 
-  expect(await fontFamily(title)).toMatch(/^"Faculty Glyphic"/);
+  expect(await fontFamily(title)).toMatch(/^"Libre Franklin Variable"/);
   await title.fill("Họp nhóm hàng tuần");
-  expect(await fontFamily(title)).toMatch(/^"Instrument Sans Variable"/);
+  expect(await fontFamily(title)).toMatch(/^"Libre Franklin Variable"/);
 });

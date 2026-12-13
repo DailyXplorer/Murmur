@@ -3,13 +3,14 @@ import { commands, type Theme } from "@/bindings";
 /**
  * Appearance theme handling.
  *
- * Murmur ships a full light palette and a full dark palette (see `App.css`).
- * This module lets the user pick which one is used instead of always
- * following the OS:
+ * Every color comes from the Astryx theme (src/styles/astryx), whose tokens
+ * follow `color-scheme`. This module lets the user pick the mode instead of
+ * always following the OS:
  *  - `system` removes the override so the `prefers-color-scheme` media query
  *    governs.
- *  - `light` / `dark` set `data-theme` on the document root, whose
- *    higher-specificity CSS selectors win over the media query.
+ *  - `light` / `dark` set `data-theme` on the document root, which the
+ *    Astryx reset maps to `color-scheme`. The root Astryx `Theme` writes the
+ *    same attribute, and `MurmurTheme` passes it the mode read from it.
  *
  * The choice is persisted in `AppSettings` (source of truth) and mirrored to
  * localStorage so it can be applied synchronously on boot, before React mounts,

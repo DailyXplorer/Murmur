@@ -16,7 +16,7 @@ const openTranscription = async (
 };
 
 const toggle = (page: Page) =>
-  page.getByRole("checkbox", { name: LABEL, exact: true });
+  page.getByRole("switch", { name: LABEL, exact: true });
 
 test("voice commands are off by default under Output with their explanation in a tooltip", async ({
   page,
@@ -133,7 +133,7 @@ for (const { language, title, label, description } of [
   test(`voice commands are translated in ${language}`, async ({ page }) => {
     await openTranscription(page, { query: `lang=${language}`, title });
     await expect(
-      page.getByRole("checkbox", { name: label, exact: true }),
+      page.getByRole("switch", { name: label, exact: true }),
     ).not.toBeChecked();
     await page.getByRole("button", { name: description, exact: true }).hover();
     await expect(page.getByRole("tooltip")).toHaveText(description);

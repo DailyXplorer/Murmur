@@ -5,6 +5,7 @@ import {
   useFloatingLayers,
 } from "./FloatingLayerContext";
 import { Tooltip } from "./Tooltip";
+import { InSettingsRow } from "./rowContext";
 
 interface SettingContainerProps {
   title: string;
@@ -18,6 +19,10 @@ interface SettingContainerProps {
   layout?: "horizontal" | "stacked";
   disabled?: boolean;
   tooltipPosition?: "top" | "bottom";
+  /** `rail`: the control takes the shared rail, so fields and dropdowns of a
+   * group line up. `fit`: the control takes only its own width (a switch),
+   * leaving the rest of the row to the title. */
+  controlWidth?: "rail" | "fit";
 }
 
 interface DescriptionTooltipProps {
@@ -96,20 +101,22 @@ export const DescriptionTooltip: React.FC<DescriptionTooltipProps> = ({
   }, [hideTooltip, inDialog, visible]);
 
   return (
+    // The hit area is a control tall but only 2rem wide: it reaches 10px past
+    // the icon, inside the row's 1rem gap, so it never covers the control.
     <span className="-my-1 inline-flex h-control w-5 shrink-0 items-center">
       <button
         ref={triggerRef}
         type="button"
         aria-label={description}
         aria-describedby={visible ? tooltipId : undefined}
-        className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-mid-gray transition-colors duration-150 after:absolute after:start-0 after:top-1/2 after:size-control after:-translate-y-1/2 hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
+        className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-inner)] text-[var(--color-icon-secondary)] transition-colors duration-150 after:absolute after:start-0 after:top-1/2 after:h-control after:w-8 after:-translate-y-1/2 hover:text-[var(--color-icon-accent)] focus-visible:outline-2 focus-visible:outline-[var(--focus-outline-color)]"
         onMouseEnter={showTooltip}
         onMouseLeave={scheduleTooltipHide}
         onFocus={showTooltip}
         onBlur={hideTooltip}
         onClick={showTooltip}
       >
-        <InfoIcon size={15} aria-hidden="true" />
+        <InfoIcon size={16} aria-hidden="true" />
       </button>
       {visible && (
         <Tooltip
@@ -119,7 +126,9 @@ export const DescriptionTooltip: React.FC<DescriptionTooltipProps> = ({
           onMouseEnter={showTooltip}
           onMouseLeave={scheduleTooltipHide}
         >
-          <p className="text-center text-sm leading-relaxed">{description}</p>
+          <p className="text-center text-[length:var(--text-supporting-size)] leading-[var(--text-supporting-leading)]">
+            {description}
+          </p>
         </Tooltip>
       )}
     </span>
@@ -135,11 +144,12 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   layout = "horizontal",
   disabled = false,
   tooltipPosition = "top",
+  controlWidth = "rail",
 }) => {
-  const titleClasses = `min-w-0 truncate whitespace-nowrap text-sm font-medium ${disabled ? "opacity-50" : ""}`;
+  const titleClasses = `min-w-0 truncate whitespace-nowrap text-sm font-medium text-[var(--color-text-primary)] ${disabled ? "opacity-50" : ""}`;
   const containerClasses = grouped
-    ? "px-4 p-2"
-    : "rounded-lg border border-mid-gray/20 px-4 p-2";
+    ? "px-4 py-3"
+    : "rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-3";
 
   if (layout === "stacked") {
     return (
@@ -154,14 +164,18 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
           />
         </div>
         {detail}
-        <div className="w-full">{children}</div>
+        <div className="w-full">
+          <InSettingsRow.Provider value={true}>
+            {children}
+          </InSettingsRow.Provider>
+        </div>
       </div>
     );
   }
 
   const horizontalContainerClasses = grouped
-    ? "flex min-h-12 items-center justify-between gap-5 px-4 py-1"
-    : "flex min-h-12 items-center justify-between gap-5 rounded-lg border border-mid-gray/20 px-4 py-1";
+    ? "flex min-h-14 items-center justify-between gap-4 px-4 py-2"
+    : "flex min-h-14 items-center justify-between gap-4 rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-2";
 
   return (
     <div className={horizontalContainerClasses}>
@@ -177,8 +191,10 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
         </div>
         {detail}
       </div>
-      <div className="relative w-[var(--settings-control-rail-width)] shrink-0 text-end">
-        {children}
+      <div
+        className={`relative shrink-0 text-end ${controlWidth === "rail" ? "w-[var(--settings-control-rail-width)]" : ""}`}
+      >
+        <InSettingsRow.Provider value={true}>{children}</InSettingsRow.Provider>
       </div>
     </div>
   );

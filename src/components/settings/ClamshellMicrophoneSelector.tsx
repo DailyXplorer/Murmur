@@ -74,7 +74,7 @@ export const ClamshellMicrophoneSelector: React.FC<ClamshellMicrophoneSelectorPr
         description={t("settings.debug.clamshellMicrophone.description")}
         grouped={grouped}
       >
-        <div className="flex min-w-0 items-center space-x-1">
+        <div className="flex min-w-0 items-center gap-1">
           <Dropdown
             className="min-w-0 flex-1"
             options={microphoneOptions}

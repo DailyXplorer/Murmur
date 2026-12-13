@@ -9,7 +9,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   label,
   children,
 }) => (
-  <main aria-label={label} className="mx-auto w-full max-w-3xl space-y-6 pb-1">
+  <main aria-label={label} className="mx-auto w-full max-w-3xl space-y-7 pb-2">
     <h1 className="sr-only">{label}</h1>
     {children}
   </main>

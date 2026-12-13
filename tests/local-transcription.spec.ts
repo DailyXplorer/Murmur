@@ -248,7 +248,7 @@ test.describe("how Murmur transcribes", () => {
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("checkbox", { name: "Cleanup and formatting" }),
+      page.getByRole("switch", { name: "Cleanup and formatting" }),
     ).toBeDisabled();
     await expect(
       page.getByRole("button", {
@@ -264,7 +264,7 @@ test.describe("how Murmur transcribes", () => {
   test("with ChatGPT, AI cleanup stays available", async ({ page }) => {
     await open(page, "engine=local", "Transcription");
     await expect(
-      page.getByRole("checkbox", { name: "Cleanup and formatting" }),
+      page.getByRole("switch", { name: "Cleanup and formatting" }),
     ).toBeEnabled();
     await expect(
       page.getByRole("button", {

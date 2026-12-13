@@ -15,7 +15,7 @@ const openTranscription = async (
 };
 
 const toggle = (page: Page) =>
-  page.getByRole("checkbox", { name: LABEL, exact: true });
+  page.getByRole("switch", { name: LABEL, exact: true });
 
 test("leading space is on above trailing space, with its explanation in a tooltip", async ({
   page,
@@ -24,7 +24,7 @@ test("leading space is on above trailing space, with its explanation in a toolti
   await expect(toggle(page)).toBeChecked();
   await expect(toggle(page)).toBeEnabled();
   await expect(
-    page.getByRole("checkbox", { name: "Append trailing space", exact: true }),
+    page.getByRole("switch", { name: "Append trailing space", exact: true }),
   ).not.toBeChecked();
 
   const headings = await page
@@ -130,7 +130,7 @@ for (const { language, title, label, description } of [
   test(`leading space is translated in ${language}`, async ({ page }) => {
     await openTranscription(page, { query: `lang=${language}`, title });
     await expect(
-      page.getByRole("checkbox", { name: label, exact: true }),
+      page.getByRole("switch", { name: label, exact: true }),
     ).toBeChecked();
     await page.getByRole("button", { name: description, exact: true }).hover();
     await expect(page.getByRole("tooltip")).toHaveText(description);

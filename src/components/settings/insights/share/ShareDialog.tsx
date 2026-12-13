@@ -48,7 +48,7 @@ const Preview: React.FC<{
   return (
     <div ref={frameRef} className="flex w-full justify-center">
       <div
-        className="relative overflow-hidden rounded-lg border border-mid-gray/20"
+        className="relative overflow-hidden ax-card"
         style={{ width: side, height: side }}
       >
         {/* The card is drawn at its real size and scaled down for the
@@ -115,7 +115,12 @@ export const ShareDialog: React.FC<{
       contentFades={false}
       footer={
         <>
-          <Button disabled={busy !== null} onClick={() => void run("save")}>
+          {/* Copy is the main action; saving a file sits beside it. */}
+          <Button
+            variant="secondary"
+            disabled={busy !== null}
+            onClick={() => void run("save")}
+          >
             {t("insights.share.save.button")}
           </Button>
           <Button disabled={busy !== null} onClick={() => void run("copy")}>

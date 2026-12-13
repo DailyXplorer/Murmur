@@ -77,7 +77,7 @@ test("recordings set aside are counted on their own", async ({ page }) => {
 test("the setting is hidden while meetings are off", async ({ page }) => {
   await openAdvanced(page, "?meetings=0");
   await expect(
-    appGroup(page).getByRole("checkbox", { name: "Meetings" }),
+    appGroup(page).getByRole("switch", { name: "Meetings" }),
   ).not.toBeChecked();
 
   await expect(page.getByText("Delete meeting audio")).toHaveCount(0);
@@ -91,7 +91,7 @@ test("turning meetings off hides the setting", async ({ page }) => {
   await expect(page.getByText("Delete meeting audio")).toBeVisible();
 
   await appGroup(page)
-    .getByRole("checkbox", { name: "Meetings" })
+    .getByRole("switch", { name: "Meetings" })
     .uncheck({ force: true });
 
   await expect(page.getByText("Delete meeting audio")).toHaveCount(0);

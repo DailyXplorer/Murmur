@@ -43,7 +43,7 @@ export const Tabs = <T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="flex gap-6 border-b border-mid-gray/20"
+      className="flex gap-6 border-b border-[var(--color-border)]"
     >
       {tabs.map((tab) => {
         const active = tab.id === selected;
@@ -67,10 +67,12 @@ export const Tabs = <T extends string>({
               if (event.key === "ArrowRight") move(tab.id, 1);
               if (event.key === "ArrowLeft") move(tab.id, -1);
             }}
-            className={`-mb-px cursor-pointer border-b-2 px-0.5 pb-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text disabled:cursor-not-allowed disabled:opacity-50 ${
+            // Astryx's tab: secondary text, primary when selected, with
+            // the accent underline.
+            className={`-mb-px cursor-pointer border-b-2 px-0.5 pb-2 text-sm font-medium transition-colors focus-visible:rounded-[var(--radius-inner)] focus-visible:outline-2 focus-visible:outline-[var(--focus-outline-color)] disabled:cursor-not-allowed disabled:opacity-50 ${
               active
-                ? "border-accent-text text-text"
-                : "border-transparent text-mid-gray hover:text-text"
+                ? "border-[var(--color-accent)] text-[var(--color-text-primary)]"
+                : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
             }`}
           >
             {tab.label}

@@ -18,5 +18,7 @@ test("the Debug controls have translated names", async ({ page }) => {
     exact: true,
   });
   await expect(preview).toBeVisible();
-  await expect(preview).toHaveAttribute("title", "Preview sound theme");
+  // The hint is an Astryx tooltip, not a native title attribute.
+  await preview.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("Preview sound theme");
 });

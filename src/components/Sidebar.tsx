@@ -1,4 +1,5 @@
 import React, { lazy } from "react";
+import { SideNav, SideNavItem } from "@astryxdesign/core/SideNav";
 import { useTranslation } from "react-i18next";
 import { ChartBarIcon } from "@phosphor-icons/react/dist/csr/ChartBar";
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ClockCounterClockwise";
@@ -11,7 +12,6 @@ import { StarIcon } from "@phosphor-icons/react/dist/csr/Star";
 import { UsersThreeIcon } from "@phosphor-icons/react/dist/csr/UsersThree";
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 import type { AppSettings } from "@/bindings";
-import { isWindows } from "@/lib/platform";
 import { openProjectPage } from "@/lib/projectPage";
 import MurmurTextLogo from "./icons/MurmurTextLogo";
 import { useSettings } from "../hooks/useSettings";
@@ -111,15 +111,17 @@ const SECTION_ORDER: readonly SidebarSection[] = [
   "about",
 ];
 
-const BUTTON_CLASSES =
-  "flex min-h-control w-full cursor-pointer appearance-none items-center gap-2 rounded-lg border-0 p-2 text-start transition-[color,background-color,opacity,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96]";
-const INACTIVE_CLASSES =
-  "bg-transparent opacity-85 hover:bg-mid-gray/20 hover:opacity-100";
-
 interface SidebarProps {
   activeSection: SidebarSection;
   onSectionChange: (section: SidebarSection) => void;
 }
+
+const SIDEBAR_WIDTH = 160;
+
+/** A section's icon: outlined at rest, filled when its page is open. */
+const navIcon = (Icon: Icon, weight: "regular" | "fill") => (
+  <Icon size={20} weight={weight} aria-hidden="true" />
+);
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
@@ -133,66 +135,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
   );
 
   return (
-    <nav
+    <SideNav
       aria-label={t("tray.settings")}
-      className={`flex h-full w-40 flex-col items-center border-e border-mid-gray/20 px-2 ${
-        isWindows ? "shrink-0 overflow-y-auto" : ""
-      }`}
-    >
-      <MurmurTextLogo
-        width={120}
-        className={isWindows ? "my-4 shrink-0" : "m-4"}
-      />
-      <div
-        className={`flex w-full flex-col items-center gap-1 border-t border-mid-gray/20 pt-1 ${
-          isWindows ? "shrink-0" : ""
-        }`}
-      >
-        {availableSections.map((sectionId) => {
-          const section = SECTIONS_CONFIG[sectionId];
-          const Icon = section.icon;
-          const isActive = activeSection === sectionId;
-
-          return (
-            <button
-              key={sectionId}
-              type="button"
-              aria-current={isActive ? "page" : undefined}
-              className={`${BUTTON_CLASSES} ${
-                isActive
-                  ? "bg-background-ui text-on-accent hover:bg-background-ui-hover active:bg-background-ui-active"
-                  : INACTIVE_CLASSES
-              }`}
-              onClick={() => onSectionChange(sectionId)}
-            >
-              <Icon size={20} className="shrink-0" aria-hidden="true" />
-              <span
-                className="min-w-0 truncate text-sm font-medium"
-                title={t(section.labelKey)}
-              >
-                {t(section.labelKey)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div
-        className={`mt-auto w-full pb-2 pt-1 ${isWindows ? "shrink-0" : ""}`}
-      >
-        <button
-          type="button"
-          className={`${BUTTON_CLASSES} ${INACTIVE_CLASSES}`}
+      // Narrower than Astryx's 260 px default: the window can be 680 px
+      // wide, and the page beside it needs room for its control rail.
+      style={{ width: SIDEBAR_WIDTH }}
+      className="shrink-0 border-e border-[var(--color-border)]"
+      header={
+        <MurmurTextLogo width={120} className="mx-auto mt-4 mb-3 shrink-0" />
+      }
+      footer={
+        <SideNavItem
+          label={t("sidebar.star")}
+          icon={navIcon(StarIcon, "regular")}
           onClick={openProjectPage}
-        >
-          <StarIcon size={20} className="shrink-0" aria-hidden="true" />
-          <span
-            className="min-w-0 truncate text-sm font-medium"
-            title={t("sidebar.star")}
-          >
-            {t("sidebar.star")}
-          </span>
-        </button>
-      </div>
-    </nav>
+        />
+      }
+    >
+      {availableSections.map((sectionId) => {
+        const section = SECTIONS_CONFIG[sectionId];
+        return (
+          <SideNavItem
+            key={sectionId}
+            label={t(section.labelKey)}
+            icon={navIcon(section.icon, "regular")}
+            selectedIcon={navIcon(section.icon, "fill")}
+            isSelected={activeSection === sectionId}
+            onClick={() => onSectionChange(sectionId)}
+          />
+        );
+      })}
+    </SideNav>
   );
 };

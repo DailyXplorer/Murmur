@@ -83,7 +83,7 @@ export const HistoryVersions: React.FC<HistoryVersionsProps> = ({
           {versions.map((version) => (
             <li
               key={version.id}
-              className="flex flex-col gap-1 rounded-md border border-mid-gray/20 px-3 py-2"
+              className="flex flex-col gap-1 ax-well px-3 py-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-xs text-text/50">

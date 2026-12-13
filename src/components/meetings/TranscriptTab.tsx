@@ -134,7 +134,7 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
                     })}
                   </span>
                   {meeting.status === "failed" && onRetry && (
-                    <Button size="chip" onClick={onRetry}>
+                    <Button size="chip" variant="secondary" onClick={onRetry}>
                       {t("meetings.processing.retry")}
                     </Button>
                   )}

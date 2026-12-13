@@ -19,12 +19,12 @@ const group = (page: Page) =>
   });
 
 const access = (page: Page) =>
-  group(page).getByRole("checkbox", {
+  group(page).getByRole("switch", {
     name: "Let AI agents read your meetings (MCP)",
   });
 
 const dictations = (page: Page) =>
-  group(page).getByRole("checkbox", { name: "Include dictation history" });
+  group(page).getByRole("switch", { name: "Include dictation history" });
 
 const calls = (page: Page) => page.evaluate(() => window.settingsPages.calls);
 
@@ -160,7 +160,7 @@ test.describe("Windows build", () => {
   const WINDOWS_COMMAND =
     "C:\\Users\\Some One\\AppData\\Local\\Murmur\\murmur.exe";
   const windowsAccess = (page: Page) =>
-    group(page).getByRole("checkbox", {
+    group(page).getByRole("switch", {
       name: "Let AI agents read your meetings (MCP)",
     });
 

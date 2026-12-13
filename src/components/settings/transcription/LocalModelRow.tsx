@@ -150,8 +150,10 @@ export const LocalModelRow: React.FC<{
     i18n.language,
   );
 
+  // Opens a deletion: the accent button, even in a row (AGENTS.md, "UI
+  // rules").
   const deleteButton = (
-    <Button onClick={() => setConfirmDelete(true)}>
+    <Button variant="default" onClick={() => setConfirmDelete(true)}>
       {t("settings.transcription.localModel.delete")}
     </Button>
   );

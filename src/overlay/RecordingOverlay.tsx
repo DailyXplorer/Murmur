@@ -160,9 +160,7 @@ const hugWrappedLines = (body: HTMLElement) => {
 
 // The window renders no text until its first message, so without this the
 // font would still be loading when the copy pill measures its fitted size.
-void document.fonts
-  .load('1em "Instrument Sans Variable"')
-  .catch(() => undefined);
+void document.fonts.load('1em "Hubot Sans Variable"').catch(() => undefined);
 
 const RecordingOverlay: React.FC = () => {
   const [view, setView] = useState<View>({ kind: "hidden" });
@@ -503,9 +501,10 @@ const RecordingOverlay: React.FC = () => {
               )}
             </span>
             <span className="ov-meeting-notice-actions">
+              {/* Open is the notice's main answer: the accent fill. */}
               <button
                 type="button"
-                className="ov-call-button"
+                className="ov-call-button accept"
                 onClick={openMeeting}
               >
                 {view.labels.open}

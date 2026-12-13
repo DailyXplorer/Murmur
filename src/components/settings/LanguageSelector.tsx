@@ -82,7 +82,7 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
       description={t("settings.general.language.description")}
       grouped={grouped}
     >
-      <div className="flex min-w-0 items-center space-x-1">
+      <div className="flex min-w-0 items-center gap-1">
         <LanguageMenu
           options={options}
           selected={selectedLanguage}

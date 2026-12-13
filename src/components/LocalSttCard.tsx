@@ -79,7 +79,7 @@ export const LocalSttCard: React.FC = () => {
   return (
     <section
       aria-labelledby={titleId}
-      className="mx-auto flex w-full max-w-3xl items-center gap-3 rounded-lg border border-mid-gray/20 px-4 py-3"
+      className="mx-auto flex w-full max-w-3xl items-center gap-3 ax-card px-4 py-3"
     >
       <div className="min-w-0 flex-1">
         <h2 id={titleId} className="text-sm font-medium">

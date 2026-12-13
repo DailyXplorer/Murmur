@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { FloatingPanel } from "./FloatingPanel";
-import { FIELD_SIZE_CLASSES, FIELD_SURFACE_CLASSES } from "./controlClasses";
+import {
+  FIELD_INTERACTIVE_CLASSES,
+  FIELD_SIZE_CLASSES,
+  FIELD_SURFACE_CLASSES,
+} from "./controlClasses";
 
 export interface DropdownOption {
   value: string;
@@ -68,10 +73,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
         id={triggerId}
         type="button"
         data-control="field"
-        className={`${FIELD_SIZE_CLASSES} ${FIELD_SURFACE_CLASSES} grid w-full min-w-[200px] grid-cols-[1fr_auto] items-center gap-2 transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.96] ${
+        className={`${FIELD_SIZE_CLASSES} ${FIELD_SURFACE_CLASSES} grid w-full min-w-[200px] grid-cols-[1fr_auto] items-center gap-2 transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] ${
           disabled
-            ? "opacity-50 cursor-not-allowed"
-            : "hover:bg-logo-primary/10 cursor-pointer hover:border-logo-primary"
+            ? "cursor-not-allowed opacity-50"
+            : `cursor-pointer ${FIELD_INTERACTIVE_CLASSES}`
         }`}
         onClick={handleToggle}
         disabled={disabled}
@@ -91,11 +96,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
         anchorRef={dropdownRef}
         onDismiss={handleDismiss}
         focusFirstOptionOnOpen={true}
-        className="overflow-y-auto rounded-md border border-mid-gray/80 bg-background shadow-lg"
+        className="overflow-y-auto rounded-[var(--radius-element)] border border-[var(--color-border)] bg-[var(--color-background-popover)] p-1 shadow-[var(--shadow-high)]"
       >
         <div id={menuId} role="listbox" aria-labelledby={triggerId}>
           {options.length === 0 ? (
-            <div className="px-2 py-1 text-sm text-mid-gray">
+            <div className="px-2 py-1 text-sm text-[var(--color-text-secondary)]">
               {t("common.noOptionsFound")}
             </div>
           ) : (
@@ -106,15 +111,21 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 role="option"
                 aria-selected={selectedValue === option.value}
                 tabIndex={option.value === initialTabStopValue ? 0 : -1}
-                className={`min-h-control w-full px-3 py-1 text-start text-sm font-normal transition-colors duration-150 hover:bg-logo-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-text ${
-                  selectedValue === option.value ? "bg-logo-primary/20" : ""
-                } ${option.disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+                className="ax-menu-item"
                 onClick={() => handleSelect(option.value)}
                 disabled={option.disabled}
               >
-                <span className="whitespace-normal break-words">
+                <span className="min-w-0 flex-1 whitespace-normal break-words">
                   {option.label}
                 </span>
+                {/* Astryx menus mark the chosen option with a check. */}
+                {selectedValue === option.value && (
+                  <CheckIcon
+                    size={14}
+                    className="shrink-0 text-[var(--color-icon-accent)]"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             ))
           )}

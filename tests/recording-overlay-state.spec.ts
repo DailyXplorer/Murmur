@@ -392,7 +392,7 @@ test("the copy pill hides on request and gives way to a new recording", async ({
   await expect(page.locator(".ov-orb")).toBeVisible();
 });
 
-// A system font standing in for Instrument Sans, should it fail to load, is
+// A system font standing in for Hubot Sans, should it fail to load, is
 // wider; this face and spacing are wider still, so the pill must size itself
 // from what it measures, not from widths that suit one font.
 const WIDE_FONT = `.ov-stage {
@@ -426,11 +426,11 @@ for (const { locale, tray } of trayStringsByLocale) {
           await page.evaluate(() =>
             [...document.fonts].some(
               (face) =>
-                face.family.replace(/"/g, "") === "Instrument Sans Variable" &&
+                face.family.replace(/"/g, "") === "Hubot Sans Variable" &&
                 face.status === "loaded",
             ),
           ),
-          "Instrument Sans is loaded",
+          "Hubot Sans is loaded",
         ).toBe(true);
       }
 

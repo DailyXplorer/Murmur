@@ -60,7 +60,10 @@ test.describe("settings information architecture", () => {
     expect(history).toBeGreaterThan(transcription);
     expect(advanced).toBeGreaterThan(history);
     expect(about).toBeGreaterThan(advanced);
-    expect(source).toContain('aria-current={isActive ? "page" : undefined}');
+    // Astryx's SideNavItem renders a button and sets aria-current="page"
+    // on the selected one (tests/settings-control-sizes checks the DOM).
+    expect(source).toContain("<SideNavItem");
+    expect(source).toContain("isSelected={activeSection === sectionId}");
     expect(source).not.toMatch(/<div[^>]*onClick=/);
   });
 

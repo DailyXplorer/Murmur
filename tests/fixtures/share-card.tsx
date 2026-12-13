@@ -104,8 +104,8 @@ const renderFixture = async () => {
     </div>,
   );
   await Promise.all([
-    document.fonts.load('600 78px "Instrument Sans Variable"'),
-    document.fonts.load('400 44px "Faculty Glyphic"'),
+    document.fonts.load('600 78px "Hubot Sans Variable"'),
+    document.fonts.load('400 44px "Libre Franklin Variable"'),
   ]);
   await document.fonts.ready;
   window.shareCard = {

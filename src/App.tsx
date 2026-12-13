@@ -25,6 +25,7 @@ import {
   StyleOnboarding,
 } from "./components/onboarding";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { MurmurTheme } from "./components/theme/MurmurTheme";
 import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
@@ -532,12 +533,13 @@ function App() {
       toastOptions={{
         unstyled: true,
         classNames: {
-          toast:
-            "bg-background border border-mid-gray/20 rounded-lg shadow-lg px-4 py-3 flex items-center gap-3 text-sm",
-          title: "font-medium",
-          description: "text-mid-gray",
+          // Drawn like an Astryx toast: a popover surface with an accent
+          // action.
+          toast: "ax-popover flex items-center gap-3 px-4 py-3 text-sm",
+          title: "font-medium text-[var(--color-text-primary)]",
+          description: "text-[var(--color-text-secondary)]",
           actionButton:
-            "px-2 py-1 text-xs font-medium rounded-lg border text-on-accent bg-background-ui border-background-ui hover:bg-background-ui-hover hover:border-background-ui-hover cursor-pointer whitespace-nowrap",
+            "h-7 cursor-pointer whitespace-nowrap rounded-[var(--radius-element)] bg-[var(--color-accent)] px-2.5 text-xs font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-background-ui-hover)]",
         },
       }}
     />
@@ -636,18 +638,22 @@ function App() {
                 {renderSettingsContent(currentSection, meetingOpenRequest)}
               </div>
             </div>
+            {/* The version and update status close the page column, so the
+                sidebar runs the full height as an Astryx SideNav does. */}
+            <Footer />
           </div>
         </div>
-        <Footer />
       </div>
     );
   }
 
+  // The theme sits in App rather than at the mount point so the test pages
+  // that render App alone get the same palette and type.
   return (
-    <>
+    <MurmurTheme>
       {toaster}
       {content}
-    </>
+    </MurmurTheme>
   );
 }
 

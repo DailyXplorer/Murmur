@@ -35,11 +35,12 @@ export const RadioOption = <T extends string>({
       checked={checked}
       disabled={disabled}
       onChange={() => onSelect(value)}
-      className="size-4 shrink-0 cursor-[inherit] appearance-none rounded-full border border-mid-gray/40 bg-mid-gray/20 transition-shadow duration-200 checked:border-transparent checked:bg-white checked:shadow-[inset_0_0_0_4px_var(--color-background-ui),var(--knob-shadow)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
+      // Astryx's radio: a control-coloured ring that fills with the accent.
+      className="size-4 shrink-0 cursor-[inherit] appearance-none rounded-full border border-[var(--color-border-control)] bg-[var(--color-background-surface)] transition-shadow duration-200 checked:border-transparent checked:bg-[var(--color-on-accent)] checked:shadow-[inset_0_0_0_4.5px_var(--color-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-outline-color)] disabled:opacity-50"
     />
     <span className="flex min-w-0 items-center gap-0.5">
       <span
-        className={`min-w-0 text-sm font-medium ${disabled ? "opacity-50" : ""}`}
+        className={`min-w-0 text-sm font-medium text-[var(--color-text-primary)] ${disabled ? "opacity-50" : ""}`}
       >
         {title}
       </span>

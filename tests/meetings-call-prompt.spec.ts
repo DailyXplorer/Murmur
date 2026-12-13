@@ -18,7 +18,7 @@ const appGroup = (page: Page) =>
   });
 
 const callPrompt = (page: Page) =>
-  appGroup(page).getByRole("checkbox", { name: "Offer to record calls" });
+  appGroup(page).getByRole("switch", { name: "Offer to record calls" });
 
 const calls = (page: Page) => page.evaluate(() => window.settingsPages.calls);
 
@@ -29,9 +29,9 @@ test("call prompts are on by default, below the Meetings switch", async ({
 
   await expect(callPrompt(page)).toBeChecked();
   const meetings = await appGroup(page)
-    .getByRole("checkbox", { name: "Meetings" })
+    .getByRole("switch", { name: "Meetings" })
     .elementHandle();
-  const switches = appGroup(page).getByRole("checkbox");
+  const switches = appGroup(page).getByRole("switch");
   const order = await switches.evaluateAll(
     (boxes, meetings) => boxes.indexOf(meetings as HTMLInputElement),
     meetings,
@@ -70,7 +70,7 @@ test("the Mac text lists FaceTime", async ({ page }) => {
 test("the setting is hidden while meetings are off", async ({ page }) => {
   await openAdvanced(page, "?meetings=0");
   await expect(
-    appGroup(page).getByRole("checkbox", { name: "Meetings" }),
+    appGroup(page).getByRole("switch", { name: "Meetings" }),
   ).not.toBeChecked();
 
   await expect(page.getByText("Offer to record calls")).toHaveCount(0);
@@ -81,7 +81,7 @@ test("the setting is hidden on a Mac that cannot tell a call started", async ({
 }) => {
   await openAdvanced(page, "?callDetection=0");
   await expect(
-    appGroup(page).getByRole("checkbox", { name: "Meetings" }),
+    appGroup(page).getByRole("switch", { name: "Meetings" }),
   ).toBeChecked();
 
   await expect(page.getByText("Offer to record calls")).toHaveCount(0);

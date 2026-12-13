@@ -89,9 +89,9 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
         focusFirstOptionOnOpen={true}
         matchAnchorWidth={false}
         align="end"
-        className="flex min-w-[min(220px,calc(100vw_-_16px))] flex-col overflow-hidden rounded-md border border-mid-gray/80 bg-background shadow-lg"
+        className="flex min-w-[min(220px,calc(100vw_-_16px))] flex-col overflow-hidden ax-popover"
       >
-        <div className="flex items-center gap-0.5 border-b border-mid-gray/40 ps-3 pe-1">
+        <div className="flex items-center gap-0.5 border-b border-[var(--color-border)] ps-3 pe-1">
           <h4 className="min-w-0 flex-1 truncate text-sm font-medium">
             {t("settings.history.retranscribeMenuTitle")}
           </h4>
@@ -103,7 +103,7 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
         <div
           role="listbox"
           aria-label={t("settings.history.retranscribeMenuTitle")}
-          className="min-h-0 flex-1 overflow-y-auto"
+          className="min-h-0 flex-1 overflow-y-auto p-1"
         >
           {languages.map((language) => (
             <button
@@ -112,7 +112,7 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
               role="option"
               aria-selected={false}
               tabIndex={-1}
-              className="block min-h-control w-full px-3 py-1 text-start text-sm font-normal transition-colors duration-150 hover:bg-logo-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-text"
+              className="ax-menu-item"
               onClick={() => pick(language.value)}
             >
               <span className="truncate">{language.name}</span>

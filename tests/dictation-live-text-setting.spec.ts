@@ -38,7 +38,7 @@ const openAdvanced = async (page: Page, query = "", locale = "en") => {
 };
 
 const liveText = (page: Page) =>
-  page.getByRole("checkbox", { name: "Show text while dictating" });
+  page.getByRole("switch", { name: "Show text while dictating" });
 
 const rowTitles = (page: Page) =>
   page
@@ -84,7 +84,7 @@ test("there is no switch while the overlay is off", async ({ page }) => {
   await openAdvanced(page, "?overlay=none&liveText=1");
 
   await expect(
-    page.getByRole("checkbox", { name: "Start Hidden" }),
+    page.getByRole("switch", { name: "Start Hidden" }),
   ).toBeVisible();
   expect(await rowTitles(page)).not.toContain("Overlay position");
   await expect(liveText(page)).toHaveCount(0);

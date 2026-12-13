@@ -133,8 +133,9 @@ for (const theme of ["light", "dark"] as const) {
         getComputedStyle(document.body.firstElementChild!.firstElementChild!)
           .backgroundColor,
     );
+    // The Astryx page background of the Murmur theme, light or dark.
     expect(background).toBe(
-      theme === "light" ? "rgb(251, 251, 251)" : "rgb(44, 43, 41)",
+      theme === "light" ? "rgb(241, 241, 241)" : "rgb(27, 27, 27)",
     );
     const dir = process.env.INSIGHTS_SCREENSHOT_DIR;
     if (dir) {

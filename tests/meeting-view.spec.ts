@@ -179,8 +179,15 @@ test("deleting the meeting or its audio asks with a pink button, never red", asy
   page,
 }) => {
   await openMeeting(page, /Point hebdo produit/, "&audioBytes=350623");
-  const again = page.getByRole("button", { name: "Transcribe again" });
-  const pink = await cssOf(again, "background-color");
+  // The accent fill, as the settings' filled buttons draw it.
+  const pink = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--color-accent)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
   await page.getByRole("button", { name: "Delete audio" }).click();
   const confirm = page
     .getByRole("dialog")
@@ -231,8 +238,10 @@ test("text buttons are filled from the start, icon buttons only tint on hover", 
 
   const copy = page.getByRole("button", { name: "Copy summary" });
   await expect(copy).toHaveCSS("background-color", TRANSPARENT);
+  await expect(copy).toHaveCSS("background-image", "none");
   await copy.hover();
-  await expect(copy).not.toHaveCSS("background-color", TRANSPARENT);
+  // Astryx tints a hovered button with an overlay layered as an image.
+  await expect(copy).not.toHaveCSS("background-image", "none");
   await expect(copy).toHaveCSS("border-top-width", "0px");
 });
 
@@ -526,9 +535,9 @@ test("a summary a server error stopped says so in one line", async ({
 
 test("a summary on its way says so", async ({ page }) => {
   await openMeeting(page, /Point hebdo produit/, "&summary=pending");
-  await expect(page.locator("article [role=status]")).toContainText(
-    "Writing the summary…",
-  );
+  await expect(
+    page.locator("article [role=status]:not(.astryx-button [role=status])"),
+  ).toContainText("Writing the summary…");
   await openMeeting(page, /09:41 · Interrupted/);
   await page.getByRole("tab", { name: "Summary" }).click();
   await expect(
@@ -582,7 +591,9 @@ test("processing shows live progress, including a rate-limit pause", async ({
   page,
 }) => {
   await openMeeting(page, /47:12 · Processing/);
-  const status = page.locator("article [role=status]");
+  const status = page.locator(
+    "article [role=status]:not(.astryx-button [role=status])",
+  );
   // Before the next live update, the stage saved with the meeting.
   await expect(status).toContainText("Transcribing…");
   await expect(
@@ -642,7 +653,9 @@ test("a meeting opened while speakers are told apart says so, not that it waits"
   page,
 }) => {
   await openMeeting(page, /47:12 · Processing/, "&stage=analyzing");
-  const status = page.locator("article [role=status]");
+  const status = page.locator(
+    "article [role=status]:not(.astryx-button [role=status])",
+  );
   await expect(status).toContainText("Telling speakers apart…");
   await expect(status).not.toContainText("Waiting to be processed");
 });
@@ -651,7 +664,9 @@ test("a meeting held by a rate limit says when it resumes and can go now", async
   page,
 }) => {
   await openMeeting(page, /47:12 · Processing/, "&held=1");
-  const status = page.locator("article [role=status]");
+  const status = page.locator(
+    "article [role=status]:not(.astryx-button [role=status])",
+  );
   await expect(status).toContainText(
     /Codex is limiting requests\. Processing resumes at \d{1,2}:\d{2}/,
   );
@@ -663,7 +678,9 @@ test("a ready meeting whose summary is held says when it resumes, not that it wr
   page,
 }) => {
   await openMeeting(page, /Point hebdo produit/, "&summary=pending&held=1");
-  const status = page.locator("article [role=status]");
+  const status = page.locator(
+    "article [role=status]:not(.astryx-button [role=status])",
+  );
   await expect(status).toContainText(
     /Codex is limiting requests\. Processing resumes at \d{1,2}:\d{2}/,
   );
@@ -721,7 +738,9 @@ test("a meeting that could not reach Codex says it goes on by itself, and Retry 
     /Point hebdo produit/,
     "&meetingFailed=1&meetingError=offline&offline=1",
   );
-  const banner = page.locator("article [role=status]").first();
+  const banner = page
+    .locator("article [role=status]:not(.astryx-button [role=status])")
+    .first();
   await expect(banner).toContainText(
     "Waiting for a connection. Murmur will continue automatically once you're back online.",
   );
@@ -747,9 +766,11 @@ test("a summary waiting for the connection says so instead of writing", async ({
   page,
 }) => {
   await openMeeting(page, /Point hebdo produit/, "&summary=pending&offline=1");
-  await expect(page.locator("article [role=status]").first()).toContainText(
-    "Waiting for a connection.",
-  );
+  await expect(
+    page
+      .locator("article [role=status]:not(.astryx-button [role=status])")
+      .first(),
+  ).toContainText("Waiting for a connection.");
   await page.getByRole("tab", { name: "Summary" }).click();
   await expect(page.getByText("Writing the summary…")).toHaveCount(0);
   await page.getByRole("button", { name: "Retry now" }).click();

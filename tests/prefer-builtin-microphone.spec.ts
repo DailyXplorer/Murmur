@@ -6,7 +6,7 @@ test.describe("prefer built-in microphone setting", () => {
   }) => {
     await page.goto("/tests/fixtures/settings-pages.html");
 
-    const toggle = page.getByRole("checkbox", {
+    const toggle = page.getByRole("switch", {
       name: "Prefer built-in microphone",
     });
     await expect(toggle).toBeVisible();

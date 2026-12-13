@@ -10,6 +10,7 @@ import React, {
 import { useTranslation } from "react-i18next";
 import { PauseIcon } from "@phosphor-icons/react/dist/csr/Pause";
 import { PlayIcon } from "@phosphor-icons/react/dist/csr/Play";
+import { IconButton } from "./IconButton";
 
 interface AudioPlayerProps {
   /** Audio source URL. If not provided, onLoadRequest must be provided. */
@@ -268,17 +269,21 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     <div className={`flex items-center gap-3 ${className}`}>
       <audio ref={audioRef} src={src ?? undefined} preload="metadata" />
 
-      <button
+      <IconButton
+        size="compact"
         onClick={togglePlay}
         disabled={isLoading}
-        className="transition-colors cursor-pointer text-text hover:text-accent-text disabled:opacity-50"
-        aria-label={isPlaying ? t("common.pause") : t("common.play")}
+        label={isPlaying ? t("common.pause") : t("common.play")}
       >
-        {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-      </button>
+        {isPlaying ? (
+          <PauseIcon size={18} weight="fill" aria-hidden="true" />
+        ) : (
+          <PlayIcon size={18} weight="fill" aria-hidden="true" />
+        )}
+      </IconButton>
 
       <div className="flex-1 flex items-center gap-2">
-        <span className="text-xs text-text/60 min-w-[30px] tabular-nums">
+        <span className="min-w-[30px] text-xs tabular-nums text-[var(--color-text-secondary)]">
           {formatTime(currentTime)}
         </span>
 
@@ -292,13 +297,13 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
           onChange={handleSeek}
           onMouseDown={handleSliderMouseDown}
           onTouchStart={handleSliderTouchStart}
-          className={`flex-1 h-1 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-text ${progressPercent >= 99.5 ? "[&::-webkit-slider-thumb]:translate-x-0.5 [&::-moz-range-thumb]:translate-x-0.5" : ""}`}
+          className={`h-1 flex-1 cursor-pointer appearance-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--focus-outline-color)] ${progressPercent >= 99.5 ? "[&::-webkit-slider-thumb]:translate-x-0.5 [&::-moz-range-thumb]:translate-x-0.5" : ""}`}
           style={{
-            background: `linear-gradient(to right, var(--color-logo-primary) 0%, var(--color-logo-primary) ${progressPercent}%, var(--color-slider-track) ${progressPercent}%, var(--color-slider-track) 100%)`,
+            background: `linear-gradient(to right, var(--color-accent) 0%, var(--color-accent) ${progressPercent}%, var(--color-slider-track) ${progressPercent}%, var(--color-slider-track) 100%)`,
           }}
         />
 
-        <span className="text-xs text-text/60 min-w-[30px] tabular-nums">
+        <span className="min-w-[30px] text-xs tabular-nums text-[var(--color-text-secondary)]">
           {formatTime(duration)}
         </span>
       </div>

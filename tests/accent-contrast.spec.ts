@@ -64,8 +64,12 @@ const sample = (
         return layers;
       };
 
-      /** The colour of the widest visible box-shadow, the focus ring. */
+      /** The focus ring's colour: Astryx draws an outline; Murmur's own
+       * controls may still draw the widest visible box-shadow. */
       const ringColor = (element: Element): string => {
+        const style = getComputedStyle(element);
+        if (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0)
+          return style.outlineColor;
         const shadows = getComputedStyle(element).boxShadow.matchAll(
           /(rgba?\([^)]*\)|color\([^)]*\)) (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/g,
         );
@@ -84,6 +88,11 @@ const sample = (
         document.documentElement.dataset.theme = theme;
         return accents.flatMap((accent) => {
           document.documentElement.dataset.accentColor = accent;
+          // The Astryx palette is picked by its own attribute (applyAccentColor).
+          document.documentElement.setAttribute(
+            "data-astryx-theme",
+            accent === "pink" ? "murmur" : `murmur-${accent}`,
+          );
           return elements.map((element) => {
             const below =
               pick === "text"

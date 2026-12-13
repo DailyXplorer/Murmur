@@ -371,7 +371,10 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           <div className="flex justify-end gap-2">
             {recording ? (
               <>
+                {/* Opens a deletion: the accent button, even in a row
+                    (AGENTS.md, "UI rules"). */}
                 <Button
+                  variant="default"
                   disabled={busy}
                   onClick={(event) => {
                     if (event.detail <= 1) setDiscardId(runtime.id);
@@ -379,7 +382,10 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
                 >
                   {t("meetings.discard")}
                 </Button>
+                {/* Stop and Start are the page's main action, filled even
+                    inside a settings row. */}
                 <Button
+                  variant="default"
                   disabled={busy}
                   onClick={(event) =>
                     void run(event, commands.stopMeeting, "meetings.stopError")
@@ -390,6 +396,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
               </>
             ) : (
               <Button
+                variant="default"
                 disabled={busy}
                 onClick={(event) =>
                   void run(event, commands.startMeeting, "meetings.startError")
@@ -563,6 +570,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         {hasMore && !loading && search.status === "idle" && (
           <div className="flex justify-center px-4 py-2">
             <Button
+              variant="secondary"
               onClick={() => void loadMeetings(meetings.length + PAGE_SIZE)}
             >
               {t("meetings.list.loadMore")}
@@ -580,7 +588,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button onClick={() => setDiscardId(null)}>
+            <Button variant="secondary" onClick={() => setDiscardId(null)}>
               {t("meetings.discardDialog.keep")}
             </Button>
             <Button
@@ -614,7 +622,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button onClick={() => setPendingDelete(null)}>
+            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
               {t("meetings.cancel")}
             </Button>
             <Button

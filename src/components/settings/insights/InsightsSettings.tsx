@@ -76,7 +76,7 @@ const StatTile: React.FC<Stat> = ({
   value,
   tooltip,
 }) => (
-  <section className="flex min-w-0 flex-col gap-1 rounded-lg border border-mid-gray/20 bg-background p-4">
+  <section className="flex min-w-0 flex-col gap-1 ax-card p-4">
     {/* Two lines high in every tile, so a label that wraps keeps the values
         level. The info icon flows with the label and wraps with its last
         word, leaving a long single word the full width. */}

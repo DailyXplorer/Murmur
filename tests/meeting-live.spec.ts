@@ -165,7 +165,7 @@ test("the live transcript can be turned off in Advanced", async ({ page }) => {
     .getByRole("navigation")
     .getByRole("button", { name: "Advanced", exact: true })
     .click();
-  const toggle = page.getByRole("checkbox", {
+  const toggle = page.getByRole("switch", {
     name: "Live meeting transcript",
   });
   await expect(toggle).toBeChecked();

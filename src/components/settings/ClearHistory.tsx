@@ -43,7 +43,9 @@ export const ClearHistory: React.FC<ClearHistoryProps> = ({
         description={t("settings.history.clear.description")}
         grouped={grouped}
       >
-        <Button onClick={() => setOpen(true)}>
+        {/* Opens a deletion: the accent button, even in a row (AGENTS.md,
+            "UI rules"). */}
+        <Button variant="default" onClick={() => setOpen(true)}>
           {t("settings.history.clear.button")}
         </Button>
       </SettingContainer>
@@ -56,7 +58,11 @@ export const ClearHistory: React.FC<ClearHistoryProps> = ({
         closeLabel={t("common.close")}
         footer={
           <>
-            <Button disabled={clearing} onClick={() => setOpen(false)}>
+            <Button
+              variant="secondary"
+              disabled={clearing}
+              onClick={() => setOpen(false)}
+            >
               {t("meetings.cancel")}
             </Button>
             <Button

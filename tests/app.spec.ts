@@ -45,12 +45,21 @@ test.describe("Murmur App", () => {
 
       return accents.map((accent) => {
         document.documentElement.dataset.accentColor = accent;
+        // The Astryx palette is picked by its own attribute (applyAccentColor).
+        document.documentElement.setAttribute(
+          "data-astryx-theme",
+          accent === "pink" ? "murmur" : `murmur-${accent}`,
+        );
         const styles = getComputedStyle(document.documentElement);
         const filter =
           styles.getPropertyValue("--accent-image-filter").trim() || "none";
-        const expected = styles
-          .getPropertyValue("--light-color-logo-primary")
-          .trim();
+        // The light accent fill, which the tinted logo matches.
+        const probe = document.createElement("span");
+        probe.style.colorScheme = "light";
+        probe.style.color = "var(--color-accent)";
+        document.body.append(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
         const canvas = document.createElement("canvas");
         canvas.width = logo.naturalWidth;
         canvas.height = logo.naturalHeight;
@@ -73,13 +82,13 @@ test.describe("Murmur App", () => {
 
     for (const { accent, actual, expected } of samples) {
       const expectedChannels = expected
-        .slice(1)
-        .match(/.{2}/g)
-        ?.map((channel) => Number.parseInt(channel, 16));
+        .match(/\d+(\.\d+)?/g)
+        ?.slice(0, 3)
+        .map(Number);
 
       expect(
         expectedChannels,
-        `${accent} exposes a hex logo color`,
+        `${accent} exposes an accent color`,
       ).toBeTruthy();
       expect(
         Math.max(
@@ -105,8 +114,6 @@ test.describe("Murmur App", () => {
         "--color-background-ui",
         "--color-background-ui-hover",
         "--color-background-ui-active",
-        "--color-background-ui-hover-fallback",
-        "--color-background-ui-active-fallback",
         "--color-on-accent",
       ];
       const canvas = document.createElement("canvas");
@@ -132,6 +139,11 @@ test.describe("Murmur App", () => {
 
         return accents.map((accent) => {
           document.documentElement.dataset.accentColor = accent;
+          // The Astryx palette is picked by its own attribute (applyAccentColor).
+          document.documentElement.setAttribute(
+            "data-astryx-theme",
+            accent === "pink" ? "murmur" : `murmur-${accent}`,
+          );
           const colors = Object.fromEntries(
             properties.map((property) => [property, resolveColor(property)]),
           );
@@ -149,8 +161,6 @@ test.describe("Murmur App", () => {
       const resting = colors["--color-background-ui"];
       const hover = colors["--color-background-ui-hover"];
       const active = colors["--color-background-ui-active"];
-      const fallbackHover = colors["--color-background-ui-hover-fallback"];
-      const fallbackActive = colors["--color-background-ui-active-fallback"];
       const foreground = colors["--color-on-accent"];
       const label = `${accent} in ${theme} mode`;
       const hoverDifference = largestChannelDifference(resting, hover);
@@ -179,35 +189,23 @@ test.describe("Murmur App", () => {
         activeDifference,
         `${label} keeps the pressed state close to the selected color`,
       ).toBeLessThanOrEqual(32);
-      expect(
-        largestChannelDifference(hover, fallbackHover),
-        `${label} keeps the legacy hover fallback aligned with color-mix`,
-      ).toBeLessThanOrEqual(1);
-      expect(
-        largestChannelDifference(active, fallbackActive),
-        `${label} keeps the legacy pressed fallback aligned with color-mix`,
-      ).toBeLessThanOrEqual(1);
-      for (const [state, background] of [
-        ["fallback hover", fallbackHover],
-        ["fallback pressed", fallbackActive],
-      ] as const) {
-        expect(
-          contrastRatio(background, foreground),
-          `${label} keeps ${state} text contrast above 4.5:1`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+      // No hex fallback for color-mix any more: Astryx itself needs a
+      // WebKit recent enough to have it.
     }
   });
 
-  test("checked toggle keeps a contrasting boundary for every accent", async ({
+  test("checked toggle keeps a contrasting thumb for every accent", async ({
     page,
   }) => {
     await page.goto("/tests/fixtures/accent-controls.html");
 
     const samples = await page.evaluate(() => {
-      const track = document.querySelector<HTMLDivElement>(
-        'input[type="checkbox"] + div',
+      // Astryx's switch: a track that takes the accent when on, and a thumb
+      // in the colour drawn on the accent.
+      const track = document.querySelector<HTMLElement>(
+        ".astryx-switch[data-checked]",
       );
+      const thumb = track?.querySelector<HTMLElement>(".astryx-switch-thumb");
       const accents = ["pink", "blue", "green", "yellow", "orange", "red"];
       const themes = ["light", "dark"];
       const canvas = document.createElement("canvas");
@@ -215,7 +213,7 @@ test.describe("Murmur App", () => {
       canvas.height = 1;
       const context = canvas.getContext("2d", { willReadFrequently: true });
 
-      if (!track) throw new Error("Toggle track is unavailable");
+      if (!track || !thumb) throw new Error("Toggle track is unavailable");
       if (!context) throw new Error("Canvas 2D context is unavailable");
 
       const toRgb = (color: string): number[] => {
@@ -231,42 +229,44 @@ test.describe("Murmur App", () => {
 
         return accents.map((accent) => {
           document.documentElement.dataset.accentColor = accent;
-          const trackStyles = getComputedStyle(track);
-          const thumbStyles = getComputedStyle(track, "::after");
+          // The Astryx palette is picked by its own attribute (applyAccentColor).
+          document.documentElement.setAttribute(
+            "data-astryx-theme",
+            accent === "pink" ? "murmur" : `murmur-${accent}`,
+          );
 
           return {
             accent,
             theme,
-            track: toRgb(trackStyles.backgroundColor),
-            thumb: toRgb(thumbStyles.backgroundColor),
-            boundary: toRgb(thumbStyles.borderColor),
+            track: toRgb(getComputedStyle(track).backgroundColor),
+            thumb: toRgb(getComputedStyle(thumb).backgroundColor),
           };
         });
       });
     });
 
-    for (const { accent, theme, track, thumb, boundary } of samples) {
-      const label = `${accent} in ${theme} mode`;
-
-      expect(thumb, `${label} keeps the white switch thumb`).toEqual([
-        255, 255, 255,
-      ]);
+    for (const { accent, theme, track, thumb } of samples) {
       expect(
-        contrastRatio(track, boundary),
-        `${label} keeps the thumb boundary contrast above 3:1`,
+        contrastRatio(track, thumb),
+        `${accent} in ${theme} mode keeps the thumb above 3:1 on its track`,
       ).toBeGreaterThanOrEqual(3);
     }
   });
 
-  test("primary button keeps a contrasting legacy focus fallback", async ({
+  test("primary button shows a contrasting focus ring for every accent", async ({
     page,
   }) => {
     await page.goto("/tests/fixtures/accent-controls.html");
-    await page.getByRole("button", { name: "Donate" }).click();
+    // Keyboard focus, so :focus-visible applies.
+    const donate = page.getByRole("button", { name: "Donate" });
+    for (let tab = 0; tab < 10; tab++) {
+      await page.keyboard.press("Tab");
+      if (await donate.evaluate((button) => button.matches(":focus"))) break;
+    }
 
     const samples = await page.evaluate(() => {
-      const button = document.querySelector<HTMLButtonElement>(
-        "button:not([aria-label])",
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (candidate) => candidate.textContent === "Donate",
       );
       const accents = ["pink", "blue", "green", "yellow", "orange", "red"];
       const themes = ["light", "dark"];
@@ -291,21 +291,20 @@ test.describe("Murmur App", () => {
 
         return accents.map((accent) => {
           document.documentElement.dataset.accentColor = accent;
-          const buttonStyles = getComputedStyle(button);
-          const rootStyles = getComputedStyle(document.documentElement);
+          // The Astryx palette is picked by its own attribute (applyAccentColor).
+          document.documentElement.setAttribute(
+            "data-astryx-theme",
+            accent === "pink" ? "murmur" : `murmur-${accent}`,
+          );
+          const style = getComputedStyle(button);
 
           return {
             accent,
             theme,
-            focused: button.matches(":focus"),
             focusVisible: button.matches(":focus-visible"),
-            boxShadow: buttonStyles.boxShadow,
-            pageBackground: toRgb(
-              rootStyles.getPropertyValue("--color-background").trim(),
-            ),
-            focusRing: toRgb(
-              rootStyles.getPropertyValue("--color-text").trim(),
-            ),
+            outline: `${style.outlineStyle} ${style.outlineWidth}`,
+            ring: toRgb(style.outlineColor),
+            page: toRgb(getComputedStyle(document.body).backgroundColor),
           };
         });
       });
@@ -314,26 +313,17 @@ test.describe("Murmur App", () => {
     for (const {
       accent,
       theme,
-      focused,
       focusVisible,
-      boxShadow,
-      pageBackground,
-      focusRing,
+      outline,
+      ring,
+      page: under,
     } of samples) {
       const label = `${accent} in ${theme} mode`;
-      const ringColor = `rgb(${focusRing.join(", ")})`;
-
-      expect(focused, `${label} keeps the primary button focused`).toBe(true);
+      expect(focusVisible, `${label} is keyboard focused`).toBe(true);
+      // Astryx draws focus as an outline, never as a box-shadow.
+      expect(outline, `${label} draws a focus outline`).not.toMatch(/^none/);
       expect(
-        focusVisible,
-        `${label} exercises the legacy :focus fallback`,
-      ).toBe(false);
-      expect(
-        boxShadow,
-        `${label} renders the theme text color in its focus ring`,
-      ).toContain(ringColor);
-      expect(
-        contrastRatio(pageBackground, focusRing),
+        contrastRatio(under, ring),
         `${label} keeps focus contrast above 3:1`,
       ).toBeGreaterThanOrEqual(3);
     }
@@ -357,7 +347,9 @@ test.describe("Murmur App", () => {
       const probe = document.createElement("div");
       document.body.appendChild(probe);
 
-      if (ranges.length !== 2)
+      // The audio player's seek bar is the one native range left; the
+      // Slider is Astryx's own and draws its fill itself.
+      if (ranges.length !== 1)
         throw new Error("Range fixtures are unavailable");
       if (!context) throw new Error("Canvas 2D context is unavailable");
 
@@ -375,6 +367,11 @@ test.describe("Murmur App", () => {
 
         return accents.map((accent) => {
           document.documentElement.dataset.accentColor = accent;
+          // The Astryx palette is picked by its own attribute (applyAccentColor).
+          document.documentElement.setAttribute(
+            "data-astryx-theme",
+            accent === "pink" ? "murmur" : `murmur-${accent}`,
+          );
 
           return {
             accent,
