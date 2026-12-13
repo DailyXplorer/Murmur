@@ -379,13 +379,8 @@ async fn signs_in_like_codex_and_saves_the_shared_session() {
         .to_string();
     assert_eq!(owner.len(), 43);
     let last_refresh = saved["last_refresh"].as_str().unwrap().to_string();
-    let saved_at = chrono::DateTime::parse_from_rfc3339(&last_refresh).unwrap();
-    assert!(
-        (Utc::now() - saved_at.with_timezone(&Utc))
-            .num_seconds()
-            .abs()
-            < 60
-    );
+    let saved_at: Timestamp = last_refresh.parse().unwrap();
+    assert!((Timestamp::now() - saved_at).as_secs().abs() < 60);
     assert_eq!(
         saved,
         json!({

@@ -175,7 +175,7 @@ pub(super) fn record(
     let library = Library::open(data).unwrap();
     let clock = PushedClock {
         origin: Instant::now(),
-        unix_ms: chrono::Utc::now().timestamp_millis(),
+        unix_ms: jiff::Timestamp::now().as_millisecond(),
         pushed_us: Arc::default(),
     };
     let audio = PushedAudio::default();

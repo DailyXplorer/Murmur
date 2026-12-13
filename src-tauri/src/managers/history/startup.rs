@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use log::error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ pub enum DatabaseStartup {
 /// empty one.
 pub(crate) fn open_or_reset_database(
     db_path: &Path,
-    now: DateTime<Utc>,
+    now: Timestamp,
     init: impl Fn(&Path) -> Result<()>,
 ) -> DatabaseStartup {
     let name = db_path
@@ -40,7 +40,7 @@ pub(crate) fn open_or_reset_database(
     }
 
     let moved_to =
-        db_path.with_file_name(format!("{name}.corrupt-{}", now.format("%Y%m%d-%H%M%S")));
+        db_path.with_file_name(format!("{name}.corrupt-{}", now.strftime("%Y%m%d-%H%M%S")));
     error!(
         "Database {name} is corrupt ({first_error:#}); moving it to {}",
         moved_to.display()

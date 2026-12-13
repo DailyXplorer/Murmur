@@ -278,7 +278,7 @@ struct Harness {
 
 fn harness() -> Harness {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     Harness {
         store: Arc::new(store),
         root: dir.path().join("meetings"),

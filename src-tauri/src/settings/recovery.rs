@@ -1,5 +1,5 @@
 use crate::durable;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use log::{error, warn};
 use std::fs;
 use std::io;
@@ -33,7 +33,7 @@ pub fn recover_damaged_store(app: &AppHandle) -> Option<SettingsRecovery> {
             return None;
         }
     };
-    let (recovery, settings) = check_store_file(&path, Utc::now())?;
+    let (recovery, settings) = check_store_file(&path, Timestamp::now())?;
     // This launch reads the replacement even when the disk refused it.
     match settings_file(app) {
         Ok(file) => file.set(Some(settings)),
@@ -47,7 +47,7 @@ pub fn recover_damaged_store(app: &AppHandle) -> Option<SettingsRecovery> {
 /// it: that copy, or the defaults.
 pub(super) fn check_store_file(
     path: &Path,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<(SettingsRecovery, serde_json::Value)> {
     let backup = with_suffix(path, "bak");
     match fs::read(path) {
@@ -70,7 +70,7 @@ pub(super) fn check_store_file(
             (SettingsRecovery::Reset, settings)
         }
     };
-    let kept_as = with_suffix(path, &format!("corrupt-{}", now.format("%Y%m%d-%H%M%S")));
+    let kept_as = with_suffix(path, &format!("corrupt-{}", now.strftime("%Y%m%d-%H%M%S")));
     error!(
         "The settings file is damaged; keeping it as {} ({recovery:?})",
         kept_as.display()

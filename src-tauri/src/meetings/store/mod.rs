@@ -25,7 +25,7 @@ pub use types::{
 };
 
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
@@ -53,7 +53,7 @@ fn init_database(db_path: &Path) -> Result<()> {
 impl MeetingsStore {
     /// Never fails: a corrupt file is moved aside, and an unusable one makes
     /// every later call return an error.
-    pub fn open(db_path: PathBuf, now: DateTime<Utc>) -> (Self, DatabaseStartup) {
+    pub fn open(db_path: PathBuf, now: Timestamp) -> (Self, DatabaseStartup) {
         let startup = open_or_reset_database(&db_path, now, init_database);
         (Self { db_path }, startup)
     }

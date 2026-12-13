@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone};
+use jiff::{civil::Date, tz::TimeZone, ToSpan};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
@@ -93,14 +93,14 @@ pub fn minutes_saved(dictations: &[DictationStat]) -> u32 {
 
 /// Buckets each timestamp into the calendar day it fell on in `tz`. The
 /// offset is resolved per timestamp so a DST change never shifts a day.
-pub fn dictations_per_day<Tz: TimeZone>(
+pub fn dictations_per_day(
     timestamps: impl IntoIterator<Item = i64>,
-    tz: &Tz,
-) -> BTreeMap<NaiveDate, u32> {
+    tz: &TimeZone,
+) -> BTreeMap<Date, u32> {
     let mut days = BTreeMap::new();
     for ts in timestamps {
-        if let Some(utc) = DateTime::from_timestamp(ts, 0) {
-            *days.entry(utc.with_timezone(tz).date_naive()).or_insert(0) += 1;
+        if let Some(local) = crate::calendar::at_second(ts, tz) {
+            *days.entry(local.date()).or_insert(0) += 1;
         }
     }
     days
@@ -108,32 +108,30 @@ pub fn dictations_per_day<Tz: TimeZone>(
 
 /// The current streak counts back from today, or from yesterday when today
 /// has no dictation yet, so a streak only breaks once a full day is missed.
-pub fn streaks(days: &BTreeMap<NaiveDate, u32>, today: NaiveDate) -> Streaks {
+pub fn streaks(days: &BTreeMap<Date, u32>, today: Date) -> Streaks {
     let mut longest = 0;
     let mut run = 0;
-    let mut previous: Option<NaiveDate> = None;
+    let mut previous: Option<Date> = None;
     for (&day, &count) in days {
         if count == 0 {
             continue;
         }
         run = match previous {
-            Some(p) if p.succ_opt() == Some(day) => run + 1,
+            Some(p) if p.tomorrow().ok() == Some(day) => run + 1,
             _ => 1,
         };
         longest = longest.max(run);
         previous = Some(day);
     }
 
-    let active = |day: NaiveDate| days.get(&day).is_some_and(|c| *c > 0);
-    let mut cursor = if active(today) {
-        today
-    } else {
-        today - Duration::days(1)
-    };
+    let active = |day: Date| days.get(&day).is_some_and(|c| *c > 0);
     let mut current = 0;
-    while active(cursor) {
-        current += 1;
-        cursor -= Duration::days(1);
+    for day in today.series(-1.day()) {
+        if active(day) {
+            current += 1;
+        } else if day != today {
+            break;
+        }
     }
 
     Streaks { current, longest }
@@ -141,11 +139,11 @@ pub fn streaks(days: &BTreeMap<NaiveDate, u32>, today: NaiveDate) -> Streaks {
 
 /// Days from the Sunday that starts the oldest week through `today`, so the
 /// UI can lay them out as weekday rows by week columns.
-pub fn heatmap(days: &BTreeMap<NaiveDate, u32>, today: NaiveDate, weeks: i64) -> Vec<HeatmapDay> {
-    let week_start = today - Duration::days(i64::from(today.weekday().num_days_from_sunday()));
-    let first = week_start - Duration::weeks(weeks - 1);
-    let range: Vec<(NaiveDate, u32)> = first
-        .iter_days()
+pub fn heatmap(days: &BTreeMap<Date, u32>, today: Date, weeks: i64) -> Vec<HeatmapDay> {
+    let week_start = today - today.weekday().to_sunday_zero_offset().days();
+    let first = week_start - (weeks - 1).weeks();
+    let range: Vec<(Date, u32)> = first
+        .series(1.day())
         .take_while(|day| *day <= today)
         .map(|day| (day, days.get(&day).copied().unwrap_or(0)))
         .collect();
@@ -153,7 +151,7 @@ pub fn heatmap(days: &BTreeMap<NaiveDate, u32>, today: NaiveDate, weeks: i64) ->
     range
         .into_iter()
         .map(|(day, count)| HeatmapDay {
-            date: day.format("%Y-%m-%d").to_string(),
+            date: day.to_string(),
             count,
             level: if count == 0 {
                 0
@@ -167,20 +165,16 @@ pub fn heatmap(days: &BTreeMap<NaiveDate, u32>, today: NaiveDate, weeks: i64) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
-    use chrono_tz::{America::New_York, Asia::Tokyo};
+    use jiff::civil::{date, Weekday};
 
-    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).unwrap()
-    }
-
-    fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> i64 {
-        Utc.with_ymd_and_hms(y, m, d, h, min, 0)
+    fn utc(y: i16, m: i8, d: i8, h: i8, min: i8) -> i64 {
+        TimeZone::UTC
+            .to_timestamp(date(y, m, d).at(h, min, 0, 0))
             .unwrap()
-            .timestamp()
+            .as_second()
     }
 
-    fn days(list: &[(NaiveDate, u32)]) -> BTreeMap<NaiveDate, u32> {
+    fn days(list: &[(Date, u32)]) -> BTreeMap<Date, u32> {
         list.iter().copied().collect()
     }
 
@@ -288,7 +282,7 @@ mod tests {
                 utc(2026, 3, 9, 3, 30), // Mar 8 23:30 EDT
                 utc(2026, 3, 9, 4, 30), // Mar 9 00:30 EDT
             ],
-            &New_York,
+            &TimeZone::get("America/New_York").unwrap(),
         );
         assert_eq!(
             per_day,
@@ -312,7 +306,7 @@ mod tests {
         // 01:30 happens twice on 2026-11-01 in New York.
         let per_day = dictations_per_day(
             [utc(2026, 11, 1, 5, 30), utc(2026, 11, 1, 6, 30)],
-            &New_York,
+            &TimeZone::get("America/New_York").unwrap(),
         );
         assert_eq!(per_day, days(&[(date(2026, 11, 1), 2)]));
     }
@@ -321,11 +315,11 @@ mod tests {
     fn same_instant_lands_on_the_local_day_of_each_timezone() {
         let instant = utc(2026, 5, 1, 20, 0);
         assert_eq!(
-            dictations_per_day([instant], &New_York),
+            dictations_per_day([instant], &TimeZone::get("America/New_York").unwrap()),
             days(&[(date(2026, 5, 1), 1)])
         );
         assert_eq!(
-            dictations_per_day([instant], &Tokyo),
+            dictations_per_day([instant], &TimeZone::get("Asia/Tokyo").unwrap()),
             days(&[(date(2026, 5, 2), 1)])
         );
     }
@@ -382,10 +376,8 @@ mod tests {
         assert_eq!(cells.len(), 19 * 7 + 5);
         assert_eq!(cells.first().unwrap().date, "2026-05-31");
         assert_eq!(
-            NaiveDate::parse_from_str(&cells[0].date, "%Y-%m-%d")
-                .unwrap()
-                .weekday(),
-            chrono::Weekday::Sun
+            cells[0].date.parse::<Date>().unwrap().weekday(),
+            Weekday::Sunday
         );
         let tail: Vec<(&str, u32, u8)> = cells[cells.len() - 3..]
             .iter()

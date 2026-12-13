@@ -1,5 +1,5 @@
 use super::*;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::path::Path;
 
 #[cfg(target_os = "windows")]
@@ -9,10 +9,8 @@ fn default_settings_json() -> serde_json::Value {
     serde_json::to_value(get_default_settings()).unwrap()
 }
 
-fn launched_at() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-19T09:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc)
+fn launched_at() -> Timestamp {
+    "2026-10-19T09:00:00Z".parse().unwrap()
 }
 
 fn store_bytes(settings: &AppSettings) -> Vec<u8> {

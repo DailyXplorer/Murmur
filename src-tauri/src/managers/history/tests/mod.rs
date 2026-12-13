@@ -7,7 +7,7 @@ mod versions;
 use super::*;
 use rusqlite::{params, Connection};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite_migration::Migrations;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -18,10 +18,8 @@ use super::startup::set_aside_recordings;
 use crate::cleanup::{CleanupOutcome, ProcessedText};
 use crate::engine::{Engine, EngineUsed, FallbackReason};
 
-fn startup_time() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-15T12:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc)
+fn startup_time() -> Timestamp {
+    "2026-10-15T12:00:00Z".parse().unwrap()
 }
 
 fn setup_conn() -> Connection {

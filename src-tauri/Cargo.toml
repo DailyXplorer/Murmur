@@ -63,7 +63,7 @@ unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 natural = "0.5.0"
 regex = "1"
-chrono = "0.4"
+jiff = "1"
 rusqlite = { version = "0.41", features = ["bundled"] }
 ferrous-opencc = "0.4.0"
 clap = { version = "4", features = ["derive"] }
@@ -159,7 +159,6 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 
 [dev-dependencies]
 tempfile = "3"
-chrono-tz = "0.10"
 tokio = { version = "1.43.0", features = ["macros", "net", "io-util", "sync", "time", "rt-multi-thread", "test-util"] }
 # Maps a model file as transcribe.cpp does. The version the lock already has.
 memmap2 = "0.9.11"

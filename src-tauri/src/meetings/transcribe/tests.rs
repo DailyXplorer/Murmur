@@ -180,7 +180,7 @@ fn auth_file(dir: &Path, token: &str) {
                 "refresh_token": "refresh",
                 "account_id": "acct_test"
             },
-            "last_refresh": chrono::Utc::now().to_rfc3339(),
+            "last_refresh": jiff::Timestamp::now().to_string(),
         })
         .to_string(),
     )

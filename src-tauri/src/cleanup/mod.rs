@@ -544,7 +544,7 @@ mod tests {
         let normal = prompt::instructions(DictationStyle::Normal);
         let mut report = format!(
             "# Dictation style samples\n\n{} UTC, model `{model}`\n",
-            chrono::Utc::now().format("%Y-%m-%d %H:%M")
+            jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M")
         );
         for style in [DictationStyle::Formal, DictationStyle::Casual] {
             let styled = prompt::instructions(style);
@@ -702,7 +702,7 @@ mod tests {
         let model = responses::fast_model(auth_path.parent().unwrap_or(&auth_path));
         let mut report = format!(
             "# Field excerpt samples\n\n{} UTC, model `{model}`\n",
-            chrono::Utc::now().format("%Y-%m-%d %H:%M")
+            jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M")
         );
         let mut failures = Vec::new();
         for (case, ((language, before, after, dictation), style)) in cases.iter().enumerate() {

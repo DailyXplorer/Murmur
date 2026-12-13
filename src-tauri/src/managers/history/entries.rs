@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Result};
-use chrono::{DateTime, Local, Utc};
+use jiff::{tz::TimeZone, Timestamp};
 use log::{debug, error};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::path::{Path, PathBuf};
@@ -111,7 +111,7 @@ impl HistoryManager {
         text: ProcessedText,
         source: EngineUsed,
     ) -> Result<HistoryEntry> {
-        let timestamp = Utc::now().timestamp();
+        let timestamp = Timestamp::now().as_second();
         let title = self.format_timestamp_title(timestamp);
 
         let conn = self.get_connection()?;
@@ -170,7 +170,7 @@ impl HistoryManager {
             id,
             &text,
             source,
-            Utc::now().timestamp(),
+            Timestamp::now().as_second(),
         )?;
         let entry = Self::query_entry(&conn, "WHERE id = ?1", params![id])?
             .ok_or_else(|| anyhow!("History entry {} not found", id))?;
@@ -401,9 +401,8 @@ impl HistoryManager {
     }
 
     fn format_timestamp_title(&self, timestamp: i64) -> String {
-        if let Some(utc_datetime) = DateTime::from_timestamp(timestamp, 0) {
-            let local_datetime = utc_datetime.with_timezone(&Local);
-            local_datetime.format("%B %e, %Y - %l:%M%p").to_string()
+        if let Some(local_datetime) = crate::calendar::at_second(timestamp, &TimeZone::system()) {
+            local_datetime.strftime("%B %e, %Y - %l:%M%p").to_string()
         } else {
             format!("Recording {}", timestamp)
         }

@@ -543,7 +543,7 @@ fn codex_is_asked_with_the_standard_model_and_a_retry_succeeds() {
         serde_json::json!({
             "auth_mode": "chatgpt",
             "tokens": {"access_token": "token", "refresh_token": "refresh", "account_id": "acct"},
-            "last_refresh": chrono::Utc::now().to_rfc3339(),
+            "last_refresh": jiff::Timestamp::now().to_string(),
         })
         .to_string(),
     )
@@ -597,7 +597,7 @@ fn signed_in(dir: &std::path::Path, cached_models: &str) -> PathBuf {
         serde_json::json!({
             "auth_mode": "chatgpt",
             "tokens": {"access_token": "token", "refresh_token": "refresh", "account_id": "acct"},
-            "last_refresh": chrono::Utc::now().to_rfc3339(),
+            "last_refresh": jiff::Timestamp::now().to_string(),
         })
         .to_string(),
     )

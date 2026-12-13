@@ -32,7 +32,7 @@ pub fn prepare(app: &AppHandle) {
                 // What the library or the history set aside in Local app
                 // data expires like what sits in Roaming. Done here because
                 // the library is not opened when Meetings were never used.
-                let now = chrono::Utc::now();
+                let now = jiff::Timestamp::now();
                 for dir in layout.set_aside_dirs() {
                     crate::meetings::paths::purge_set_asides(&dir, now);
                 }

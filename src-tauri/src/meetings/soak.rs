@@ -231,7 +231,7 @@ fn a_killed_meeting_is_recovered_and_processed_at_relaunch() {
 
     // The relaunch processes it, and is killed in turn once one piece is
     // transcribed: Codex holds the others.
-    let (store, _) = MeetingsStore::open(data.join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(data.join("meetings.db"), jiff::Timestamp::now());
     let codex = FakeCodex::start(Duration::ZERO, Some(1));
     let child = Child::Process {
         data: data.clone(),
@@ -338,7 +338,7 @@ fn meetings_soak() {
         .status()
         .unwrap();
     assert!(cloned.success(), "cannot clone run A");
-    let (store_a, _) = MeetingsStore::open(data_a.join("meetings.db"), chrono::Utc::now());
+    let (store_a, _) = MeetingsStore::open(data_a.join("meetings.db"), jiff::Timestamp::now());
     let dropped_a = store_a.dropped_ms(a.id).unwrap();
     let processed_a: Processed = spawn(
         &exe,
@@ -371,7 +371,7 @@ fn meetings_soak() {
         THREE_HOURS,
         Some(THREE_HOURS * 500),
     );
-    let (store_b, _) = MeetingsStore::open(data_b.join("meetings.db"), chrono::Utc::now());
+    let (store_b, _) = MeetingsStore::open(data_b.join("meetings.db"), jiff::Timestamp::now());
 
     // Run C: the relaunch that processes it is killed half way through the
     // pieces, and the next one finishes.
@@ -643,7 +643,7 @@ fn echoes_without_the_models() {
 
     let data = work.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
-    let (store, _) = MeetingsStore::open(data.join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(data.join("meetings.db"), jiff::Timestamp::now());
     let store = Arc::new(store);
     let root = data.join("meetings");
     let duration_ms = track_ms_in(&dialogue) as i64;
@@ -772,7 +772,7 @@ fn windows_meetings_soak() {
     let started = Instant::now();
     let a = record_in(&exe, &data_a, &dialogue, seconds, None);
     let recorded_a = started.elapsed();
-    let (store_a, _) = MeetingsStore::open(data_a.join("meetings.db"), chrono::Utc::now());
+    let (store_a, _) = MeetingsStore::open(data_a.join("meetings.db"), jiff::Timestamp::now());
     let dropped_a = store_a.dropped_ms(a.id).unwrap();
     let kept_a = track_ms(&data_a, a.id);
     let processed_a: Processed = spawn(&exe, &child_for(&data_a)).finish();
@@ -781,7 +781,7 @@ fn windows_meetings_soak() {
     // Run B: killed half way through the recording.
     let data_b = work.path().join("b");
     let b = record_in(&exe, &data_b, &dialogue, seconds, Some(seconds * 500));
-    let (store_b, _) = MeetingsStore::open(data_b.join("meetings.db"), chrono::Utc::now());
+    let (store_b, _) = MeetingsStore::open(data_b.join("meetings.db"), jiff::Timestamp::now());
 
     // Run C: the relaunch that processes it is killed half way through the
     // pieces, and the next one finishes.

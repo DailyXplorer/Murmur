@@ -14,7 +14,7 @@ impl Library {
             0 => {}
             count => info!("Removed {count} abandoned audio import(s)"),
         }
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let database = app_data.join("meetings.db");
         let had_database = database.exists();
         let (store, startup) = MeetingsStore::open(database, now);
@@ -33,8 +33,10 @@ impl Library {
                     0 => {}
                     count => info!("Removed {count} stale meeting folder(s)"),
                 }
-                let aside =
-                    app_data.join(format!("meetings.orphaned-{}", now.format("%Y%m%d-%H%M%S")));
+                let aside = app_data.join(format!(
+                    "meetings.orphaned-{}",
+                    now.strftime("%Y%m%d-%H%M%S")
+                ));
                 // Beside the folder it comes from: a rename across volumes
                 // would fail.
                 #[cfg(target_os = "windows")]
@@ -204,7 +206,7 @@ impl MeetingsManager {
         let source = import_audio::Source {
             file,
             free_bytes: capture::free_bytes(&self.root),
-            now_ms: chrono::Utc::now().timestamp_millis(),
+            now_ms: jiff::Timestamp::now().as_millisecond(),
         };
         let result = import_audio::import(
             &self.store,
@@ -348,7 +350,7 @@ impl MeetingsManager {
             .map_err(|error| error.to_string())?
             .ok_or_else(|| format!("Meeting {id} does not exist"))?;
         meeting.held_until_ms = self.queue.held_for(id).map(|left| {
-            chrono::Utc::now().timestamp_millis() + i64::try_from(left.as_millis()).unwrap_or(0)
+            jiff::Timestamp::now().as_millisecond() + i64::try_from(left.as_millis()).unwrap_or(0)
         });
         meeting.waiting_for_connection = self.queue.offline_for(id);
         Ok(meeting)
@@ -448,7 +450,7 @@ impl MeetingsManager {
     /// A meeting queued or processing keeps it until it is done.
     pub(super) fn apply_audio_retention(&self) {
         let retention = get_settings(&self.app).meeting_audio_retention;
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let now_ms = jiff::Timestamp::now().as_millisecond();
         let deleted = sweep_audio(
             &self.store,
             &self.root,

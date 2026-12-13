@@ -366,7 +366,7 @@ fn coverage_of_running_apps() {
          production reader with names and field on (excerpt chars before/after the \
          cursor, names, ms).\n\n\
          | App | Before | After | Notes |\n|---|---|---|---|\n",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M"),
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M"),
         is_trusted()
     );
     let mut report = String::from(

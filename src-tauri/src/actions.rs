@@ -659,10 +659,8 @@ impl TranscribeAction {
                     // Save WAV concurrently with transcription
                     let sample_count = samples.len();
                     let samples = Arc::new(samples);
-                    let file_name = format!(
-                        "murmur-{}.wav",
-                        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
-                    );
+                    let file_name =
+                        format!("murmur-{}.wav", jiff::Timestamp::now().as_nanosecond());
                     let wav_path = hm.recordings_dir().join(&file_name);
                     let pending_wav = match PendingWav::reserve(wav_path.clone()) {
                         Ok(wav) => Some(wav),

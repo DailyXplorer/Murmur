@@ -223,8 +223,9 @@ fn signed_in(directory: &Path) -> std::path::PathBuf {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
     let token = format!(
         "header.{}.signature",
-        URL_SAFE_NO_PAD
-            .encode(serde_json::json!({"exp": chrono::Utc::now().timestamp() + 3600}).to_string())
+        URL_SAFE_NO_PAD.encode(
+            serde_json::json!({"exp": jiff::Timestamp::now().as_second() + 3600}).to_string()
+        )
     );
     let path = directory.join("auth.json");
     std::fs::write(
@@ -517,8 +518,9 @@ fn cancellation_stops_waiting_for_a_token_refresh() {
     // Expires within the refresh window: the request refreshes first.
     let expiring = format!(
         "header.{}.signature",
-        URL_SAFE_NO_PAD
-            .encode(serde_json::json!({"exp": chrono::Utc::now().timestamp() + 60}).to_string())
+        URL_SAFE_NO_PAD.encode(
+            serde_json::json!({"exp": jiff::Timestamp::now().as_second() + 60}).to_string()
+        )
     );
     let auth = |access_token: &str| {
         serde_json::json!({"tokens": {"access_token": access_token, "refresh_token": "rt"}})

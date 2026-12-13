@@ -13,7 +13,7 @@ pub use startup::DatabaseStartup;
 pub use versions::HistoryVersion;
 
 use anyhow::Result;
-use chrono::Utc;
+use jiff::Timestamp;
 use log::{debug, error};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -104,7 +104,7 @@ impl HistoryManager {
             }
         }
 
-        let startup = open_or_reset_database(&db_path, Utc::now(), init_database);
+        let startup = open_or_reset_database(&db_path, Timestamp::now(), init_database);
         if let DatabaseStartup::Reset { moved_to } = &startup {
             if let Err(error) = set_aside_recordings(&recordings_dir, moved_to) {
                 error!("Failed to set aside the recordings of the reset history: {error}");

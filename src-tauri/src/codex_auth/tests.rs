@@ -14,10 +14,8 @@ fn jwt(claims: Value) -> String {
     )
 }
 
-fn now() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-15T12:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc)
+fn now() -> Timestamp {
+    "2026-10-15T12:00:00Z".parse().unwrap()
 }
 
 fn auth_json(access_token: &str, refresh_token: &str) -> String {
@@ -85,7 +83,7 @@ fn one_shot_server(
 }
 
 fn expiring_token() -> String {
-    jwt(serde_json::json!({"exp": now().timestamp() + 60}))
+    jwt(serde_json::json!({"exp": now().as_second() + 60}))
 }
 
 /// Offline, an expired token's refresh must say the network is down, or
@@ -116,7 +114,7 @@ fn detects_expiry_within_the_codex_window() {
         Some(RefreshReason::ProactiveExpiry)
     );
 
-    let later = jwt(serde_json::json!({"exp": now().timestamp() + 6 * 60}));
+    let later = jwt(serde_json::json!({"exp": now().as_second() + 6 * 60}));
     assert_eq!(
         file_from(auth_json(&later, "rt")).refresh_reason(now()),
         None
@@ -125,15 +123,75 @@ fn detects_expiry_within_the_codex_window() {
     // Without `exp`, fall back to the 8-day interval since last_refresh.
     let opaque = file_from(auth_json("opaque", "rt"));
     assert_eq!(opaque.refresh_reason(now()), Some(RefreshReason::Scheduled));
-    let recent = now() - ChronoDuration::days(1);
+    let recent = now() - SignedDuration::from_hours(24);
     let mut json: Value = serde_json::from_str(&auth_json("opaque", "rt")).unwrap();
-    json["last_refresh"] = Value::String(recent.to_rfc3339());
+    json["last_refresh"] = Value::String(recent.to_string());
     assert_eq!(file_from(json.to_string()).refresh_reason(now()), None);
 }
 
 #[test]
+fn jwt_expiry_uses_inclusive_seconds_and_takes_priority_over_last_refresh() {
+    let session = |exp: i64| file_from(auth_json(&jwt(serde_json::json!({"exp":exp})), "rt"));
+    let second = now().as_second();
+    assert!(session(second).is_expired(now()));
+    assert!(!session(second + 1).is_expired(now()));
+    assert_eq!(
+        session(second + 300).refresh_reason(now()),
+        Some(RefreshReason::ProactiveExpiry)
+    );
+    assert_eq!(session(second + 301).refresh_reason(now()), None);
+    assert_eq!(session(253_402_300_799).refresh_reason(now()), None);
+    assert_eq!(
+        session(i64::MAX).refresh_reason(now()),
+        Some(RefreshReason::Scheduled)
+    );
+}
+
+#[test]
+fn scheduled_refresh_requires_a_valid_timestamp_more_than_eight_days_old() {
+    for (value, expected) in [
+        ("2026-10-07T14:00:00+02:00", None),
+        (
+            "2026-10-07T13:59:59.999999999+02:00",
+            Some(RefreshReason::Scheduled),
+        ),
+        (
+            "2026-10-07t11:59:59.9999999999z",
+            Some(RefreshReason::Scheduled),
+        ),
+        ("2026-10-01T00:00Z", None),
+        ("2026-10-01T00:00:00+0100", None),
+        ("2026-10-01T00:00:00+24:00", None),
+        ("2026-10-01T00:00:00Z[UTC]", None),
+    ] {
+        let mut file = file_from(auth_json("opaque", "rt"));
+        file.json["last_refresh"] = Value::String(value.to_owned());
+        assert_eq!(file.refresh_reason(now()), expected, "{value}");
+    }
+}
+
+#[test]
+fn refreshed_session_preserves_fractional_precision_in_utc() {
+    let file = file_from(auth_json("opaque", "rt"));
+    for fraction in ["", ".120", ".123400", ".123456780"] {
+        let at = format!("2026-10-15T14:00:00{fraction}+02:00")
+            .parse()
+            .unwrap();
+        let saved = file
+            .with_refreshed_tokens(&RefreshResponse::default(), at)
+            .unwrap();
+        let updated = file_from(saved);
+        assert_eq!(
+            updated.json["last_refresh"],
+            format!("2026-10-15T12:00:00{fraction}Z")
+        );
+        assert_eq!(updated.last_refresh(), Some(at));
+    }
+}
+
+#[test]
 fn status_reports_expired_only_without_a_usable_refresh_token() {
-    let expired = jwt(serde_json::json!({"exp": now().timestamp() - 1}));
+    let expired = jwt(serde_json::json!({"exp": now().as_second() - 1}));
     let refreshable = status_of(&file_from(auth_json(&expired, "rt-ok")), now());
     assert!(refreshable.signed_in && !refreshable.expired);
 
@@ -144,7 +202,7 @@ fn status_reports_expired_only_without_a_usable_refresh_token() {
     let rejected = status_of(&file_from(auth_json(&expired, "rt-rejected")), now());
     assert!(!rejected.signed_in && rejected.expired);
 
-    let valid = jwt(serde_json::json!({"exp": now().timestamp() + 3600}));
+    let valid = jwt(serde_json::json!({"exp": now().as_second() + 3600}));
     let fine = status_of(&file_from(auth_json(&valid, "")), now());
     assert!(fine.signed_in && !fine.expired);
 }
@@ -413,7 +471,7 @@ fn refresh_waits_for_a_slow_rewrite_and_keeps_the_new_login() {
 fn permanent_refresh_failure_reports_an_expired_session() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auth.json");
-    let expired = jwt(serde_json::json!({"exp": now().timestamp() - 1}));
+    let expired = jwt(serde_json::json!({"exp": now().as_second() - 1}));
     let original = auth_json(&expired, "rt-dead");
     fs::write(&path, &original).unwrap();
     let (endpoint, _requests) = one_shot_server(
@@ -434,14 +492,14 @@ fn permanent_refresh_failure_reports_an_expired_session() {
 fn stored_session_never_refreshes_or_writes() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auth.json");
-    let soon = jwt(serde_json::json!({"exp": Utc::now().timestamp() + 60}));
+    let soon = jwt(serde_json::json!({"exp": Timestamp::now().as_second() + 60}));
     let original = auth_json(&soon, "rt");
     fs::write(&path, &original).unwrap();
 
     assert_eq!(stored_session(&path).unwrap().access_token, soon);
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 
-    let expired = jwt(serde_json::json!({"exp": Utc::now().timestamp() - 1}));
+    let expired = jwt(serde_json::json!({"exp": Timestamp::now().as_second() - 1}));
     fs::write(&path, auth_json(&expired, "rt")).unwrap();
     assert_eq!(
         stored_session(&path).unwrap_err().kind,

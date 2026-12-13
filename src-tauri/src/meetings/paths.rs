@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use specta::Type;
 
@@ -176,7 +176,7 @@ pub fn set_aside_orphans(root: &Path, meetings: &HashSet<i64>, aside: &Path) -> 
 /// 30 days before `now`. Only entries directly in `app_data` go, and never a
 /// symlink: a planted link can make no deletion reach outside the app's
 /// data. Returns how many went.
-pub fn purge_set_asides(app_data: &Path, now: DateTime<Utc>) -> usize {
+pub fn purge_set_asides(app_data: &Path, now: Timestamp) -> usize {
     let Ok(entries) = fs::read_dir(app_data) else {
         return 0;
     };
@@ -457,16 +457,16 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn days_ago(now: DateTime<Utc>, days: i64) -> String {
-        (now - chrono::TimeDelta::days(days))
-            .format("%Y%m%d-%H%M%S")
+    fn days_ago(now: Timestamp, days: i64) -> String {
+        (now - jiff::SignedDuration::from_hours(days * 24))
+            .strftime("%Y%m%d-%H%M%S")
             .to_string()
     }
 
     #[cfg(unix)]
     #[test]
     fn only_real_folders_set_aside_over_30_days_ago_are_purged() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let app_data = tempfile::tempdir().unwrap();
         let old = app_data
             .path()

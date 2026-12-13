@@ -1,7 +1,7 @@
 //! The Markdown of a meeting's transcript. Copy and Export both use it, so
 //! the copied and the saved text are always the same.
 
-use chrono::{DateTime, FixedOffset, TimeZone};
+use jiff::{civil::DateTime, tz::TimeZone};
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -15,7 +15,7 @@ const MAX_FILE_STEM_CHARS: usize = 80;
 pub struct Transcript<'a> {
     pub title: Option<&'a str>,
     /// The start, in the time zone the reader expects.
-    pub started_at: DateTime<FixedOffset>,
+    pub started_at: DateTime,
     pub duration_ms: i64,
     pub speakers: &'a [MeetingSpeaker],
     pub turns: &'a [MeetingTurn],
@@ -32,8 +32,8 @@ pub fn clock(milliseconds: i64) -> String {
     }
 }
 
-pub fn default_title(started_at: &DateTime<FixedOffset>) -> String {
-    format!("Meeting · {}", started_at.format("%-d %b %Y"))
+pub fn default_title(started_at: &DateTime) -> String {
+    format!("Meeting · {}", started_at.strftime("%-d %b %Y"))
 }
 
 /// Keeps names from turning into Markdown emphasis or links.
@@ -65,7 +65,7 @@ fn header(transcript: &Transcript) -> String {
     format!(
         "# {}\n{} · {} · {} speaker{}\n",
         escape(&title),
-        transcript.started_at.format("%-d %b %Y · %H:%M"),
+        transcript.started_at.strftime("%-d %b %Y · %H:%M"),
         clock(transcript.duration_ms),
         speaking.len(),
         if speaking.len() == 1 { "" } else { "s" }
@@ -111,12 +111,9 @@ pub fn notes_markdown(transcript: &Transcript, summary: Option<&str>) -> String 
     out
 }
 
-/// When a meeting started, in this Mac's time zone.
-pub fn local_start(started_at_ms: i64) -> Option<DateTime<FixedOffset>> {
-    chrono::Local
-        .timestamp_millis_opt(started_at_ms)
-        .single()
-        .map(|start| start.fixed_offset())
+/// Resolve the offset at the start of the meeting once for both the title and file name.
+pub fn local_start(started_at_ms: i64) -> Option<DateTime> {
+    crate::calendar::at_millis(started_at_ms, &TimeZone::system())
 }
 
 /// The turns, a block per change of speaker, under their heading.
@@ -158,7 +155,7 @@ fn transcript_section(transcript: &Transcript) -> String {
 
 /// `2026-10-17 Weekly sync.md`, with characters that file systems refuse
 /// replaced.
-pub fn file_name(started_at: &DateTime<FixedOffset>, title: Option<&str>) -> String {
+pub fn file_name(started_at: &DateTime, title: Option<&str>) -> String {
     let title: String = title
         .unwrap_or("Meeting")
         .chars()
@@ -170,7 +167,7 @@ pub fn file_name(started_at: &DateTime<FixedOffset>, title: Option<&str>) -> Str
             }
         })
         .collect();
-    let stem = format!("{} {}", started_at.format("%Y-%m-%d"), title.trim());
+    let stem = format!("{} {}", started_at.strftime("%Y-%m-%d"), title.trim());
     let stem: String = stem.chars().take(MAX_FILE_STEM_CHARS).collect();
     format!("{}.md", stem.trim_end_matches(['.', ' ']))
 }
@@ -179,9 +176,7 @@ pub fn file_name(started_at: &DateTime<FixedOffset>, title: Option<&str>) -> Str
 mod tests {
     use super::*;
 
-    fn at(rfc3339: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(rfc3339).unwrap()
-    }
+    use jiff::civil::date;
 
     fn speaker(key: &str, name: &str) -> MeetingSpeaker {
         MeetingSpeaker {
@@ -226,7 +221,7 @@ mod tests {
         let (speakers, turns) = french_meeting();
         let markdown = transcript_markdown(&Transcript {
             title: Some("Point hebdo"),
-            started_at: at("2026-10-17T14:05:00+02:00"),
+            started_at: date(2026, 10, 17).at(14, 5, 0, 0),
             duration_ms: 3_732_000,
             speakers: &speakers,
             turns: &turns,
@@ -263,7 +258,7 @@ Merci, à jeudi.
         speakers[1].name = "Sam_K".into();
         let markdown = transcript_markdown(&Transcript {
             title: None,
-            started_at: at("2026-03-02T09:30:00Z"),
+            started_at: date(2026, 3, 2).at(9, 30, 0, 0),
             duration_ms: 65_000,
             speakers: &speakers,
             turns: &turns[2..3],
@@ -285,7 +280,7 @@ Oui, il est validé.
     fn an_english_meeting_without_turns_still_has_its_header() {
         let markdown = transcript_markdown(&Transcript {
             title: Some("Q4 *planning*"),
-            started_at: at("2026-12-01T16:00:00-05:00"),
+            started_at: date(2026, 12, 1).at(16, 0, 0, 0),
             duration_ms: 0,
             speakers: &[],
             turns: &[],
@@ -303,7 +298,7 @@ Oui, il est validé.
         let markdown = summary_markdown(
             &Transcript {
                 title: Some("Point hebdo"),
-                started_at: at("2026-10-17T14:05:00+02:00"),
+                started_at: date(2026, 10, 17).at(14, 5, 0, 0),
                 duration_ms: 3_732_000,
                 speakers: &speakers,
                 turns: &turns,
@@ -334,7 +329,7 @@ Suivi entre Me et Camille\\_R.
         let (speakers, turns) = french_meeting();
         let transcript = Transcript {
             title: Some("Point hebdo"),
-            started_at: at("2026-10-17T14:05:00+02:00"),
+            started_at: date(2026, 10, 17).at(14, 5, 0, 0),
             duration_ms: 3_732_000,
             speakers: &speakers,
             turns: &turns,
@@ -354,7 +349,7 @@ Suivi entre Me et Camille\\_R.
 
     #[test]
     fn file_names_are_dated_and_safe() {
-        let start = at("2026-10-17T14:05:00+02:00");
+        let start = date(2026, 10, 17).at(14, 5, 0, 0);
         assert_eq!(
             file_name(&start, Some("Q4: plan / budget?")),
             "2026-10-17 Q4- plan - budget-.md"

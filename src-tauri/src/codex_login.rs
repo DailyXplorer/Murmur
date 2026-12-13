@@ -6,7 +6,7 @@
 //! Tokens, codes, verifiers and states are never logged.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{SecondsFormat, Utc};
+use jiff::Timestamp;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,7 +27,9 @@ use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::codex_auth::{chatgpt_account_id_from_jwt, write_atomically, CLIENT_ID, REFRESH_LOCK};
+use crate::codex_auth::{
+    chatgpt_account_id_from_jwt, format_last_refresh, write_atomically, CLIENT_ID, REFRESH_LOCK,
+};
 
 pub(crate) const ISSUER: &str = "https://auth.openai.com";
 /// Codex's default port and the fallback its redirect allow-list also has.
@@ -389,7 +391,7 @@ async fn save(
     );
     root.insert(
         "last_refresh".to_string(),
-        json!(Utc::now().to_rfc3339_opts(SecondsFormat::AutoSi, true)),
+        json!(format_last_refresh(Timestamp::now())),
     );
     let content =
         serde_json::to_string_pretty(&Value::Object(root)).map_err(std::io::Error::other)?;

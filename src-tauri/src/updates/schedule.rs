@@ -25,7 +25,7 @@ impl Moment {
     pub fn now() -> Self {
         Self {
             awake: Instant::now(),
-            wall_ms: chrono::Utc::now().timestamp_millis(),
+            wall_ms: jiff::Timestamp::now().as_millisecond(),
         }
     }
 

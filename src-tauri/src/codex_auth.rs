@@ -14,7 +14,7 @@
 
 use anyhow::Result;
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
-use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
+use jiff::{SignedDuration, Timestamp};
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,8 +35,8 @@ use crate::transcription_error::{FailureKind, TranscriptionError};
 const REFRESH_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
 const REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR: &str = "CODEX_REFRESH_TOKEN_URL_OVERRIDE";
 pub(crate) const CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
-const ACCESS_TOKEN_REFRESH_WINDOW_MINUTES: i64 = 5;
-const TOKEN_REFRESH_INTERVAL_DAYS: i64 = 8;
+const ACCESS_TOKEN_REFRESH_WINDOW: SignedDuration = SignedDuration::from_mins(5);
+const TOKEN_REFRESH_INTERVAL: SignedDuration = SignedDuration::from_hours(8 * 24);
 pub(crate) const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
 const PERMANENT_REFRESH_CODES: [&str; 3] = [
     "refresh_token_expired",
@@ -198,11 +198,26 @@ impl AuthFile {
         self.token("refresh_token")
     }
 
-    fn last_refresh(&self) -> Option<DateTime<Utc>> {
+    fn last_refresh(&self) -> Option<Timestamp> {
         let raw = self.json.get("last_refresh")?.as_str()?;
-        DateTime::parse_from_rfc3339(raw)
-            .ok()
-            .map(|time| time.with_timezone(&Utc))
+        // Jiff also accepts abbreviated times and zone annotations. Only the
+        // RFC 3339 form in auth.json may trigger a scheduled token refresh.
+        static RFC3339: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(concat!(
+                r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}:[0-9]{2}",
+                r"(?:\.[0-9]{1,9}([0-9]+)?)?",
+                r"(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+            ))
+            .unwrap()
+        });
+        let captures = RFC3339.captures(raw)?;
+        // The previous reader truncated any precision beyond nanoseconds.
+        if let Some(extra) = captures.get(1) {
+            return format!("{}{}", &raw[..extra.start()], &raw[extra.end()..])
+                .parse()
+                .ok();
+        }
+        raw.parse().ok()
     }
 
     fn session(&self) -> Result<Session, TranscriptionError> {
@@ -224,21 +239,20 @@ impl AuthFile {
 
     /// Same triggers as Codex: the access token expires within the window,
     /// or, without an `exp` claim, the last refresh is older than 8 days.
-    fn refresh_reason(&self, now: DateTime<Utc>) -> Option<RefreshReason> {
+    fn refresh_reason(&self, now: Timestamp) -> Option<RefreshReason> {
         let access_token = self.access_token()?;
         if let Some(expires_at) = jwt_expiration(access_token) {
-            let window = ChronoDuration::minutes(ACCESS_TOKEN_REFRESH_WINDOW_MINUTES);
-            return (expires_at <= now + window).then_some(RefreshReason::ProactiveExpiry);
+            return (expires_at <= (now + ACCESS_TOKEN_REFRESH_WINDOW).as_second())
+                .then_some(RefreshReason::ProactiveExpiry);
         }
         let last_refresh = self.last_refresh()?;
-        (last_refresh < now - ChronoDuration::days(TOKEN_REFRESH_INTERVAL_DAYS))
-            .then_some(RefreshReason::Scheduled)
+        (last_refresh < now - TOKEN_REFRESH_INTERVAL).then_some(RefreshReason::Scheduled)
     }
 
-    fn is_expired(&self, now: DateTime<Utc>) -> bool {
+    fn is_expired(&self, now: Timestamp) -> bool {
         self.access_token()
             .and_then(jwt_expiration)
-            .is_some_and(|expires_at| expires_at <= now)
+            .is_some_and(|expires_at| expires_at <= now.as_second())
     }
 
     fn is_refreshable(&self) -> bool {
@@ -251,7 +265,7 @@ impl AuthFile {
     fn with_refreshed_tokens(
         &self,
         tokens: &RefreshResponse,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<String, TranscriptionError> {
         let mut json = self.json.clone();
         let root = json.as_object_mut().ok_or_else(|| {
@@ -275,7 +289,7 @@ impl AuthFile {
         }
         root.insert(
             "last_refresh".to_string(),
-            Value::String(now.to_rfc3339_opts(SecondsFormat::AutoSi, true)),
+            Value::String(format_last_refresh(now)),
         );
         serde_json::to_string_pretty(&json).map_err(|error| {
             TranscriptionError::new(FailureKind::Other, format!("serialize auth.json: {error}"))
@@ -328,10 +342,10 @@ pub fn auth_status() -> CodexAuthStatus {
             expired: false,
         };
     };
-    status_of(&file, Utc::now())
+    status_of(&file, Timestamp::now())
 }
 
-fn status_of(file: &AuthFile, now: DateTime<Utc>) -> CodexAuthStatus {
+fn status_of(file: &AuthFile, now: Timestamp) -> CodexAuthStatus {
     if file.access_token().is_none() {
         return CodexAuthStatus {
             signed_in: false,
@@ -348,13 +362,13 @@ fn status_of(file: &AuthFile, now: DateTime<Utc>) -> CodexAuthStatus {
 /// The session to send with the next request, refreshed first when it is
 /// about to expire.
 pub async fn session_for_request(path: &Path) -> Result<Session, TranscriptionError> {
-    session_for_request_at(path, &refresh_endpoint(), Utc::now()).await
+    session_for_request_at(path, &refresh_endpoint(), Timestamp::now()).await
 }
 
 async fn session_for_request_at(
     path: &Path,
     endpoint: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, TranscriptionError> {
     let file = AuthFile::load(path, 3).await?;
     let Some(reason) = file.refresh_reason(now) else {
@@ -383,7 +397,7 @@ async fn session_for_request_at(
 #[cfg(test)]
 pub(crate) fn stored_session(path: &Path) -> Result<Session, TranscriptionError> {
     let file = AuthFile::read(path)?;
-    if file.is_expired(Utc::now()) {
+    if file.is_expired(Timestamp::now()) {
         return Err(TranscriptionError::new(
             FailureKind::SessionExpired,
             "The stored Codex access token expired. Use Codex once to refresh it.",
@@ -407,7 +421,7 @@ pub async fn recover_from_unauthorized(
         &refresh_endpoint(),
         &file,
         RefreshReason::UnauthorizedRecovery,
-        Utc::now(),
+        Timestamp::now(),
     )
     .await
 }
@@ -421,7 +435,7 @@ async fn refresh(
     endpoint: &str,
     seen: &AuthFile,
     reason: RefreshReason,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, TranscriptionError> {
     let path = path.to_path_buf();
     let endpoint = endpoint.to_string();
@@ -445,7 +459,7 @@ async fn refresh_to_completion(
     endpoint: &str,
     seen_access_token: Option<&str>,
     reason: RefreshReason,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Session, TranscriptionError> {
     // Concurrent callers queue here. Each one after the first finds the
     // rotated tokens in the guarded reload, so only one request goes out.
@@ -658,9 +672,28 @@ fn was_rejected(refresh_token: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn jwt_expiration(token: &str) -> Option<DateTime<Utc>> {
+/// Keep the same UTC spelling as Codex, with fractional digits grouped
+/// into milliseconds, microseconds or nanoseconds even for trailing zeros.
+pub(crate) fn format_last_refresh(now: Timestamp) -> String {
+    let nanos = now.subsec_nanosecond();
+    let precision = if nanos == 0 {
+        0
+    } else if nanos % 1_000_000 == 0 {
+        3
+    } else if nanos % 1_000 == 0 {
+        6
+    } else {
+        9
+    };
+    format!("{now:.precision$}")
+}
+
+fn jwt_expiration(token: &str) -> Option<i64> {
     let exp = jwt_payload(token)?.get("exp")?.as_i64()?;
-    DateTime::from_timestamp(exp, 0)
+    // Keep an end-of-year-9999 expiry usable without treating arbitrary
+    // out-of-range integers as valid dates.
+    crate::calendar::at_second(exp, &jiff::tz::TimeZone::UTC)?;
+    Some(exp)
 }
 
 pub(crate) fn chatgpt_account_id_from_jwt(token: &str) -> Option<String> {

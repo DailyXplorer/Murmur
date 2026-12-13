@@ -83,7 +83,7 @@ fn interrupted_audio_deletion_is_retried() {
     const CHILD_ROOT: &str = "MURMUR_AUDIO_DELETE_TEST_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let root = PathBuf::from(root);
-        let (store, _) = MeetingsStore::open(root.join("meetings.db"), Utc::now());
+        let (store, _) = MeetingsStore::open(root.join("meetings.db"), Timestamp::now());
         // Exit without unwinding after one real unlink and before the
         // transaction can commit: SQLite must recover its journal.
         store
@@ -115,7 +115,7 @@ fn interrupted_audio_deletion_is_retried() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(73));
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), Timestamp::now());
     assert_eq!(store.get(id).unwrap().unwrap(), before);
     assert_eq!(store.with_audio().unwrap()[0].id, id);
     assert!(!meeting_dir.join(paths::AUDIO_FILE).exists());

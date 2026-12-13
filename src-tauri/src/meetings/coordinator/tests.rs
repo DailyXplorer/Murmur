@@ -192,7 +192,7 @@ impl Harness {
 
 fn harness(support: SystemAudioSupport, mic_works: bool, system_works: bool) -> Harness {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let store = Arc::new(store);
     let root = dir.path().join("meetings");
     std::fs::create_dir_all(&root).unwrap();

@@ -25,7 +25,7 @@ pub fn seed_sample_data_dir(dir: &Path, mcp_enabled: bool, include_dictations: b
     write_settings(dir, mcp_enabled, include_dictations)?;
 
     let meetings = dir.join("meetings.db");
-    MeetingsStore::open(meetings.clone(), chrono::Utc::now());
+    MeetingsStore::open(meetings.clone(), jiff::Timestamp::now());
     let conn = Connection::open(&meetings)?;
     conn.execute_batch(&format!(
         "INSERT INTO meetings (id, started_at_ms, duration_ms, capture_mode, status, title, summary_md, summary_status)

@@ -157,7 +157,7 @@ pub(super) fn auth_file(dir: &Path) -> PathBuf {
             "refresh_token": "soak-refresh",
             "account_id": "soak-account"
         },
-        "last_refresh": chrono::Utc::now().to_rfc3339(),
+        "last_refresh": jiff::Timestamp::now().to_string(),
     });
     std::fs::write(&path, auth.to_string()).unwrap();
     path

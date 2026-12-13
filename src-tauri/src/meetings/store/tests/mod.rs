@@ -8,7 +8,7 @@ mod transcript;
 
 use super::*;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
@@ -22,10 +22,8 @@ use crate::meetings::paths;
 use crate::meetings::summary::SummaryError;
 use crate::search::Snippet;
 
-fn now() -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339("2026-10-17T09:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc)
+fn now() -> Timestamp {
+    "2026-10-17T09:00:00Z".parse().unwrap()
 }
 
 fn store() -> (tempfile::TempDir, MeetingsStore) {

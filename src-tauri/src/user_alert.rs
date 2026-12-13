@@ -7,7 +7,7 @@ use crate::meetings::coordinator::MeetingAlert;
 use crate::settings::{get_settings, SettingsRecovery};
 use crate::transcription_error::FailureKind;
 use crate::tray_i18n::{get_tray_translations, TrayStrings};
-use chrono::TimeZone;
+use jiff::tz::TimeZone;
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
@@ -145,13 +145,13 @@ fn windows_key_name(part: &str) -> Option<&'static str> {
     }
 }
 
-/// The time of day on this Mac: "3:42 PM" in English, "15:42" otherwise.
+/// The local time of day: "3:42 PM" in English, "15:42" otherwise.
 fn clock_time(unix_ms: i64, language: &str) -> String {
-    let Some(time) = chrono::Local.timestamp_millis_opt(unix_ms).single() else {
+    let Some(time) = crate::calendar::at_millis(unix_ms, &TimeZone::system()) else {
         return String::new();
     };
     let english = language.to_lowercase().starts_with("en");
-    time.format(if english { "%-I:%M %p" } else { "%H:%M" })
+    time.strftime(if english { "%-I:%M %p" } else { "%H:%M" })
         .to_string()
 }
 
@@ -269,10 +269,10 @@ mod tests {
 
     #[test]
     fn a_sleep_during_a_meeting_is_told_with_the_times_nothing_was_recorded() {
-        let from = chrono::Local
-            .with_ymd_and_hms(2026, 10, 22, 14, 5, 0)
+        let from = TimeZone::system()
+            .to_timestamp(jiff::civil::date(2026, 10, 22).at(14, 5, 0, 0))
             .unwrap()
-            .timestamp_millis();
+            .as_millisecond();
         let alert = Alert::Meeting(MeetingAlert::PausedWhileAsleep {
             from_ms: from,
             to_ms: from + 20 * 60_000,

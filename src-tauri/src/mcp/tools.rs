@@ -3,7 +3,7 @@
 //! paths, window names, field excerpts, settings or account data.
 
 use anyhow::Error;
-use chrono::{DateTime, SecondsFormat};
+use jiff::tz::TimeZone;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -198,7 +198,8 @@ fn failed(error: impl Into<Error>) -> String {
 }
 
 fn iso(ms: i64) -> Option<String> {
-    DateTime::from_timestamp_millis(ms).map(|time| time.to_rfc3339_opts(SecondsFormat::Secs, true))
+    crate::calendar::at_millis(ms, &TimeZone::UTC)
+        .map(|time| time.strftime("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
 /// The database `file` of the app, if the app ever created it. A library

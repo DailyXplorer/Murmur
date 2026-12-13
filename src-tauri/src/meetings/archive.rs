@@ -246,7 +246,8 @@ mod tests {
     #[test]
     fn audio_that_cannot_be_compressed_is_tried_three_times_then_kept() {
         let dir = tempfile::tempdir().unwrap();
-        let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+        let (store, _) =
+            MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
         let root = dir.path().join("meetings");
         let id = store.insert_recording(0, MeetingTracks::Mic).unwrap();
         store.finish_recording(id, 3_000, 3_000).unwrap();
@@ -387,7 +388,7 @@ mod tests {
         fn archiving_a_ready_meeting_keeps_only_the_compressed_audio() {
             let dir = tempfile::tempdir().unwrap();
             let (store, _) =
-                MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+                MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
             let root = dir.path().join("meetings");
             let id = store.insert_recording(0, MeetingTracks::Mic).unwrap();
             store.finish_recording(id, 3_000, 3_000).unwrap();
@@ -416,7 +417,7 @@ mod tests {
         fn deleting_the_audio_while_it_is_compressed_leaves_none() {
             let dir = tempfile::tempdir().unwrap();
             let (store, _) =
-                MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+                MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
             let root = dir.path().join("meetings");
             let id = store.insert_recording(0, MeetingTracks::Both).unwrap();
             store.finish_recording(id, 120_000, 120_000).unwrap();

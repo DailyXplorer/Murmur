@@ -9,6 +9,7 @@ mod app_windows;
 mod audio_feedback;
 pub mod audio_toolkit;
 mod autostart;
+mod calendar;
 mod chinese_script;
 mod cleanup;
 pub mod cli;

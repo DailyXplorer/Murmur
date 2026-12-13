@@ -1,6 +1,6 @@
 use super::*;
 use crate::meetings::store::{MeetingStatus, MeetingTracks};
-use chrono::Utc;
+use jiff::Timestamp;
 use std::sync::atomic::AtomicBool;
 
 fn fixture(name: &str) -> PathBuf {
@@ -19,7 +19,7 @@ fn library() -> Library {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("meetings");
     fs::create_dir_all(&root).unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), Timestamp::now());
     Library {
         _dir: dir,
         root,

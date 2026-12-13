@@ -10,7 +10,7 @@ pub mod stats;
 
 use anyhow::Result;
 use categories::{categorize, AppCategory};
-use chrono::{Local, TimeZone, Utc};
+use jiff::{tz::TimeZone, Timestamp};
 use log::{error, info, warn};
 use rusqlite::{params, Connection};
 use rusqlite_migration::{Migrations, M};
@@ -175,17 +175,13 @@ fn backfill_from_history(
     }
     tx.execute(
         "INSERT INTO backfills (source, completed_at) VALUES (?1, ?2)",
-        params![HISTORY_BACKFILL, Utc::now().timestamp()],
+        params![HISTORY_BACKFILL, Timestamp::now().as_second()],
     )?;
     tx.commit()?;
     Ok(imported)
 }
 
-fn summary_with_conn<Tz: TimeZone>(
-    conn: &Connection,
-    now: i64,
-    tz: &Tz,
-) -> Result<InsightsSummary> {
+fn summary_with_conn(conn: &Connection, now: i64, tz: &TimeZone) -> Result<InsightsSummary> {
     struct Row {
         stat: DictationStat,
         bundle_id: Option<String>,
@@ -226,12 +222,9 @@ fn summary_with_conn<Tz: TimeZone>(
         .collect();
     categories.sort_by_key(|usage| std::cmp::Reverse(usage.count));
 
-    let today = Utc
-        .timestamp_opt(now, 0)
-        .single()
-        .unwrap_or_else(Utc::now)
-        .with_timezone(tz)
-        .date_naive();
+    let today = crate::calendar::at_second(now, tz)
+        .unwrap_or_else(|| tz.to_datetime(Timestamp::now()))
+        .date();
     let per_day = stats::dictations_per_day(dictation_stats.iter().map(|d| d.at), tz);
 
     Ok(InsightsSummary {
@@ -292,7 +285,11 @@ impl InsightsManager {
     }
 
     pub fn summary(&self) -> Result<InsightsSummary> {
-        summary_with_conn(&self.connection()?, Utc::now().timestamp(), &Local)
+        summary_with_conn(
+            &self.connection()?,
+            Timestamp::now().as_second(),
+            &TimeZone::system(),
+        )
     }
 
     fn record_dictation(
@@ -306,7 +303,7 @@ impl InsightsManager {
         insert_dictation(
             &self.connection()?,
             &NewDictation {
-                at: Utc::now().timestamp(),
+                at: Timestamp::now().as_second(),
                 words,
                 speaking_ms: Some(speaking_ms),
                 bundle_id: target.as_ref().map(|t| t.bundle_id.as_str()),
@@ -346,7 +343,11 @@ pub fn get_insights(app: AppHandle) -> Result<InsightsSummary, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono_tz::Europe::Paris;
+    use jiff::civil::date;
+
+    fn paris() -> TimeZone {
+        TimeZone::get("Europe/Paris").unwrap()
+    }
 
     fn migrated() -> Connection {
         let mut conn = Connection::open_in_memory().unwrap();
@@ -363,11 +364,11 @@ mod tests {
         }
     }
 
-    fn ts(y: i32, m: u32, d: u32, h: u32) -> i64 {
-        Paris
-            .with_ymd_and_hms(y, m, d, h, 0, 0)
+    fn ts(y: i16, m: i8, d: i8, h: i8) -> i64 {
+        paris()
+            .to_timestamp(date(y, m, d).at(h, 0, 0, 0))
             .unwrap()
-            .timestamp()
+            .as_second()
     }
 
     #[test]
@@ -418,7 +419,7 @@ mod tests {
             0
         );
 
-        let summary = summary_with_conn(&conn, ts(2026, 10, 15, 12), &Paris).unwrap();
+        let summary = summary_with_conn(&conn, ts(2026, 10, 15, 12), &paris()).unwrap();
         assert_eq!(summary.total_dictations, 2);
         assert_eq!(summary.total_words, 5);
         assert_eq!(summary.words_per_minute, Some(120));
@@ -467,7 +468,7 @@ mod tests {
             insert_dictation(&conn, &d).unwrap();
         }
 
-        let summary = summary_with_conn(&conn, now, &Paris).unwrap();
+        let summary = summary_with_conn(&conn, now, &paris()).unwrap();
 
         assert_eq!(summary.total_words, 120);
         assert_eq!(summary.words_per_minute, Some(150));
@@ -513,7 +514,7 @@ mod tests {
             insert_dictation(&conn, &dictation).unwrap();
         }
 
-        let summary = summary_with_conn(&conn, now, &Paris).unwrap();
+        let summary = summary_with_conn(&conn, now, &paris()).unwrap();
 
         assert_eq!(summary.total_words, 400);
         assert_eq!(summary.minutes_saved, 8);
@@ -522,7 +523,7 @@ mod tests {
     #[test]
     fn empty_database_reports_zeroes() {
         let conn = migrated();
-        let summary = summary_with_conn(&conn, ts(2026, 10, 15, 12), &Paris).unwrap();
+        let summary = summary_with_conn(&conn, ts(2026, 10, 15, 12), &paris()).unwrap();
         assert_eq!(summary.total_words, 0);
         assert_eq!(summary.words_per_minute, None);
         assert_eq!(summary.minutes_saved, 0);

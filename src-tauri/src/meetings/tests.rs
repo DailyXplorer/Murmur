@@ -112,8 +112,8 @@ fn audio_retention_runs_daily_with_meetings_off() {
 fn retention_deletes_old_audio_and_keeps_the_text_and_busy_meetings() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("meetings");
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
+    let now_ms = jiff::Timestamp::now().as_millisecond();
     let old = processed(&store, &root, now_ms, 8);
     let recent = processed(&store, &root, now_ms, 6);
     let queued = processed(&store, &root, now_ms, 8);
@@ -151,8 +151,8 @@ fn a_persons_audio_deletion_moves_the_audio_to_the_trash_and_keeps_the_text() {
     use trash::tests::{notes, FolderTrash};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("meetings");
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
+    let now_ms = jiff::Timestamp::now().as_millisecond();
     let id = processed(&store, &root, now_ms, 8);
     let meeting_dir = paths::meeting_dir(&root, id);
     std::fs::write(meeting_dir.join(analysis::ANALYSIS_FILE), b"{}").unwrap();
@@ -194,8 +194,8 @@ fn failed_audio_deletion_keeps_its_state_and_retention_retries_after_reopening()
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("meetings");
         let db = dir.path().join("meetings.db");
-        let (store, _) = MeetingsStore::open(db.clone(), chrono::Utc::now());
-        let now_ms = chrono::Utc::now().timestamp_millis();
+        let (store, _) = MeetingsStore::open(db.clone(), jiff::Timestamp::now());
+        let now_ms = jiff::Timestamp::now().as_millisecond();
         let id = processed(&store, &root, now_ms, 8);
         let meeting_dir = paths::meeting_dir(&root, id);
         for file in &files {
@@ -225,7 +225,7 @@ fn failed_audio_deletion_keeps_its_state_and_retention_retries_after_reopening()
         drop(store);
 
         std::fs::remove_dir(&fault).unwrap();
-        let (store, _) = MeetingsStore::open(db, chrono::Utc::now());
+        let (store, _) = MeetingsStore::open(db, jiff::Timestamp::now());
         assert_eq!(store.get(id).unwrap().unwrap(), before);
         assert_eq!(
             sweep_audio(
@@ -253,7 +253,7 @@ fn failed_audio_deletion_keeps_its_state_and_retention_retries_after_reopening()
 fn uncompressed_audio_deletion_is_retryable_after_a_partial_failure() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("meetings");
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let id = store
         .insert_recording(0, store::MeetingTracks::Both)
         .unwrap();
@@ -690,7 +690,7 @@ fn a_meeting_the_local_model_takes_past_the_hold_leaves_the_next_check_as_it_was
 #[test]
 fn offline_a_meeting_left_with_only_its_summary_waits_for_the_connection() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let untranscribed = store
         .insert_recording(1_000, store::MeetingTracks::Mic)
         .unwrap();
@@ -736,7 +736,7 @@ fn a_pending_summary_survives_a_rate_limit_hold_and_recovers() {
         for local_tried in [false, true] {
             let dir = tempfile::tempdir().unwrap();
             let (store, _) =
-                MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+                MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
             let id = pending_summary(&store);
             let other = pending_summary(&store);
             let mut queue = ProcessingQueue::new(false);
@@ -796,7 +796,7 @@ fn a_pending_summary_survives_a_rate_limit_hold_and_recovers() {
 #[test]
 fn a_retained_summary_still_offline_after_the_cap_waits_for_the_connection() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let id = pending_summary(&store);
     let mut queue = ProcessingQueue::new(false);
     queue.local_ready = Box::new(|| true);
@@ -839,7 +839,7 @@ fn a_retained_summary_still_offline_after_the_cap_waits_for_the_connection() {
 #[test]
 fn a_rate_limit_does_not_requeue_a_settled_summary_or_failed_transcript() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let failed = pending_summary(&store);
     store
         .summary_failed(failed, summary::SummaryError::RateLimited)
@@ -877,7 +877,7 @@ fn a_rate_limit_does_not_requeue_a_settled_summary_or_failed_transcript() {
 #[test]
 fn pending_work_without_a_holding_verdict_does_not_hot_loop() {
     let dir = tempfile::tempdir().unwrap();
-    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), chrono::Utc::now());
+    let (store, _) = MeetingsStore::open(dir.path().join("meetings.db"), jiff::Timestamp::now());
     let id = pending_summary(&store);
     let queue = ProcessingQueue::new(false);
     // A cancelled or superseded summary may stay Pending without a

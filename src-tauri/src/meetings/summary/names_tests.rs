@@ -335,7 +335,7 @@ fn live_names_write_samples() {
     let instructions = instructions();
     let mut report = format!(
         "# Speaker name samples\n\n{} UTC, model `{model}`\n",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M")
+        jiff::Timestamp::now().strftime("%Y-%m-%d %H:%M")
     );
     let mut failures = Vec::new();
     for (what, lines, expected, forbidden) in meetings {
