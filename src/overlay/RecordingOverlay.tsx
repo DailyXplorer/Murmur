@@ -143,10 +143,10 @@ const Glyph: React.FC<{
  * its lines; narrowed to its longest line, the pill hugs its text and its
  * padding stays even on both sides. */
 const hugWrappedLines = (body: HTMLElement) => {
-  for (const text of body.querySelectorAll<HTMLElement>(
+  const labels = body.querySelectorAll<HTMLElement>(
     ".ov-copy-note, .ov-error-text",
-  )) {
-    text.style.width = "";
+  );
+  for (const text of labels) {
     const range = document.createRange();
     range.selectNodeContents(text);
     const lines = [...range.getClientRects()];
@@ -158,6 +158,11 @@ const hugWrappedLines = (body: HTMLElement) => {
     const scale = text.getBoundingClientRect().width / text.offsetWidth;
     text.style.width = `${Math.ceil((right - left) / scale)}px`;
   }
+  // React can reuse the same span for the next notice, even when its
+  // class changes. Clear the width before that notice measures its body.
+  return () => {
+    for (const text of labels) text.style.removeProperty("width");
+  };
 };
 
 // The window renders no text until its first message, so without this the
@@ -394,7 +399,8 @@ const RecordingOverlay: React.FC = () => {
   const wrappedView =
     view.kind === "error" || view.kind === "warning" ? view : null;
   useLayoutEffect(() => {
-    if (wrappedView && pillRef.current) hugWrappedLines(pillRef.current);
+    if (!wrappedView || !pillRef.current) return;
+    return hugWrappedLines(pillRef.current);
   }, [wrappedView]);
 
   // Only the webview can measure the body. Native notices start at a default

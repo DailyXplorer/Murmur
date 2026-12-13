@@ -114,6 +114,32 @@ test.describe("meeting notice", () => {
     expect(await calls(page)).toEqual([]);
   });
 
+  test("a meeting notice keeps its own width after a wrapped error", async ({
+    page,
+  }) => {
+    await openOverlay(page);
+    await page.evaluate(() => document.fonts.ready);
+    const showMeeting = async () => {
+      await dispatch(page, "show-overlay-meeting-notice", {
+        ...MEETING_NOTICES.ready,
+        headline: "Planning",
+      });
+      const notice = page.getByRole("status");
+      await expect(notice).toBeVisible();
+      await entranceFinished(page);
+      return fitCopyWindow(page);
+    };
+    const original = await showMeeting();
+    await dispatch(
+      page,
+      "show-overlay-error",
+      "Text could not be pasted into the active application.",
+    );
+    await expect(page.getByRole("alert")).toBeVisible();
+    await entranceFinished(page);
+    expect(await showMeeting()).toEqual(original);
+  });
+
   test("shows the ready meeting with named actions and fits its window", async ({
     page,
   }) => {
