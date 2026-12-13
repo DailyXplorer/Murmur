@@ -46,9 +46,7 @@ pub fn change_tray_icon(app: &AppHandle, icon: TrayIconState) {
     let icon_started = std::time::Instant::now();
     match accent::tray_icon() {
         Ok(image) => {
-            if let Err(error) =
-                tray.set_icon_with_as_template(Some(image), accent::TRAY_ICON_IS_TEMPLATE)
-            {
+            if let Err(error) = tray.set_icon_templated(Some(image)) {
                 error!("Failed to update tray icon: {error}");
             }
         }

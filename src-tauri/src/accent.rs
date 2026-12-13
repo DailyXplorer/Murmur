@@ -9,12 +9,11 @@ use {crate::settings, tauri::ActivationPolicy};
 const APP_ICON_PNG: &[u8] = include_bytes!("../icons/accent-source-512.png");
 #[cfg(target_os = "macos")]
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../resources/tray.png");
-/// Windows draws tray icons as they are, on light and dark taskbars alike,
-/// so its tray shows the app's colored mark rather than a black template.
+/// Tauri only applies template tinting on macOS. Windows displays these
+/// pixels directly on both light and dark taskbars, so use the colored mark.
 #[cfg(target_os = "windows")]
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/32x32.png");
 const SOURCE_PINK_HUE: f32 = 325.0;
-pub const TRAY_ICON_IS_TEMPLATE: bool = cfg!(target_os = "macos");
 
 impl AccentColor {
     fn hue(self) -> f32 {

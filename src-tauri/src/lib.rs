@@ -200,9 +200,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     let initial_icon = accent::tray_icon().expect("failed to build initial tray icon");
 
     let tray_builder = TrayIconBuilder::new()
-        .icon(initial_icon)
+        .icon_templated(initial_icon)
         .tooltip(tray::tray_tooltip())
-        .icon_as_template(accent::TRAY_ICON_IS_TEMPLATE)
         .show_menu_on_left_click(true);
 
     let tray = tray_builder
