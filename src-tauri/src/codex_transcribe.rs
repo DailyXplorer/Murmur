@@ -17,6 +17,7 @@
 //! (<https://github.com/openai/codex/blob/4e119a3b38e4a4decfccb003acecabc4614142b6/codex-rs/tui/src/voice.rs#L787-L834>).
 
 use anyhow::{anyhow, Context, Result};
+use bytes::Bytes;
 use hound::WavSpec;
 use log::{info, warn};
 use serde::Deserialize;
@@ -176,11 +177,12 @@ impl AudioFormat {
         }
     }
 
-    fn encode(self, samples: &[f32]) -> Result<Vec<u8>> {
+    fn encode(self, samples: &[f32]) -> Result<Bytes> {
         match self {
             Self::Flac => pcm_f32_to_flac_bytes(samples),
             Self::Wav => pcm_f32_to_wav_bytes(samples),
         }
+        .map(Bytes::from)
     }
 }
 
@@ -347,11 +349,13 @@ async fn transcribe_with(
         let request = UploadRequest {
             identity,
             format,
-            audio: &audio,
+            // Every attempt owns a handle to the same encoded audio. Only
+            // switching from FLAC to WAV needs a new buffer.
+            audio: audio.clone(),
             language,
             timeout,
         };
-        let result = transcribe_with_session_at(url, &session, &request, operation).await;
+        let result = transcribe_with_session_at(url, &session, request, operation).await;
         let error = match result {
             Ok(text) => {
                 if resent_as_wav && upload_format.flac_refused(SystemTime::now()) {
@@ -396,6 +400,7 @@ async fn transcribe_with(
         // outside the retry budget.
         if error.kind == FailureKind::Rejected && format == AudioFormat::Flac {
             format = AudioFormat::Wav;
+            drop(audio);
             audio = format.encode(samples)?;
             timeout = request_timeout(audio.len(), uploads_at_once);
             resent_as_wav = true;
@@ -432,7 +437,7 @@ async fn transcribe_with(
 struct UploadRequest<'a> {
     identity: RequestIdentity,
     format: AudioFormat,
-    audio: &'a [u8],
+    audio: Bytes,
     language: Option<&'a str>,
     timeout: Duration,
 }
@@ -440,7 +445,7 @@ struct UploadRequest<'a> {
 async fn transcribe_with_session_at(
     url: &str,
     session: &Session,
-    request: &UploadRequest<'_>,
+    request: UploadRequest<'_>,
     operation: &ProcessingOperation,
 ) -> Result<String, RequestError> {
     let UploadRequest {
@@ -449,7 +454,7 @@ async fn transcribe_with_session_at(
         audio,
         language,
         timeout,
-    } = *request;
+    } = request;
     let failed = |kind, detail: String| RequestError::Failed(TranscriptionError::new(kind, detail));
     let client = crate::http::client().map_err(|error| {
         failed(
@@ -458,7 +463,7 @@ async fn transcribe_with_session_at(
         )
     })?;
 
-    let part = reqwest::multipart::Part::bytes(audio.to_vec())
+    let part = reqwest::multipart::Part::stream(audio)
         .file_name(format.file_name())
         .mime_str(format.mime())
         .map_err(|error| {
@@ -654,15 +659,12 @@ fn pcm_f32_to_wav_bytes(samples: &[f32]) -> Result<Vec<u8>> {
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut cursor = Cursor::new(Vec::new());
+    let mut cursor = Cursor::new(Vec::with_capacity(upload_size_for_samples(samples.len())));
     {
         let mut writer = hound::WavWriter::new(&mut cursor, spec)
             .context("failed to create in-memory WAV writer")?;
-        for sample in samples {
-            writer
-                .write_sample(to_pcm16(*sample))
-                .context("failed to write WAV sample")?;
-        }
+        crate::audio_toolkit::audio::write_pcm16(&mut writer, samples, to_pcm16)
+            .context("failed to write WAV sample")?;
         writer.finalize().context("failed to finalize WAV")?;
     }
     Ok(cursor.into_inner())

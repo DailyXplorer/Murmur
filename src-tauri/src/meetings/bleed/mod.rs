@@ -104,6 +104,46 @@ fn during(from_ms: u64, to_ms: u64, start_ms: u64, end_ms: u64, slack_ms: u64) -
     start_ms < to_ms + slack_ms && end_ms + slack_ms > from_ms
 }
 
+/// A meeting can have thousands of microphone sentences. Check the order
+/// once so each one only searches the system words near it.
+struct SystemWords<'a> {
+    words: &'a [TimedWord],
+    longest_ms: Option<u64>,
+}
+
+impl<'a> SystemWords<'a> {
+    fn new(words: &'a [TimedWord]) -> Self {
+        // The recogniser sorts by start. Overlapping words can end out
+        // of order, so look back by the longest word before filtering.
+        let longest_ms = words.is_sorted_by_key(|word| word.start_ms).then(|| {
+            words
+                .iter()
+                .map(|word| word.end_ms.saturating_sub(word.start_ms))
+                .max()
+                .unwrap_or(0)
+        });
+        Self { words, longest_ms }
+    }
+
+    fn near(&self, unit: &Unit, lead: &[(u64, u64)], slack: u64) -> &'a [TimedWord] {
+        let Some(longest_ms) = self.longest_ms else {
+            return self.words;
+        };
+        // A missed word can predate the estimated sentence start. Cover
+        // every possible time here and leave the exact test to `within`.
+        let (from, to) = lead
+            .iter()
+            .fold((unit.start_ms, unit.end_ms), |(from, to), &(start, end)| {
+                (from.min(start), to.max(end))
+            });
+        let earliest = from.saturating_sub(slack).saturating_sub(longest_ms);
+        let first = self.words.partition_point(|word| word.start_ms < earliest);
+        let rest = &self.words[first..];
+        let len = rest.partition_point(|word| word.start_ms < to.saturating_add(slack));
+        &rest[..len]
+    }
+}
+
 /// When each token of `unit` before the first word the on-device
 /// recogniser heard may have been said, in the microphone chunk starting
 /// at `chunk_start_ms`; none when it heard none. The sentence's start was
@@ -187,7 +227,7 @@ fn echoes(
     unit: &Unit,
     chunk_start_ms: u64,
     transcribed: &[(u64, u64)],
-    system_words: &[TimedWord],
+    system_words: &SystemWords<'_>,
     times: WordTimes,
     mic_levels: &[f32],
     system_levels: &[f32],
@@ -320,7 +360,7 @@ fn echoed_words(
     unit: &Unit,
     chunk_start_ms: u64,
     transcribed: &[(u64, u64)],
-    system_words: &[TimedWord],
+    system_words: &SystemWords<'_>,
     times: WordTimes,
     mic_levels: &[f32],
     system_levels: &[f32],
@@ -346,6 +386,7 @@ fn echoed_words(
         during(from_ms, to_ms, word.start_ms, word.end_ms, times.slack_ms())
     };
     let nearby: Vec<&TimedWord> = system_words
+        .near(unit, &lead, times.slack_ms())
         .iter()
         .filter(|word| {
             indices.iter().any(|&index| within(index, word))
@@ -459,6 +500,7 @@ pub fn remove_echoes(
     mic_levels: &[f32],
     system_levels: &[f32],
 ) -> usize {
+    let system_words = SystemWords::new(system_words);
     let transcribed: Vec<(u64, u64)> = units
         .iter()
         .filter(|unit| unit.track == Track::System && !unit.is_placeholder())
@@ -480,7 +522,7 @@ pub fn remove_echoes(
                 &unit,
                 chunk_start_ms,
                 &transcribed,
-                system_words,
+                &system_words,
                 times,
                 mic_levels,
                 system_levels,

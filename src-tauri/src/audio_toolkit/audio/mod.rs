@@ -10,5 +10,6 @@ pub use recorder::{
     ReleaseTailRequest,
 };
 pub use resampler::FrameResampler;
+pub(crate) use utils::write_pcm16;
 pub use utils::{read_wav_samples, save_wav_file, verify_wav_file};
 pub use visualizer::AudioVisualiser;

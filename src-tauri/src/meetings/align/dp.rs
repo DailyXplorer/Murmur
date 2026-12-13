@@ -26,23 +26,10 @@ pub fn similarity(a: &str, b: &str) -> f32 {
     if a == b {
         return 1.0;
     }
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let longer = a.len().max(b.len());
-    if longer == 0 {
-        return 1.0;
-    }
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut diagonal = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let substitution = diagonal + usize::from(ca != cb);
-            diagonal = row[j + 1];
-            row[j + 1] = substitution.min(row[j] + 1).min(row[j + 1] + 1);
-        }
-    }
-    1.0 - row[b.len()] as f32 / longer as f32
+    // Compare Unicode scalars without collecting both words for every
+    // cell. Keep the division in f32: rounding can break an alignment tie.
+    let longer = a.chars().count().max(b.chars().count());
+    1.0 - strsim::levenshtein(a, b) as f32 / longer as f32
 }
 
 /// One step of an alignment: a Codex word, an on-device word, or both.
@@ -205,6 +192,15 @@ mod tests {
         assert_eq!(similarity("abc", "xyz"), 0.0);
         assert_eq!(similarity("", ""), 1.0);
         assert_eq!(similarity("", "a"), 0.0);
+    }
+
+    #[test]
+    fn edits_count_characters_across_scripts_and_keep_the_same_rounding() {
+        assert_eq!(similarity("会议", "会議"), 0.5);
+        assert_eq!(similarity("straße", "strasse"), 1.0 - 2.0 / 7.0);
+        assert_eq!(similarity("café", "cafe"), 0.75);
+        assert_eq!(similarity("a", "abc"), 1.0 - 2.0 / 3.0);
+        assert_eq!(similarity("会議", ""), 0.0);
     }
 
     #[test]

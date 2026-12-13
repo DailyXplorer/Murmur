@@ -43,10 +43,20 @@ fn normalizes_regional_language_for_request() {
 
 #[test]
 fn encode_wav_has_header_and_samples() {
-    let wav = pcm_f32_to_wav_bytes(&[0.5; 160]).unwrap();
-    assert_eq!(wav.len(), upload_size_for_samples(160));
+    let mut samples = vec![0.5; 16_000];
+    samples.extend([-2.0, -1.0, 0.0, 1.0, 2.0]);
+    let wav = pcm_f32_to_wav_bytes(&samples).unwrap();
+    assert_eq!(wav.len(), upload_size_for_samples(samples.len()));
     assert_eq!(&wav[0..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");
+    let pcm = hound::WavReader::new(Cursor::new(wav))
+        .unwrap()
+        .into_samples::<i16>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    // Uploads clip before scaling, so a negative peak stops at -32_767.
+    assert!(pcm[..16_000].iter().all(|&sample| sample == 16_383));
+    assert_eq!(&pcm[16_000..], &[-32_767, -32_767, 0, 32_767, 32_767]);
 }
 
 #[test]
@@ -89,13 +99,13 @@ fn soft_limit_is_reached_after_about_thirteen_minutes() {
 }
 
 /// `audio` as a Codex request with no language.
-fn upload(audio: &[u8]) -> UploadRequest<'_> {
+fn upload(audio: Bytes) -> UploadRequest<'static> {
     UploadRequest {
         identity: RequestIdentity::Codex,
         format: AudioFormat::Wav,
-        audio,
         language: None,
         timeout: request_timeout(audio.len(), 1),
+        audio,
     }
 }
 
@@ -127,7 +137,7 @@ fn failure_kind_for(status_line: &'static str) -> FailureKind {
     match tauri::async_runtime::block_on(transcribe_with_session_at(
         &endpoint,
         &session,
-        &upload(b"wav"),
+        upload(Bytes::from_static(b"wav")),
         &operation,
     )) {
         Err(RequestError::Failed(error)) => error.kind,
@@ -164,6 +174,8 @@ const CHATGPT_QUOTA_SPENT: (&str, &str) = (
     r#"{"detail":"Dictation usage limit reached"}"#,
 );
 pub(crate) const TRANSCRIBED: (&str, &str) = ("200 OK", r#"{"text":"Hello"}"#);
+
+const DICTATION: &[f32] = &[0.2, -0.5, 0.0, 0.8, -1.0, 1.0];
 
 pub(crate) type Replies = &'static [(&'static str, &'static str)];
 
@@ -217,10 +229,12 @@ fn read_request(peer: &mut std::net::TcpStream) -> (String, Vec<u8>) {
             .lines()
             .find_map(|line| line.strip_prefix("content-length:"))
             .and_then(|length| length.trim().parse::<usize>().ok())
-            .unwrap_or(0);
-        if read == 0 || request.len() >= end + 4 + body_length {
+            .expect("multipart uploads must still have a known length");
+        if request.len() >= end + 4 + body_length {
+            assert_eq!(request.len(), end + 4 + body_length);
             return (head.to_string(), request[end + 4..].to_vec());
         }
+        assert!(read > 0, "truncated multipart body");
     }
 }
 
@@ -272,7 +286,7 @@ fn dictate_as(
     tauri::async_runtime::block_on(transcribe_with(
         endpoint,
         Some(auth_path),
-        &[0.1; 160],
+        DICTATION,
         None,
         1,
         &operation,
@@ -461,7 +475,7 @@ fn unreachable_service_is_a_network_failure() {
     match tauri::async_runtime::block_on(transcribe_with_session_at(
         &endpoint,
         &session,
-        &upload(b"wav"),
+        upload(Bytes::from_static(b"wav")),
         &operation,
     )) {
         Err(RequestError::Failed(error)) => assert_eq!(error.kind, FailureKind::Network),
@@ -512,7 +526,7 @@ fn cancellation_closes_a_stalled_codex_http_peer() {
         transcribe_with_session_at(
             &endpoint,
             &session,
-            &upload(b"test wav"),
+            upload(Bytes::from_static(b"test wav")),
             &request_operation,
         )
         .await
@@ -642,6 +656,27 @@ fn flac_loses_no_sample_at_the_edge_of_a_block() {
 const REFUSED: (&str, &str) = ("400 Bad Request", r#"{"detail":"Unsupported file"}"#);
 
 #[test]
+fn a_quota_retry_keeps_every_sample_even_when_flac_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let auth_path = signed_in(directory.path());
+    for replies in [
+        &[CODEX_QUOTA_SPENT, REFUSED, TRANSCRIBED],
+        &[REFUSED, CODEX_QUOTA_SPENT, TRANSCRIBED],
+    ] {
+        let (endpoint, bodies) = serve_bodies(replies);
+        assert_eq!(dictate(&endpoint, &auth_path, &quota()).unwrap(), "Hello");
+        // Compare decoded audio because the multipart boundary and the
+        // encoding may both change between attempts.
+        let expected = DICTATION.iter().copied().map(to_pcm16).collect::<Vec<_>>();
+        let bodies: Vec<_> = bodies.try_iter().collect();
+        assert_eq!(bodies.len(), replies.len());
+        for body in bodies {
+            assert_eq!(uploaded::pcm_of_request(&body).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
 fn a_dictation_is_uploaded_as_flac() {
     let directory = tempfile::tempdir().unwrap();
     let auth_path = signed_in(directory.path());
@@ -742,13 +777,13 @@ fn live_codex_session_takes_flac() {
         let audio = format.encode(&samples).unwrap();
         let request = UploadRequest {
             format,
-            ..upload(&audio)
+            ..upload(audio.clone())
         };
         let started = std::time::Instant::now();
         let text = tauri::async_runtime::block_on(transcribe_with_session_at(
             TRANSCRIBE_URL,
             &session,
-            &request,
+            request,
             &operation,
         ));
         let Ok(text) = text else {

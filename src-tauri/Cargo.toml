@@ -42,6 +42,7 @@ serde_json = "1"
 cpal = "0.16.0"
 anyhow = "1.0.95"
 base64 = "0.23"
+bytes = "1"
 rubato = "0.16.2"
 hound = "3.5.1"
 # The audio uploaded to Codex goes as FLAC: lossless, about 45 % of the WAV.
