@@ -34,14 +34,14 @@ struct FakeCodex {
 }
 
 impl Transcriber for FakeCodex {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         self.calls.lock().unwrap().push(samples.len() / RATE);
-        let result = (self.answer)(&samples)
+        let result = (self.answer)(samples)
             .map_err(|kind| TranscriptionError::new(kind, "scripted failure"));
         Box::pin(async move { result })
     }

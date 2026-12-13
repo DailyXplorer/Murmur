@@ -154,13 +154,13 @@ impl ScriptedCodex {
 
 #[cfg(target_os = "macos")]
 impl Transcriber for ScriptedCodex {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
-        let text = self.answer(&samples);
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
+        let text = self.answer(samples);
         Box::pin(async move { Ok(text) })
     }
 }

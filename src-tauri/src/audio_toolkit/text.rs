@@ -108,13 +108,12 @@ fn match_score(candidate: &str, key: &str, written_as_name: bool) -> f64 {
         1.0
     };
 
-    // Soundex is an English/ASCII phonetic algorithm. Numeric terms can
-    // still use edit distance, but must not receive a phonetic boost. Nor
-    // can short words: Soundex keeps their first letter and consonants
-    // only, so "lu" sounds like "Lou" and "mille" like "Mila". A short word
-    // capitalised mid-sentence is a name the transcriber heard, so "Zack"
-    // still becomes "Zach".
-    let phonetic_match = supports_soundex(candidate)
+    // Soundex keeps the initial letter. Skip both encodings when it
+    // differs, but still allow an edit to that letter. Only ASCII letters
+    // qualify. Short words need a capital mid-sentence so "Zack" can
+    // become "Zach" without turning "lu" into "Lou".
+    let phonetic_match = candidate.as_bytes().first() == key.as_bytes().first()
+        && supports_soundex(candidate)
         && supports_soundex(key)
         && (written_as_name || candidate.len().min(key.len()) > MAX_SHORT_WORD_LEN)
         && soundex(candidate, key);
@@ -134,7 +133,8 @@ fn find_best_match<'a>(
     threshold: f64,
     written_as_name: bool,
 ) -> Option<(&'a CustomWordMatchKey, f64)> {
-    if !is_supported_fuzzy_key(candidate) || candidate.chars().count() > 50 {
+    let candidate_len = candidate.chars().count();
+    if candidate_len > 50 || !is_supported_fuzzy_key(candidate) {
         return None;
     }
 
@@ -144,7 +144,6 @@ fn find_best_match<'a>(
         // Skip if lengths are too different (optimization + prevents over-matching)
         // Use percentage-based check: max 25% length difference (prevents n-grams from
         // matching significantly shorter custom words, e.g., "openaigpt" vs "openai")
-        let candidate_len = candidate.chars().count();
         let custom_word_len = custom_word_key.key.chars().count();
         let len_diff = candidate_len.abs_diff(custom_word_len) as f64;
         let max_len = candidate_len.max(custom_word_len) as f64;

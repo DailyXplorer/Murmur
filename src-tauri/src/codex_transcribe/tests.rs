@@ -43,10 +43,20 @@ fn normalizes_regional_language_for_request() {
 
 #[test]
 fn encode_wav_has_header_and_samples() {
-    let wav = pcm_f32_to_wav_bytes(&[0.5; 160]).unwrap();
-    assert_eq!(wav.len(), upload_size_for_samples(160));
+    let mut samples = vec![0.5; 16_000];
+    samples.extend([-2.0, -1.0, 0.0, 1.0, 2.0]);
+    let wav = pcm_f32_to_wav_bytes(&samples).unwrap();
+    assert_eq!(wav.len(), upload_size_for_samples(samples.len()));
     assert_eq!(&wav[0..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");
+    let pcm = hound::WavReader::new(Cursor::new(wav))
+        .unwrap()
+        .into_samples::<i16>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    // Uploads clip before scaling, so a negative peak stops at -32_767.
+    assert!(pcm[..16_000].iter().all(|&sample| sample == 16_383));
+    assert_eq!(&pcm[16_000..], &[-32_767, -32_767, 0, 32_767, 32_767]);
 }
 
 #[test]
@@ -117,7 +127,7 @@ fn failure_kind_for(status_line: &'static str) -> FailureKind {
         &endpoint,
         &session,
         RequestIdentity::Codex,
-        b"wav",
+        Bytes::from_static(b"wav"),
         None,
         request_timeout(3, 1),
         &operation,
@@ -156,6 +166,7 @@ const CHATGPT_QUOTA_SPENT: (&str, &str) = (
     r#"{"detail":"Dictation usage limit reached"}"#,
 );
 const TRANSCRIBED: (&str, &str) = ("200 OK", r#"{"text":"Hello"}"#);
+const DICTATION: &[f32] = &[0.2, -0.5, 0.0, 0.8, -1.0, 1.0];
 
 /// Answers one connection per reply, in order, and sends back each
 /// request's head, lowercased.
@@ -194,10 +205,17 @@ fn read_request_head(peer: &mut std::net::TcpStream) -> String {
             .lines()
             .find_map(|line| line.strip_prefix("content-length:"))
             .and_then(|length| length.trim().parse::<usize>().ok())
-            .unwrap_or(0);
-        if read == 0 || request.len() >= end + 4 + body_length {
+            .expect("multipart uploads must still have a known length");
+        if request.len() >= end + 4 + body_length {
+            // The multipart boundary can change on a retry. The complete
+            // WAV, including its header, must reach every attempt intact.
+            let body = &request[end + 4..];
+            assert_eq!(body.len(), body_length);
+            let wav = pcm_f32_to_wav_bytes(DICTATION).unwrap();
+            assert!(body.windows(wav.len()).any(|part| part == wav));
             return head.to_string();
         }
+        assert!(read > 0, "truncated multipart body");
     }
 }
 
@@ -234,7 +252,7 @@ fn dictate(endpoint: &str, auth_path: &Path, quota: &DictationQuota) -> Result<S
     tauri::async_runtime::block_on(transcribe_with_quota(
         endpoint,
         Some(auth_path),
-        &[0.1; 160],
+        DICTATION,
         None,
         1,
         &operation,
@@ -421,7 +439,7 @@ fn unreachable_service_is_a_network_failure() {
         &endpoint,
         &session,
         RequestIdentity::Codex,
-        b"wav",
+        Bytes::from_static(b"wav"),
         None,
         request_timeout(3, 1),
         &operation,
@@ -475,7 +493,7 @@ fn cancellation_closes_a_stalled_codex_http_peer() {
             &endpoint,
             &session,
             RequestIdentity::Codex,
-            b"test wav",
+            Bytes::from_static(b"test wav"),
             None,
             request_timeout(8, 1),
             &request_operation,

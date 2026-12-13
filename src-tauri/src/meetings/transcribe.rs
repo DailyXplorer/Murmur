@@ -26,23 +26,25 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 use super::merge::Track;
-use crate::audio_toolkit::gain::{normalize_quiet_speech, GainProfile};
+use crate::audio_toolkit::gain::{normalize_quiet_speech_in_place, GainProfile};
 use crate::transcription_error::{FailureKind, TranscriptionError};
 use crate::ProcessingOperation;
 
 /// Requests in flight at once, across both tracks.
 pub const MAX_PARALLEL: usize = 3;
 
-pub type TranscribeFuture =
-    Pin<Box<dyn Future<Output = Result<String, TranscriptionError>> + Send>>;
+pub type TranscribeFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<String, TranscriptionError>> + Send + 'a>>;
 
+/// The runner owns the decoded piece until it succeeds or falls back.
+/// Each attempt only borrows it for the duration of its future.
 pub trait Transcriber: Send + Sync + 'static {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        language: Option<String>,
-        operation: ProcessingOperation,
-    ) -> TranscribeFuture;
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        language: Option<&'a str>,
+        operation: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a>;
 }
 
 /// The Codex transcription endpoint, with the session Codex keeps on disk.
@@ -53,22 +55,20 @@ pub struct CodexTranscriber {
 }
 
 impl Transcriber for CodexTranscriber {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        language: Option<String>,
-        operation: ProcessingOperation,
-    ) -> TranscribeFuture {
-        let url = self.url.clone();
-        let auth_path = self.auth_path.clone();
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        language: Option<&'a str>,
+        operation: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         Box::pin(async move {
             crate::codex_transcribe::transcribe_at(
-                &url,
-                auth_path.as_deref(),
-                &samples,
-                language.as_deref(),
+                &self.url,
+                self.auth_path.as_deref(),
+                samples,
+                language,
                 MAX_PARALLEL,
-                &operation,
+                operation,
             )
             .await
             .map_err(|error| {
@@ -121,16 +121,15 @@ pub fn unreachable(kind: FailureKind) -> bool {
 pub struct LocalTranscriber(pub Arc<crate::engine::local::LocalEngine>);
 
 impl Transcriber for LocalTranscriber {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        _language: Option<String>,
-        operation: ProcessingOperation,
-    ) -> TranscribeFuture {
-        let engine = Arc::clone(&self.0);
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        _language: Option<&'a str>,
+        operation: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         Box::pin(async move {
-            engine
-                .transcribe(&samples, &[], None, &operation)
+            self.0
+                .transcribe(samples, &[], None, operation)
                 .await
                 .map_err(|error| TranscriptionError::new(FailureKind::Other, format!("{error:#}")))
         })
@@ -288,14 +287,11 @@ impl Shared {
 
     /// A piece Codex refused for good with `codex`: transcribed on this Mac
     /// when it can, failed with Codex's reason otherwise.
-    async fn refused(&self, samples: Vec<f32>, codex: FailureKind) -> Attempt {
+    async fn refused(&self, samples: &[f32], codex: FailureKind) -> Attempt {
         let Some(local) = &self.runner.local else {
             return Attempt::Outcome(Outcome::Failed(codex));
         };
-        match local
-            .transcribe(samples, None, self.operation.clone())
-            .await
-        {
+        match local.transcribe(samples, None, &self.operation).await {
             Ok(text) => Attempt::Outcome(Outcome::DoneLocally {
                 text: text.trim().to_string(),
                 codex,
@@ -325,15 +321,14 @@ impl Shared {
         end_ms: u64,
     ) -> Pin<Box<dyn Future<Output = Attempt> + Send>> {
         Box::pin(async move {
-            let samples = match self.runner.source.samples(track, start_ms, end_ms) {
+            let mut samples = match self.runner.source.samples(track, start_ms, end_ms) {
                 Ok(samples) => samples,
                 Err(error) => {
                     log::error!("Cannot read meeting audio: {error}");
                     return Attempt::Outcome(Outcome::Failed(FailureKind::Other));
                 }
             };
-            let samples =
-                normalize_quiet_speech(&samples, GainProfile::new(false)).unwrap_or(samples);
+            normalize_quiet_speech_in_place(&mut samples, GainProfile::new(false));
             let policy = &self.runner.policy;
             let mut transient = 0;
             let mut rate_limits = 0u32;
@@ -346,16 +341,12 @@ impl Shared {
                     return Attempt::Stopped;
                 }
                 if let Some(codex) = self.codex_out() {
-                    return self.refused(samples, codex).await;
+                    return self.refused(&samples, codex).await;
                 }
                 let result = self
                     .runner
                     .transcriber
-                    .transcribe(
-                        samples.clone(),
-                        self.runner.language.clone(),
-                        self.operation.clone(),
-                    )
+                    .transcribe(&samples, self.runner.language.as_deref(), &self.operation)
                     .await;
                 let error = match result {
                     Ok(text) => return Attempt::Outcome(Outcome::Done(text.trim().to_string())),
@@ -371,7 +362,7 @@ impl Shared {
                         let delay = policy.rate_limit_delay(rate_limits);
                         if waited + delay > policy.rate_limit_budget {
                             self.rate_limited_out.store(true, Ordering::SeqCst);
-                            return self.refused(samples, error.kind).await;
+                            return self.refused(&samples, error.kind).await;
                         }
                         waited += delay;
                         rate_limits += 1;
@@ -392,12 +383,15 @@ impl Shared {
                             if unreachable(error.kind) {
                                 self.unreachable_out.store(true, Ordering::SeqCst);
                             }
-                            return self.refused(samples, error.kind).await;
+                            return self.refused(&samples, error.kind).await;
                         };
                         transient += 1;
                         self.sleep(delay).await;
                     }
                     FailureKind::TooLarge => {
+                        // Each half is read from the track again. Do not retain
+                        // the parent piece across recursive splits.
+                        drop(samples);
                         let Some(cut) = self.runner.source.split(track, start_ms, end_ms) else {
                             return Attempt::Outcome(Outcome::Failed(error.kind));
                         };
@@ -418,14 +412,14 @@ impl Shared {
                     }
                     FailureKind::SessionExpired | FailureKind::SignedOut => {
                         self.signed_out.store(true, Ordering::SeqCst);
-                        return self.refused(samples, error.kind).await;
+                        return self.refused(&samples, error.kind).await;
                     }
                     FailureKind::Rejected
                     | FailureKind::LocalNotReady
                     | FailureKind::LocalFailed
                     | FailureKind::LanguageNeedsCloud
                     | FailureKind::Other => {
-                        return self.refused(samples, error.kind).await;
+                        return self.refused(&samples, error.kind).await;
                     }
                 }
             }

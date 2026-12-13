@@ -381,12 +381,12 @@ impl FakeLocal {
 }
 
 impl Transcriber for FakeLocal {
-    fn transcribe(
-        &self,
-        samples: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
+    fn transcribe<'a>(
+        &'a self,
+        samples: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let fails = self.fails;
         Box::pin(async move {
@@ -434,12 +434,12 @@ struct Connection {
 }
 
 impl Transcriber for Connection {
-    fn transcribe(
-        &self,
-        _: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
+    fn transcribe<'a>(
+        &'a self,
+        _: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let online = self.online.load(Ordering::SeqCst);
         Box::pin(async move {
@@ -468,6 +468,64 @@ fn run_through<C: Transcriber + 'static>(
     };
     let end = tauri::async_runtime::block_on(runner.run(jobs, operation()));
     (end, recorder)
+}
+
+#[test]
+fn retry_and_local_fallback_receive_the_same_audio() {
+    struct Clip;
+    impl ChunkSource for Clip {
+        fn samples(&self, _: Track, _: u64, _: u64) -> anyhow::Result<Vec<f32>> {
+            Ok(vec![0.1, -0.5, 0.3, 0.0])
+        }
+
+        fn split(&self, _: Track, _: u64, _: u64) -> Option<u64> {
+            None
+        }
+    }
+
+    struct Attempts(Mutex<Vec<Vec<f32>>>);
+    impl Transcriber for Attempts {
+        fn transcribe<'a>(
+            &'a self,
+            samples: &'a [f32],
+            _: Option<&'a str>,
+            _: &'a ProcessingOperation,
+        ) -> TranscribeFuture<'a> {
+            Box::pin(async move {
+                let mut calls = self.0.lock().unwrap();
+                calls.push(samples.to_vec());
+                match calls.len() {
+                    1 => Err(TranscriptionError::new(FailureKind::Timeout, "retry")),
+                    2 => Err(TranscriptionError::new(FailureKind::Rejected, "use local")),
+                    _ => Ok("local".into()),
+                }
+            })
+        }
+    }
+
+    let attempts = Arc::new(Attempts(Mutex::default()));
+    let recorder = Arc::new(Recorder::default());
+    let runner = Runner {
+        transcriber: attempts.clone(),
+        local: Some(attempts.clone()),
+        source: Arc::new(Clip),
+        observer: recorder.clone(),
+        policy: quick_policy(),
+        language: None,
+    };
+    let end = tauri::async_runtime::block_on(runner.run(jobs(1, 1_000), operation()));
+    assert_eq!(end, RunEnd::Finished);
+    assert_eq!(
+        *attempts.0.lock().unwrap(),
+        vec![vec![0.1, -0.5, 0.3, 0.0]; 3]
+    );
+    assert_eq!(
+        recorder.finished.lock().unwrap()[0].1,
+        Outcome::DoneLocally {
+            text: "local".into(),
+            codex: FailureKind::Rejected,
+        }
+    );
 }
 
 #[test]
@@ -521,12 +579,12 @@ fn without_a_model_a_lost_connection_leaves_the_pieces_not_sent_pending() {
 struct TooSlow;
 
 impl Transcriber for TooSlow {
-    fn transcribe(
-        &self,
-        _: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
+    fn transcribe<'a>(
+        &'a self,
+        _: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         Box::pin(async { Err(TranscriptionError::new(FailureKind::Timeout, "too slow")) })
     }
 }
@@ -568,12 +626,12 @@ fn pieces_that_keep_timing_out_fail_instead_of_waiting_for_a_connection() {
 struct CutUploads(String);
 
 impl Transcriber for CutUploads {
-    fn transcribe(
-        &self,
-        _: Vec<f32>,
-        _: Option<String>,
-        _: ProcessingOperation,
-    ) -> TranscribeFuture {
+    fn transcribe<'a>(
+        &'a self,
+        _: &'a [f32],
+        _: Option<&'a str>,
+        _: &'a ProcessingOperation,
+    ) -> TranscribeFuture<'a> {
         let url = self.0.clone();
         Box::pin(async move {
             let client = reqwest::Client::builder().no_proxy().build().unwrap();

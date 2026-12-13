@@ -324,6 +324,19 @@ fn custom_word_corpus() {
 }
 
 #[test]
+fn a_different_initial_can_still_match_by_edit_distance() {
+    let words = vec!["Murmur".to_string()];
+    assert_eq!(
+        apply_custom_words_counted("open Burmur", &words, THRESHOLD),
+        ("open Murmur".to_string(), 1)
+    );
+    assert_eq!(
+        apply_custom_words_counted("open Burmer", &words, THRESHOLD),
+        ("open Burmer".to_string(), 0)
+    );
+}
+
+#[test]
 fn test_apply_custom_words_fuzzy_match() {
     let text = "helo wrold";
     let custom_words = vec!["hello".to_string(), "world".to_string()];

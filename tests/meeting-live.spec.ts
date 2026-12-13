@@ -68,6 +68,34 @@ test("the recording meeting opens its live view, listening until someone speaks"
   ).toEqual([]);
 });
 
+test("the clock keeps ticking between live updates and follows a new start time", async ({
+  page,
+}) => {
+  const now = Date.UTC(2026, 0, 1, 12);
+  // The settings page uses timers to open the meeting list.
+  await page.clock.install({ time: now - 60_000 });
+  await openLive(page);
+  await page.clock.pauseAt(now);
+  await publish(page, { state: "live" }, [CONVERSATION[0]]);
+  const clock = page.getByText(/^Recording · /);
+  await page.evaluate((start) => {
+    return window.settingsPages.emitMeetingState({
+      id: 4,
+      started_at_ms: start,
+      state: "recording",
+      stops_at_ms: start + 3 * 3_600_000,
+      tracks: "both",
+    });
+  }, now);
+  await page.clock.fastForward(1_000);
+  await expect(clock).toHaveText("Recording · 00:01");
+  await page.clock.fastForward(2_000);
+  await expect(clock).toHaveText("Recording · 00:03");
+  await expect(page.getByText(CONVERSATION[0].text)).toBeVisible();
+  await publish(page, { state: "live" }, [CONVERSATION[1]]);
+  await expect(page.getByText(CONVERSATION[1].text)).toBeVisible();
+});
+
 test("live sentences show in time order, labelled You and Others at each change", async ({
   page,
 }) => {

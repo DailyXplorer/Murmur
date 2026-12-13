@@ -17,6 +17,7 @@
 //! (<https://github.com/openai/codex/blob/4e119a3b38e4a4decfccb003acecabc4614142b6/codex-rs/tui/src/voice.rs#L787-L834>).
 
 use anyhow::{anyhow, Context, Result};
+use bytes::Bytes;
 use hound::WavSpec;
 use log::{info, warn};
 use serde::Deserialize;
@@ -224,7 +225,9 @@ async fn transcribe_with_quota(
         return Err(anyhow!("Codex transcription cancelled"));
     }
 
-    let wav = pcm_f32_to_wav_bytes(samples)?;
+    // Keep the encoded audio for retries. Each multipart body owns a
+    // handle to the same bytes, even after an identity or token change.
+    let wav = Bytes::from(pcm_f32_to_wav_bytes(samples)?);
     let upload = Upload::begin();
     let timeout = request_timeout(wav.len(), uploads_at_once.max(upload.sharing));
     let auth_path = match auth_path {
@@ -246,9 +249,16 @@ async fn transcribe_with_quota(
         if operation.is_cancelled() {
             return Err(anyhow!("Codex transcription cancelled"));
         }
-        let result =
-            transcribe_with_session_at(url, &session, identity, &wav, language, timeout, operation)
-                .await;
+        let result = transcribe_with_session_at(
+            url,
+            &session,
+            identity,
+            wav.clone(),
+            language,
+            timeout,
+            operation,
+        )
+        .await;
         let error = match result {
             Ok(text) => return Ok(text),
             Err(RequestError::Cancelled) => return Err(anyhow!("Codex transcription cancelled")),
@@ -311,7 +321,7 @@ async fn transcribe_with_session_at(
     url: &str,
     session: &Session,
     identity: RequestIdentity,
-    wav: &[u8],
+    wav: Bytes,
     language: Option<&str>,
     timeout: Duration,
     operation: &ProcessingOperation,
@@ -324,7 +334,7 @@ async fn transcribe_with_session_at(
         )
     })?;
 
-    let part = reqwest::multipart::Part::bytes(wav.to_vec())
+    let part = reqwest::multipart::Part::stream(wav)
         .file_name("codex.wav")
         .mime_str("audio/wav")
         .map_err(|error| {
@@ -447,16 +457,14 @@ fn pcm_f32_to_wav_bytes(samples: &[f32]) -> Result<Vec<u8>> {
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut cursor = Cursor::new(Vec::new());
+    let mut cursor = Cursor::new(Vec::with_capacity(upload_size_for_samples(samples.len())));
     {
         let mut writer = hound::WavWriter::new(&mut cursor, spec)
             .context("failed to create in-memory WAV writer")?;
-        for sample in samples {
-            let clipped = sample.clamp(-1.0, 1.0);
-            writer
-                .write_sample((clipped * i16::MAX as f32) as i16)
-                .context("failed to write WAV sample")?;
-        }
+        crate::audio_toolkit::audio::write_pcm16(&mut writer, samples, |sample| {
+            (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
+        })
+        .context("failed to write WAV sample")?;
         writer.finalize().context("failed to finalize WAV")?;
     }
     Ok(cursor.into_inner())

@@ -52,6 +52,20 @@ const UnavailableNotice: React.FC<{
   );
 };
 
+// Keep the one-second clock updates local so a long transcript only
+// renders again when the view has new data.
+const RecordingTime = ({ startedAt }: { startedAt: number | null }) => {
+  const { t } = useTranslation();
+  const now = useNow(startedAt !== null);
+  return (
+    <span className="ml-1 inline-flex rounded-md border border-mid-gray/20 px-2 py-0.5 text-xs text-mid-gray tabular-nums">
+      {t("meetings.recording.active", {
+        time: formatDuration(startedAt === null ? 0 : now - startedAt),
+      })}
+    </span>
+  );
+};
+
 export const LiveMeetingView: React.FC<{
   id: number;
   onBack: () => void;
@@ -62,7 +76,6 @@ export const LiveMeetingView: React.FC<{
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const draft = useLiveDraft(id);
-  const now = useNow(startedAt !== null);
 
   useEffect(() => {
     let disposed = false;
@@ -138,11 +151,7 @@ export const LiveMeetingView: React.FC<{
           {t("meetings.live.title")}
         </h1>
         <div className="flex items-center gap-2">
-          <span className="ml-1 inline-flex rounded-md border border-mid-gray/20 px-2 py-0.5 text-xs text-mid-gray tabular-nums">
-            {t("meetings.recording.active", {
-              time: formatDuration(startedAt === null ? 0 : now - startedAt),
-            })}
-          </span>
+          <RecordingTime startedAt={startedAt} />
           <span className="flex-1" />
           <Button disabled={speech.length === 0} onClick={copyAll}>
             {t("meetings.live.copyAll")}
