@@ -63,8 +63,14 @@ if (typeof globalThis.structuredClone !== "function") {
     }
     if (value === null || typeof value !== "object") return value;
     if (seen.has(value)) return seen.get(value);
-    if (value instanceof Date) return new Date(value.getTime());
-    if (value instanceof RegExp) return new RegExp(value.source, value.flags);
+    if (value instanceof Date || value instanceof RegExp) {
+      const copy =
+        value instanceof Date
+          ? new Date(value.getTime())
+          : new RegExp(value.source, value.flags);
+      seen.set(value, copy);
+      return copy;
+    }
     if (value instanceof Map) {
       const copy = new Map();
       seen.set(value, copy);
@@ -81,10 +87,18 @@ if (typeof globalThis.structuredClone !== "function") {
     if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) {
       return refuse(value);
     }
-    const copy = (Array.isArray(value) ? [] : {}) as Record<string, unknown>;
+    // Trailing holes have no enumerable keys to restore the array length.
+    const copy = Array.isArray(value) ? new Array(value.length) : {};
     seen.set(value, copy);
     for (const key of Object.keys(value)) {
-      copy[key] = clone((value as Record<string, unknown>)[key], seen);
+      // A JSON key such as "__proto__" is data. Assignment would call the
+      // inherited setter and change the prototype of the copy.
+      Object.defineProperty(copy, key, {
+        value: clone((value as Record<string, unknown>)[key], seen),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return copy;
   };

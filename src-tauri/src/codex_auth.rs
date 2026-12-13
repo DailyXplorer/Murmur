@@ -314,11 +314,26 @@ pub fn auth_path() -> Result<PathBuf, TranscriptionError> {
     Ok(PathBuf::from(home).join(".codex").join("auth.json"))
 }
 
+#[cfg(not(test))]
 fn refresh_endpoint() -> String {
     endpoint(
         std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR).ok(),
         cfg!(debug_assertions),
     )
+}
+
+/// Unit tests never send a refresh token to the real server unless the
+/// variable names it: its answer to their invented tokens depends on the
+/// machine's network (a refusal on CI, a transport error on some Macs), and a
+/// live test must not rotate the user's real tokens. A local server refuses
+/// them the way the real one does. The variable keeps the app's rule: a
+/// debug build only.
+#[cfg(test)]
+fn refresh_endpoint() -> String {
+    match std::env::var(REFRESH_TOKEN_URL_OVERRIDE_ENV_VAR) {
+        Ok(url) if cfg!(debug_assertions) => url,
+        _ => tests::refusing_refresh_endpoint(),
+    }
 }
 
 /// The refresh request carries the refresh token, so only a debug build lets
@@ -400,6 +415,21 @@ pub(crate) fn stored_session(path: &Path) -> Result<Session, TranscriptionError>
         ));
     }
     file.session()
+}
+
+/// For a live test that goes through the app's path: an error when that path
+/// would refresh the stored session first. In a test build the refresh goes
+/// to the local server that refuses every token (see `refresh_endpoint`), so
+/// the test would fail with an expired session that still works.
+#[cfg(test)]
+pub(crate) fn ensure_no_refresh_due(path: &Path) -> Result<(), TranscriptionError> {
+    match AuthFile::read(path)?.refresh_reason(Utc::now()) {
+        None => Ok(()),
+        Some(_) => Err(TranscriptionError::new(
+            FailureKind::SessionExpired,
+            "The stored Codex session is due for a refresh. Use Codex once, then run the test again.",
+        )),
+    }
 }
 
 /// Called once after the transcription endpoint answered 401 for `rejected`.

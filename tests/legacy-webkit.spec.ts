@@ -70,3 +70,39 @@ test("settings load and a tooltip opens without the APIs of a recent WebKit", as
 
   expect(errors).toEqual([]);
 });
+
+test("the legacy clone preserves data keys, sparse arrays and shared values", async ({
+  page,
+}) => {
+  await page.addInitScript(OLD_WEBKIT);
+  await page.goto("/tests/fixtures/settings-pages.html");
+  await expect(page.getByRole("navigation")).toBeVisible();
+
+  const result = await page.evaluate(() => {
+    const date = new Date(0);
+    const pattern = /a/i;
+    const copy = structuredClone({
+      data: JSON.parse('{"__proto__":{"unexpected":true}}'),
+      slots: new Array(3),
+      dates: [date, date],
+      patterns: [pattern, pattern],
+    });
+    return {
+      ordinary: Object.getPrototypeOf(copy.data) === Object.prototype,
+      own: Object.prototype.hasOwnProperty.call(copy.data, "__proto__"),
+      length: copy.slots.length,
+      hole: !(0 in copy.slots),
+      date: copy.dates[0] === copy.dates[1],
+      pattern: copy.patterns[0] === copy.patterns[1],
+    };
+  });
+
+  expect(result).toEqual({
+    ordinary: true,
+    own: true,
+    length: 3,
+    hole: true,
+    date: true,
+    pattern: true,
+  });
+});
