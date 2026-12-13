@@ -143,8 +143,10 @@ const Glyph: React.FC<{
  * its lines; narrowed to its longest line, the pill hugs its text and its
  * padding stays even on both sides. */
 const hugWrappedLines = (body: HTMLElement) => {
-  for (const text of body.querySelectorAll<HTMLElement>(".ov-copy-note")) {
-    text.style.width = "";
+  const labels = body.querySelectorAll<HTMLElement>(
+    ".ov-copy-note, .ov-error-text",
+  );
+  for (const text of labels) {
     const range = document.createRange();
     range.selectNodeContents(text);
     const lines = [...range.getClientRects()];
@@ -156,6 +158,11 @@ const hugWrappedLines = (body: HTMLElement) => {
     const scale = text.getBoundingClientRect().width / text.offsetWidth;
     text.style.width = `${Math.ceil((right - left) / scale)}px`;
   }
+  // React can reuse the same span for the next notice, even when its
+  // class changes. Clear the width before that notice measures its body.
+  return () => {
+    for (const text of labels) text.style.removeProperty("width");
+  };
 };
 
 // The window renders no text until its first message, so without this the
@@ -387,6 +394,15 @@ const RecordingOverlay: React.FC = () => {
     };
   }, [animating]);
 
+  // Measure each message, including a second error replacing the first.
+  // Error pills keep their fixed native window and only fit the capsule.
+  const wrappedView =
+    view.kind === "error" || view.kind === "warning" ? view : null;
+  useLayoutEffect(() => {
+    if (!wrappedView || !pillRef.current) return;
+    return hugWrappedLines(pillRef.current);
+  }, [wrappedView]);
+
   // Only the webview can measure the body. Native notices start at a default
   // size, so even a notice replacing a showing one must report its fit again.
   const fittedView =
@@ -401,7 +417,6 @@ const RecordingOverlay: React.FC = () => {
   useLayoutEffect(() => {
     const body = noticeBodyRef.current;
     if (!fittedView || !body) return;
-    if (fittedView.kind === "warning") hugWrappedLines(body);
     const observer = new ResizeObserver(([entry]) => {
       const [box] = entry.borderBoxSize;
       commands

@@ -533,10 +533,11 @@ function App() {
       toastOptions={{
         unstyled: true,
         classNames: {
-          // Drawn like an Astryx toast: a popover surface with an accent
-          // action.
-          toast: "ax-popover flex items-center gap-3 px-4 py-3 text-sm",
-          title: "font-medium text-[var(--color-text-primary)]",
+          // Sonner sets a system font on its container even in unstyled
+          // mode. Set the theme fonts on the toast and its heading.
+          toast:
+            "ax-popover flex items-center gap-3 px-4 py-3 font-sans text-sm",
+          title: "font-title font-semibold text-[var(--color-text-primary)]",
           description: "text-[var(--color-text-secondary)]",
           actionButton:
             "h-7 cursor-pointer whitespace-nowrap rounded-[var(--radius-element)] bg-[var(--color-accent)] px-2.5 text-xs font-medium text-[var(--color-on-accent)] hover:bg-[var(--color-background-ui-hover)]",

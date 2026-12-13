@@ -1,5 +1,5 @@
-/* The width axis build: same family name, plus font-stretch 75-125 %. */
-@import "@fontsource-variable/hubot-sans/wdth.css";
+/* Match Settings. Long notices wrap at the natural glyph width. */
+@import "@fontsource-variable/hubot-sans";
 
 :root {
   /* Capsule geometry. overlay.rs sizes the native window from these values
@@ -332,9 +332,7 @@
 }
 .ov-error-text {
   font-size: 12.5px;
-  /* Hubot Sans runs wider than the overlay's old face: a slightly narrow
-     cut keeps the longest error within the window's four lines. */
-  font-stretch: 90%;
+  font-weight: 500;
   line-height: 16px;
   color: var(--ov-ink);
   text-align: start;

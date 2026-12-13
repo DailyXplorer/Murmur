@@ -130,7 +130,21 @@ fn limit(sample: f32) -> f32 {
 /// Returns louder samples when the recording holds quiet speech, `None`
 /// when it should be uploaded unchanged.
 pub fn normalize_quiet_speech(samples: &[f32], profile: GainProfile) -> Option<Vec<f32>> {
-    let GainPlan { gain, speech } = plan(samples, profile)?;
+    let plan = plan(samples, profile)?;
+    // Dictations keep the original level for history and cancellation.
+    let mut output = samples.to_vec();
+    apply_gain(&mut output, plan);
+    Some(output)
+}
+
+/// Meeting pieces have a private buffer and the original on disk.
+pub(crate) fn normalize_quiet_speech_in_place(samples: &mut [f32], profile: GainProfile) {
+    if let Some(plan) = plan(samples, profile) {
+        apply_gain(samples, plan);
+    }
+}
+
+fn apply_gain(samples: &mut [f32], GainPlan { gain, speech }: GainPlan) {
     // Frame gains, widened by one frame each side so speech onsets and
     // tails are not cut, then ramped sample by sample to avoid clicks.
     let targets: Vec<f32> = (0..speech.len())
@@ -145,17 +159,15 @@ pub fn normalize_quiet_speech(samples: &[f32], profile: GainProfile) -> Option<V
             }
         })
         .collect();
-    let mut output = Vec::with_capacity(samples.len());
     let mut current = targets[0];
-    for (frame, target) in samples.chunks(FRAME).zip(&targets) {
+    for (frame, target) in samples.chunks_mut(FRAME).zip(&targets) {
         let step = (target - current) / frame.len() as f32;
         for sample in frame {
             current += step;
-            output.push(limit(sample * current));
+            *sample = limit(*sample * current);
         }
         current = *target;
     }
-    Some(output)
 }
 
 #[cfg(test)]
@@ -267,6 +279,19 @@ mod tests {
     fn normal_speech_is_not_touched() {
         let loud = quiet_dictation(0.2, 0.001);
         assert_eq!(normalize_quiet_speech(&loud, GainProfile::new(false)), None);
+    }
+
+    #[test]
+    fn a_private_meeting_buffer_gets_the_same_gain_as_a_shared_dictation() {
+        let profile = GainProfile::new(false);
+        for amplitude in [0.01, 0.2] {
+            let mut input = quiet_dictation(amplitude, 0.0005);
+            input.truncate(input.len() - 13); // Leave an incomplete final frame.
+            let expected = normalize_quiet_speech(&input, profile);
+            let mut piece = input.clone();
+            normalize_quiet_speech_in_place(&mut piece, profile);
+            assert_eq!(piece, expected.as_deref().unwrap_or(&input));
+        }
     }
 
     #[test]

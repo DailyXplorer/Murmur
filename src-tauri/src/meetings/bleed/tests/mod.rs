@@ -36,7 +36,7 @@ fn is_echo(unit: &Unit, system: &[TimedWord], mic_levels: &[f32], levels: &[f32]
         unit,
         0,
         &[sentence],
-        system,
+        &SystemWords::new(system),
         WordTimes::Heard,
         mic_levels,
         levels,
@@ -47,6 +47,23 @@ fn is_echo(unit: &Unit, system: &[TimedWord], mic_levels: &[f32], levels: &[f32]
 /// 20 s of levels: `db` everywhere.
 fn flat(db: f32) -> Vec<f32> {
     vec![db; 1_000]
+}
+
+#[test]
+fn an_echo_can_start_before_the_estimated_sentence() {
+    let system = heard("mercredi prochain après midi", 1_000, 500);
+    let mut unit = mic("Mercredi prochain après midi.", 1_900, 3_000);
+    unit.tokens[2].heard_ms = Some((2_000, 2_500));
+    unit.tokens[3].heard_ms = Some((2_500, 3_000));
+    assert!(is_echo(&unit, &system, &flat(-40.0), &flat(-30.0)));
+}
+
+#[test]
+fn a_long_word_overlapping_shorter_ones_still_counts_as_an_echo() {
+    let mut system = heard("on euh euh valide demain", 0, 500);
+    system[0].end_ms = 1_900;
+    let unit = mic("On valide demain.", 1_810, 2_500);
+    assert!(is_echo(&unit, &system, &flat(-40.0), &flat(-30.0)));
 }
 
 #[test]

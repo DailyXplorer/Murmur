@@ -249,6 +249,27 @@ test("an error pill has the outline of every other pill, not a red one", async (
   expect(await outline(".ov-error")).toBe(usual);
 });
 
+test("error pills use Hubot Sans at its natural width", async ({ page }) => {
+  await page.setViewportSize(ERROR_WINDOW);
+  await openOverlay(page);
+  const message = "Text could not be pasted into the active application.";
+  await dispatch(page, "show-overlay-error", message);
+  const text = page.getByText(message, { exact: true });
+  await expect(text).toBeVisible();
+  await expect(text).toHaveCSS("font-family", /^"Hubot Sans Variable"/);
+  await expect(text).toHaveCSS("font-stretch", "100%");
+  await entranceFinished(page);
+  // Balanced lines should leave no empty column at the end of the pill.
+  const spareWidth = await text.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return (
+      el.getBoundingClientRect().width - range.getBoundingClientRect().width
+    );
+  });
+  expect(spareWidth).toBeLessThan(2);
+});
+
 for (const { locale, messages } of errorStringsByLocale) {
   test(`every ${locale} error message fits the error window unclipped`, async ({
     page,
@@ -267,7 +288,9 @@ for (const { locale, messages } of errorStringsByLocale) {
         const text = capsule.querySelector(".ov-error-text")!;
         const box = capsule.getBoundingClientRect();
         return {
-          clipped: text.scrollHeight > text.clientHeight,
+          clipped:
+            text.scrollHeight > text.clientHeight ||
+            text.scrollWidth > text.clientWidth,
           insideWindow: box.top >= 0 && box.bottom <= window.innerHeight,
         };
       });
