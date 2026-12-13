@@ -143,7 +143,9 @@ const Glyph: React.FC<{
  * its lines; narrowed to its longest line, the pill hugs its text and its
  * padding stays even on both sides. */
 const hugWrappedLines = (body: HTMLElement) => {
-  for (const text of body.querySelectorAll<HTMLElement>(".ov-copy-note")) {
+  for (const text of body.querySelectorAll<HTMLElement>(
+    ".ov-copy-note, .ov-error-text",
+  )) {
     text.style.width = "";
     const range = document.createRange();
     range.selectNodeContents(text);
@@ -387,6 +389,14 @@ const RecordingOverlay: React.FC = () => {
     };
   }, [animating]);
 
+  // Measure each message, including a second error replacing the first.
+  // Error pills keep their fixed native window and only fit the capsule.
+  const wrappedView =
+    view.kind === "error" || view.kind === "warning" ? view : null;
+  useLayoutEffect(() => {
+    if (wrappedView && pillRef.current) hugWrappedLines(pillRef.current);
+  }, [wrappedView]);
+
   // Only the webview can measure the body. Native notices start at a default
   // size, so even a notice replacing a showing one must report its fit again.
   const fittedView =
@@ -401,7 +411,6 @@ const RecordingOverlay: React.FC = () => {
   useLayoutEffect(() => {
     const body = noticeBodyRef.current;
     if (!fittedView || !body) return;
-    if (fittedView.kind === "warning") hugWrappedLines(body);
     const observer = new ResizeObserver(([entry]) => {
       const [box] = entry.borderBoxSize;
       commands

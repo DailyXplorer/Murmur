@@ -72,6 +72,7 @@ declare global {
       finishModelDownload: () => void;
       /** The browser sign-in saved a session. */
       resolveSignIn: () => void;
+      emitPasteError: () => Promise<void>;
       /** What the backend's last update check found. */
       emitUpdateStatus: (available: string | null) => Promise<void>;
       /** The update found is no longer offered by the next check. */
@@ -142,6 +143,7 @@ window.settingsPages = {
     switchIfAsked();
   },
   resolveSignIn,
+  emitPasteError: () => emit("paste-error"),
   emitUpdateStatus: (available) => emit("update-status", { available }),
   withdrawUpdate: () => {
     updateWithdrawn = true;
