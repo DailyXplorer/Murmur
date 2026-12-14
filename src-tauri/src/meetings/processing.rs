@@ -128,7 +128,12 @@ pub(super) fn spawn_processing(
                 policy: RetryPolicy::default(),
                 language: Some(language),
                 vocabulary,
-                use_calendar: settings.meeting_calendar && calendar::access(false) == 1,
+                calendar_allowed: {
+                    let app = app.clone();
+                    Box::new(move || {
+                        get_settings(&app).meeting_calendar && calendar::access(false) == 1
+                    })
+                },
                 events: Arc::new(AppEvents(app.clone())),
                 compress_audio: true,
             };

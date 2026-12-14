@@ -83,7 +83,8 @@ pub struct Processor {
     /// The user's custom words, read when the job starts; the summary
     /// spells names and terms as they do.
     pub vocabulary: Vec<String>,
-    pub use_calendar: bool,
+    /// Consent can change while a long recording is being processed.
+    pub calendar_allowed: Box<dyn Fn() -> bool + Send + Sync>,
     pub events: Arc<dyn ProcessEvents>,
     /// Whether the tracks are compressed once the summary is written. Always
     /// on in the app; a test with a long recording turns it off, as encoding
@@ -249,10 +250,12 @@ impl Processor {
         stages: &mut Vec<(&'static str, Duration)>,
     ) -> anyhow::Result<CodexVerdict> {
         let started = Instant::now();
-        let invitees = if self.use_calendar {
-            self.store.invitees(id).unwrap_or_default()
-        } else {
-            Vec::new()
+        let invitees = || {
+            if (self.calendar_allowed)() {
+                self.store.invitees(id).unwrap_or_default()
+            } else {
+                Vec::new()
+            }
         };
         let summarized = summary::write(
             &self.store,
@@ -262,7 +265,7 @@ impl Processor {
             summary::Hints {
                 language,
                 vocabulary: &self.vocabulary,
-                invitees: &invitees,
+                invitees: Some(&invitees),
             },
             operation,
         )

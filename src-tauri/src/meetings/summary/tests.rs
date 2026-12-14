@@ -352,7 +352,7 @@ fn every_request_of_a_long_meeting_carries_the_vocabulary() {
         Hints {
             language: None,
             vocabulary: &vocabulary,
-            invitees: &[],
+            invitees: None,
         },
         &ProcessingOperation::new(OperationId(1)),
     ));
@@ -720,11 +720,42 @@ fn invitation_is_spelling_help_only_and_never_contains_an_address() {
     let prompt = with_people(
         instructions(),
         Hints {
-            invitees: &["Jane Doe".into(), "contact@example.com".into()],
+            invitees: Some(&|| vec!["Jane Doe".into(), "contact@example.com".into()]),
             ..Default::default()
         },
     );
     assert!(prompt.contains("Jane Doe"));
     assert!(prompt.contains("An invitation alone never identifies a speaker"));
     assert!(!prompt.contains('@'));
+}
+
+#[test]
+fn retrying_after_revocation_omits_invitees() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let allowed = AtomicBool::new(true);
+    let read = || {
+        if allowed.swap(false, Ordering::SeqCst) {
+            vec!["Jane Doe".to_owned()]
+        } else {
+            Vec::new()
+        }
+    };
+    let script = Script::new(vec![failed(FailureKind::Network), Ok("Notes.".into())]);
+    let (speakers, turns) = meeting();
+    let result = tauri::async_runtime::block_on(summarize(
+        &script,
+        &quick_policy(),
+        &turns,
+        &speakers,
+        MAX_SUMMARY_CHARS,
+        Hints {
+            invitees: Some(&read),
+            ..Default::default()
+        },
+        &ProcessingOperation::new(OperationId(1)),
+    ));
+    assert!(matches!(result, SummaryEnd::Written(_)));
+    let requests = script.requests.lock().unwrap();
+    assert!(requests[0].0.contains("Jane Doe"));
+    assert!(!requests[1].0.contains("Jane Doe"));
 }

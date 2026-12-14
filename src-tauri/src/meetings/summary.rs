@@ -79,14 +79,15 @@ fn section_instructions() -> String {
 const MAX_VOCABULARY_TERMS: usize = 30;
 
 /// What the summary is told about the user besides the transcript.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Clone, Copy, Default)]
 pub struct Hints<'a> {
     /// The dictation language; Chinese is written in the script it chose.
     pub language: Option<&'a str>,
     /// The user's custom words, so a name the transcript spelled wrongly is
     /// written as they spell it.
     pub vocabulary: &'a [String],
-    pub invitees: &'a [String],
+    /// Recheck consent when each transcript section or retry needs its prompt.
+    pub invitees: Option<&'a (dyn Fn() -> Vec<String> + Sync)>,
 }
 
 /// "Names and terms that may appear: …", or `None` without a usable term.
@@ -119,7 +120,9 @@ fn with_people(instructions: String, hints: Hints<'_>) -> String {
     let instructions = with_vocabulary(instructions, hints.vocabulary);
     let names = hints
         .invitees
-        .iter()
+        .map(|read| read())
+        .unwrap_or_default()
+        .into_iter()
         .filter(|n| !n.contains('@'))
         .collect::<Vec<_>>();
     if names.is_empty() {
@@ -550,7 +553,7 @@ pub enum SummaryEnd {
 async fn ask(
     summarizer: &dyn Summarizer,
     policy: &RetryPolicy,
-    instructions: String,
+    instructions: impl Fn() -> String,
     input: String,
     operation: &ProcessingOperation,
 ) -> Result<String, SummaryEnd> {
@@ -560,7 +563,7 @@ async fn ask(
     loop {
         let kind = match tokio::time::timeout(
             DEADLINE,
-            summarizer.complete(instructions.clone(), input.clone(), operation.clone()),
+            summarizer.complete(instructions(), input.clone(), operation.clone()),
         )
         .await
         {
@@ -630,7 +633,7 @@ pub async fn summarize(
         ask(
             summarizer,
             policy,
-            with_people(instructions(), hints),
+            || with_people(instructions(), hints),
             transcript,
             operation,
         )
@@ -643,7 +646,7 @@ pub async fn summarize(
             match ask(
                 summarizer,
                 policy,
-                with_people(section_instructions(), hints),
+                || with_people(section_instructions(), hints),
                 part,
                 operation,
             )
@@ -668,7 +671,7 @@ pub async fn summarize(
         ask(
             summarizer,
             policy,
-            with_vocabulary(merge_instructions(), hints.vocabulary),
+            || with_vocabulary(merge_instructions(), hints.vocabulary),
             notes.join("\n\n"),
             operation,
         )
