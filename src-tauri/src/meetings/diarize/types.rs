@@ -38,6 +38,8 @@ pub struct TimedEmbedding {
     pub start_frame: usize,
     pub end_frame: usize,
     pub frame_weights: Vec<f32>,
+    /// Whether this speaker talked alone for at least 20% of the window.
+    pub clean_speech: bool,
     pub start_time: f64,
     pub end_time: f64,
     /// L2-normalised, 256 values.

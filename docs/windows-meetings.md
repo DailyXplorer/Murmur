@@ -144,7 +144,7 @@ fakes. `analysis_cpp.rs` holds the models, the cancel token, a `catch_unwind`
 around them and a time limit that grows with the audio.
 
 **The speaker pipeline** (`meetings/diarize/`). `main` runs the offline
-diarization of FluidAudio 0.17.7 (Apache-2.0) in the Swift helper, through Core
+diarization of FluidAudio 0.18.7 (Apache-2.0) in the Swift helper, through Core
 ML. Windows runs the same pipeline, re-implemented in Rust from that source,
 with the same weights and the same values (`config.rs` names each one with its
 line in `OfflineDiarizerTypes.swift`; none is tuned):
@@ -159,6 +159,12 @@ line in `OfflineDiarizerTypes.swift`; none is tuned):
 | VBx, Fa 0.07, Fb 0.8, 20 iterations, tolerance 1e-4                | `vbx`          | `Clustering.community`, `VBx.community`                                                                                                                                          |
 | Centroids, constrained assignment                                  | `assign`       | two local speakers of a window never share a cluster                                                                                                                             |
 | Votes per frame, one speaker at a time, gaps under 0.1 s closed    | `reconstruct`  | `PostProcessing.community`                                                                                                                                                       |
+
+Both implementations use exclusive segments. The Mac helper requests them
+explicitly. Clustering cuts each subtree at its highest merge distance. VBx
+receives features already scaled by the PLDA transform. Training prefers
+finite embeddings with at least 20% solo speech. If fewer than two qualify,
+all finite embeddings train the clusters. Assignment still covers every speaker.
 
 The number of speakers is whatever the clustering finds: the 3 of the model
 are the local speakers of one window, not a cap. There is no maximum anywhere

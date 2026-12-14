@@ -55,10 +55,15 @@ fn embedding(
         start_frame: 0,
         end_frame: 100,
         frame_weights: Vec::new(),
+        clean_speech: true,
         start_time: chunk as f64 * 2.0,
         end_time: chunk as f64 * 2.0 + 4.0,
         embedding256: e256.iter().map(|&x| x as f32).collect(),
-        rho128: mean.iter().map(|m| m + rng.normal()).collect(),
+        rho128: mean
+            .iter()
+            .zip(psi())
+            .map(|(m, p)| (m + rng.normal()) * p.sqrt())
+            .collect(),
     }
 }
 
@@ -550,4 +555,14 @@ fn stage_bench() {
                 .map_or(0, |kb| kb / 1024)
         );
     }
+}
+
+#[test]
+fn prefer_solo_speech_but_never_train_on_one_window_if_more_are_finite() {
+    let mut rows = scene(2, 4, 1, 0.01, 44).embeddings;
+    rows[0].clean_speech = false;
+    rows[1].embedding256[0] = f32::NAN;
+    assert_eq!(select_training_embeddings(&rows), [2, 3]);
+    rows[2].clean_speech = false;
+    assert_eq!(select_training_embeddings(&rows), [0, 2, 3]);
 }

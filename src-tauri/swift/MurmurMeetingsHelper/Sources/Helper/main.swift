@@ -197,7 +197,10 @@ func transcribe(_ url: URL, track: String, models: AsrModels) async {
 func diarize(_ url: URL, track: String, models: URL) async {
     emit(Progress(phase: "diarize", track: track, fraction: 0))
     do {
-        let diarizer = OfflineDiarizerManager()
+        // Each transcript word belongs to one speaker, even during overlap.
+        var config = OfflineDiarizerConfig.default
+        config.postProcessing.exclusiveSegments = true
+        let diarizer = OfflineDiarizerManager(config: config)
         diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))
         let result = try await diarizer.process(url) { done, total in
             guard total > 0 else { return }
