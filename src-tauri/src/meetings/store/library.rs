@@ -13,10 +13,24 @@ use crate::meetings::summary::SummaryError;
 /// Newest first; `cursor` is the id of the last meeting already shown.
 /// Read-only: it works on any connection to `meetings.db`.
 pub fn list_page(conn: &Connection, cursor: Option<i64>, limit: usize) -> Result<MeetingsPage> {
-    let mut statement = conn.prepare(
-        "SELECT id, title, started_at_ms, duration_ms, status, capture_mode
+    page(conn, cursor, limit, false)
+}
+
+fn page(
+    conn: &Connection,
+    cursor: Option<i64>,
+    limit: usize,
+    private_titles: bool,
+) -> Result<MeetingsPage> {
+    let title = if private_titles {
+        super::calendar::DISPLAY_TITLE
+    } else {
+        "title"
+    };
+    let mut statement = conn.prepare(&format!(
+        "SELECT id, {title}, started_at_ms, duration_ms, status, capture_mode
          FROM meetings WHERE id < ?1 ORDER BY id DESC LIMIT ?2",
-    )?;
+    ))?;
     let mut meetings = statement
         .query_map(
             params![cursor.unwrap_or(i64::MAX), limit as i64 + 1],
@@ -136,7 +150,7 @@ impl MeetingsStore {
 
     /// Newest first; `cursor` is the id of the last meeting already shown.
     pub fn list(&self, cursor: Option<i64>, limit: usize) -> Result<MeetingsPage> {
-        list_page(&self.connection()?, cursor, limit)
+        page(&self.connection()?, cursor, limit, true)
     }
 
     /// Notes how much audio the recording of meeting `id` dropped.
@@ -181,10 +195,10 @@ impl MeetingsStore {
         let conn = db.transaction()?;
         let row = conn
             .query_row(
-                "SELECT title, started_at_ms, duration_ms, status, capture_mode, stage, error_kind,
+                &format!("SELECT {}, started_at_ms, duration_ms, status, capture_mode, stage, error_kind,
                         speaker_analysis, summary_md, summary_status, summary_error,
                         audio_file, audio_bytes, audio_deleted, system_audio_silent, language
-                 FROM meetings WHERE id = ?1",
+                 FROM meetings WHERE id = ?1",super::calendar::DISPLAY_TITLE),
                 params![id],
                 |row| {
                     Ok((
@@ -279,6 +293,7 @@ impl MeetingsStore {
             turns,
             summary,
             chapters: super::chapters(&conn, id)?,
+            suggested_invitee: super::calendar::suggestion(&conn, id)?,
             summary_status: SummaryStatus::from_db(&summary_status),
             summary_error: summary_error.as_deref().and_then(SummaryError::from_db),
             audio: match (audio_deleted, audio_file) {

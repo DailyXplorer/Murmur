@@ -282,6 +282,9 @@ impl MeetingsManager {
             return Err("Meetings were turned off while the meeting started".to_string());
         }
         info!("Meeting {id} started");
+        if settings.meeting_calendar && cfg!(target_os = "macos") {
+            coordinator.match_calendar(self.app.clone(), call);
+        }
         self.spawn_ticker(id);
         // The speaker models download while the meeting records, so they are
         // ready when it stops. Intel Macs tell no speakers apart.

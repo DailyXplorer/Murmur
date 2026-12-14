@@ -1075,6 +1075,13 @@
       "description": "Transkript und Aufnahme kommen in den Papierkorb, wo du sie weiterhin öffnen kannst. Murmur zeigt das Meeting nicht mehr an.",
       "confirm": "In den Papierkorb legen"
     },
+    "calendar": {
+      "label": "Meinen Kalender verwenden",
+      "description": "Den Titel des passenden Termins übernehmen. Murmur sendet die Namen der Eingeladenen an Codex, damit sie in der Zusammenfassung richtig geschrieben werden. Dein Kalender bleibt unverändert.",
+      "open": "Datenschutz für Kalender öffnen",
+      "suggest": "{{name}} aus dem Kalender übernehmen",
+      "error": "Der Kalenderzugriff konnte nicht geändert werden."
+    },
     "audioScope": {
       "title": "Systemaudio",
       "all": "Alle Apps",

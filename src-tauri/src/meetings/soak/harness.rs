@@ -118,7 +118,7 @@ impl Notifier for Unseen {
     fn alert(&self, alert: MeetingAlert) {
         eprintln!("The soak recording raised {alert:?}");
     }
-    fn recorded(&self, _: i64) {}
+    fn recorded(&self, _: i64, _: i64, _: Option<crate::meetings::calendar::Lookup>) {}
 }
 
 /// The dialogue played on a loop, a little later each time round so the
@@ -332,6 +332,7 @@ pub(super) fn process(data: &Path, codex: Option<(String, PathBuf)>, models: Opt
             policy: RetryPolicy::default(),
             language: Some("fr".to_string()),
             vocabulary: Vec::new(),
+            calendar_allowed: Box::new(|| false),
             events: Arc::new(NoEvents),
             compress_audio: true,
         };

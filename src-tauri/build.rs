@@ -154,6 +154,9 @@ const APP_COMMANDS: &[&str] = &[
     "change_meeting_audio_retention_setting",
     "get_meetings_storage",
     "change_meeting_call_prompt_setting",
+    "meeting_calendar_access",
+    "change_meeting_calendar_setting",
+    "open_calendar_privacy_settings",
     "change_mcp_enabled_setting",
     "change_mcp_include_dictations_setting",
     "get_mcp_setup",
@@ -420,7 +423,7 @@ fn generate_tray_translations() {
 }
 
 /// Compiles each Swift bridge in `swift/` into a static library: the meeting
-/// system-audio tap and the meeting audio compression. The tap needs Apple
+/// system-audio tap and the meeting audio compression, and EventKit. The tap needs Apple
 /// silicon, so Intel builds get Rust's stubs for it; compression only needs
 /// AudioToolbox, which Intel Macs have too.
 fn build_swift_bridges() {
@@ -428,7 +431,7 @@ fn build_swift_bridges() {
     use std::process::Command;
 
     // The tap comes first: Intel builds skip it.
-    const BRIDGES: [(&str, &str, &str); 2] = [
+    const BRIDGES: [(&str, &str, &str); 3] = [
         (
             "swift/meeting_audio.swift",
             "MurmurMeetingAudio",
@@ -438,6 +441,11 @@ fn build_swift_bridges() {
             "swift/meeting_archive.swift",
             "MurmurMeetingArchive",
             "murmur_meeting_archive",
+        ),
+        (
+            "swift/meeting_calendar.swift",
+            "MurmurCalendar",
+            "murmur_calendar",
         ),
     ];
     for (source, _, _) in BRIDGES {
@@ -520,6 +528,7 @@ fn build_swift_bridges() {
     );
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
     println!("cargo:rustc-link-lib=framework=Foundation");
+    println!("cargo:rustc-link-lib=framework=EventKit");
     println!("cargo:rustc-link-lib=framework=CoreAudio");
     println!("cargo:rustc-link-lib=framework=AudioToolbox");
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");

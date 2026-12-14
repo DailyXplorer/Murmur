@@ -510,6 +510,7 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
       <RenameSpeakersDialog
         meetingId={meeting.id}
         speakers={meeting.speakers}
+        suggestedInvitee={meeting.suggested_invitee}
         focusKey={renaming?.focus ?? null}
         open={renaming !== null}
         onClose={() => setRenaming(null)}

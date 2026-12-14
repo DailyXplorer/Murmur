@@ -320,6 +320,8 @@ pub struct MeetingDetail {
     /// Markdown with `[[key]]` markers where people are named.
     pub summary: Option<String>,
     pub chapters: Vec<MeetingChapter>,
+    /// A suggestion only. The rename dialog requires an explicit selection.
+    pub suggested_invitee: Option<String>,
     pub summary_status: SummaryStatus,
     pub summary_error: Option<SummaryError>,
     pub audio: AudioState,

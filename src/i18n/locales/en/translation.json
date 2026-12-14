@@ -1075,6 +1075,13 @@
       "description": "Its transcript and recording go to the Trash, where you can still open them. Murmur no longer lists it.",
       "confirm": "Move to Trash"
     },
+    "calendar": {
+      "label": "Use my calendar",
+      "description": "Use the title of a matching event. Murmur sends invitee names to Codex to help spell names in the summary. It never edits your calendar.",
+      "open": "Open calendar privacy settings",
+      "suggest": "Use {{name}} from calendar",
+      "error": "Couldn’t change calendar access."
+    },
     "audioScope": {
       "title": "System audio",
       "all": "All apps",

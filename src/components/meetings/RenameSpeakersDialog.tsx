@@ -13,6 +13,7 @@ const MAX_NAME_LENGTH = 60;
 interface RenameSpeakersDialogProps {
   meetingId: number;
   speakers: MeetingSpeaker[];
+  suggestedInvitee: string | null;
   /** The speaker whose field gets the focus, or `null` for the first. */
   focusKey: string | null;
   open: boolean;
@@ -24,6 +25,7 @@ interface RenameSpeakersDialogProps {
 export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
   meetingId,
   speakers,
+  suggestedInvitee,
   focusKey,
   open,
   onClose,
@@ -76,6 +78,13 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
   // One rename per command: closing the window mid-way must not drop the rest.
   const save = () => holdSettingsWindow(renameAll);
 
+  const others = speakers.filter(
+    ({ key }) => key !== "me" && key !== "_system",
+  );
+  const suggestion =
+    others.length === 1 && others[0].name === others[0].default_name
+      ? others[0]
+      : null;
   const focusIndex = Math.max(
     0,
     speakers.findIndex(({ key }) => key === focusKey),
@@ -136,6 +145,23 @@ export const RenameSpeakersDialog: React.FC<RenameSpeakersDialogProps> = ({
             />
           </label>
         ))}
+        {suggestion &&
+          suggestedInvitee &&
+          names[suggestion.key] === suggestion.name && (
+            <Button
+              type="button"
+              size="chip"
+              variant="secondary"
+              onClick={() => {
+                setNames((current) => ({
+                  ...current,
+                  [suggestion.key]: suggestedInvitee,
+                }));
+              }}
+            >
+              {t("meetings.calendar.suggest", { name: suggestedInvitee })}
+            </Button>
+          )}
         <button type="submit" hidden />
       </form>
     </Dialog>

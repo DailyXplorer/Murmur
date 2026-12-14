@@ -138,6 +138,7 @@ pub fn get_default_settings() -> AppSettings {
         meeting_call_audio_only: false,
         meeting_audio_retention: MeetingAudioRetention::default(),
         meeting_call_prompt: default_meeting_call_prompt(),
+        meeting_calendar: false,
         meeting_live_transcript: default_meeting_live_transcript(),
         meeting_alert_words: Vec::new(),
         meeting_on_device: false,

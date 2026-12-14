@@ -62,6 +62,7 @@ fn titles_saved_with_speaker_markers_get_the_speakers_names() {
          DROP TABLE meetings_fts;
          DROP TABLE meeting_last_id;
          DROP TABLE meeting_chapters;
+         DROP TABLE meeting_calendar;
          ALTER TABLE meetings DROP COLUMN dropped_ms;
          ALTER TABLE meetings DROP COLUMN compress_failures;
          ALTER TABLE meetings DROP COLUMN slept_ms;

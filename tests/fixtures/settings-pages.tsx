@@ -170,6 +170,12 @@ window.settingsPages = {
 mockIPC(
   (command, args) => {
     window.settingsPages.calls.push({ command, args });
+    if (command === "change_meeting_calendar_setting") {
+      SETTINGS.meeting_calendar =
+        !!(args as { enabled: boolean }).enabled &&
+        !params.has("calendarDenied");
+      return SETTINGS.meeting_calendar;
+    }
     const meeting = handleMeetingCommand(
       command,
       (args ?? {}) as Record<string, unknown>,

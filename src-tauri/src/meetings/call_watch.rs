@@ -203,6 +203,15 @@ pub(super) fn browser_call(browser: Browser) -> Option<CallApp> {
         .browser_call(browser, Instant::now())
 }
 
+/// A manual recording can start without the call watcher running.
+pub(super) fn current_call() -> Option<CallApp> {
+    let users = mic_users()?;
+    let pid = i32::try_from(std::process::id()).ok()?;
+    calls::calls_on_mic(&users, pid, &mut BTreeMap::new(), browser_call)
+        .into_iter()
+        .next()
+}
+
 /// Starts the meeting for a call, or tells why it did not.
 fn start_meeting(app: &AppHandle, call: CallApp) {
     let Some(manager) = app.try_state::<Arc<MeetingsManager>>() else {

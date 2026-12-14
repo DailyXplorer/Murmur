@@ -342,6 +342,42 @@ fn chapter_writes_are_atomic_and_follow_the_meeting() {
 }
 
 #[test]
+fn calendar_titles_stay_in_the_app_and_yield_to_manual_changes() {
+    use crate::meetings::calendar::Invitation;
+    let (_dir, store) = store();
+    let id = store.insert_recording(1_000, MeetingTracks::Both).unwrap();
+    let invitation = Invitation {
+        title: Some("Internal briefing".into()),
+        people: vec!["Jane Doe".into()],
+    };
+    store.save_invitation(id, &invitation).unwrap();
+    assert_eq!(
+        store.list(None, 10).unwrap().meetings[0].title,
+        invitation.title
+    );
+    assert_eq!(store.get(id).unwrap().unwrap().title, invitation.title);
+    store.finish_recording(id, 61_000, 60_000).unwrap();
+    store.begin_processing(id).unwrap();
+    store.finish_processing(id, None).unwrap();
+    assert!(store
+        .save_summary(id, Some("Another title"), "Notes.", &[], &[])
+        .unwrap());
+    assert_eq!(store.get(id).unwrap().unwrap().title, invitation.title);
+    assert_eq!(store.invitees(id).unwrap(), invitation.people);
+    let conn = store.connection().unwrap();
+    assert_eq!(list_page(&conn, None, 10).unwrap().meetings[0].title, None);
+    assert!(search(&conn, "briefing", 10).unwrap().is_empty());
+    assert!(search(&conn, "Jane", 10).unwrap().is_empty());
+    store.rename(id, Some("My own title")).unwrap();
+    assert_eq!(
+        store.get(id).unwrap().unwrap().title.as_deref(),
+        Some("My own title")
+    );
+    store.delete(id).unwrap();
+    assert!(store.invitees(id).unwrap().is_empty());
+}
+
+#[test]
 fn unchanged_words_at_new_times_invalidate_chapters() {
     let (_dir, store) = store();
     let id = recorded(&store);

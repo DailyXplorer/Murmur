@@ -75,6 +75,32 @@ export const LiveMeetingView: React.FC<{
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const draft = useLiveDraft(id);
+  const [title, setTitle] = useState<string | null>(null);
+
+  // The calendar may reply after this view opens. Subscribe before reading
+  // so a late reply cannot be lost between the two.
+  useEffect(() => {
+    if (!getSetting("meeting_calendar")) return;
+    let revision = 0;
+    let disposed = false;
+    const read = async () => {
+      const request = ++revision;
+      const result = await commands.getMeeting(id);
+      if (!disposed && request === revision && result.status === "ok") {
+        setTitle(result.data.title);
+      }
+    };
+    const stop = events.meetingsUpdated.listen(({ payload }) => {
+      if (payload.id === id) void read();
+    });
+    void stop.then(() => {
+      if (!disposed) void read();
+    });
+    return () => {
+      disposed = true;
+      void stop.then((off) => off());
+    };
+  }, [getSetting, id]);
 
   useEffect(() => {
     let disposed = false;
@@ -147,7 +173,7 @@ export const LiveMeetingView: React.FC<{
       <BackButton onBack={onBack} />
       <div className="space-y-2">
         <h1 className="px-1 font-title text-[28px] font-semibold leading-tight tracking-tight text-[var(--color-text-primary)]">
-          {t("meetings.live.title")}
+          {title ?? t("meetings.live.title")}
         </h1>
         <div className="flex items-center gap-2">
           <RecordingTime startedAt={startedAt} />

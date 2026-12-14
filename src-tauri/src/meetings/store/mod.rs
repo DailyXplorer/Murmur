@@ -5,6 +5,7 @@
 //! Layout: `audio`, `library`, `migrations`, `processing`, `search`, `summary`, `transcript`, `types`.
 
 mod audio;
+mod calendar;
 mod library;
 mod migrations;
 mod processing;

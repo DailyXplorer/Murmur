@@ -141,7 +141,7 @@ impl Notifier for FakeNotifier {
     fn alert(&self, alert: MeetingAlert) {
         self.0.push(format!("alert {alert:?}"));
     }
-    fn recorded(&self, _: i64) {
+    fn recorded(&self, _: i64, _: i64, _: Option<crate::meetings::calendar::Lookup>) {
         self.0.push("recorded");
     }
 }

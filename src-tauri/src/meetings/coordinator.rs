@@ -118,7 +118,7 @@ pub trait Notifier: Send {
     fn runtime_changed(&self, runtime: &MeetingRuntime);
     fn alert(&self, alert: MeetingAlert);
     /// Meeting `id` was recorded and waits for processing.
-    fn recorded(&self, id: i64);
+    fn recorded(&self, id: i64, ended: i64, calendar: Option<super::calendar::Lookup>);
 }
 
 pub trait Clock: Send {
@@ -185,10 +185,12 @@ struct Active {
     /// Keeps the Mac awake until the meeting ends, however it ends.
     _awake: Option<Box<dyn Send>>,
     live: Option<LiveMeeting>,
+    calendar: Option<super::calendar::Lookup>,
 }
 
 /// A recording whose end the database refused, on a full disk.
 struct Unclosed {
+    calendar: Option<super::calendar::Lookup>,
     id: i64,
     ended_at_ms: i64,
     duration_ms: i64,
@@ -350,6 +352,7 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
             dropped_told: false,
             route,
             playing_on: route,
+            calendar: None,
             _awake: self.backend.keep_awake(),
             live,
         });
@@ -363,6 +366,22 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
             self.notifier.alert(MeetingAlert::LowDiskSpace);
         }
         Ok(id)
+    }
+
+    pub(super) fn match_calendar(
+        &mut self,
+        app: tauri::AppHandle,
+        call: Option<super::calls::CallApp>,
+    ) {
+        if let Some(active) = &mut self.active {
+            active.calendar = Some(super::calendar::Lookup::start(
+                app,
+                Arc::clone(&self.store),
+                active.id,
+                active.started_at_ms,
+                call,
+            ));
+        }
     }
 
     /// Ends the recording and leaves it waiting for processing.
@@ -414,6 +433,7 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
             }
         }
         let unclosed = Unclosed {
+            calendar: active.calendar,
             id: active.id,
             ended_at_ms: self.clock.unix_ms(),
             duration_ms: duration.as_millis() as i64,
@@ -424,7 +444,9 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
             .map_err(storage);
         self.notifier.runtime_changed(&self.runtime());
         match &result {
-            Ok(()) => self.notifier.recorded(active.id),
+            Ok(()) => self
+                .notifier
+                .recorded(active.id, unclosed.ended_at_ms, unclosed.calendar),
             Err(error) => {
                 error!("Meeting {}: cannot save its end: {error}", active.id);
                 self.unclosed.push(unclosed);
@@ -451,9 +473,10 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
         {
             return true;
         }
-        self.unclosed.remove(at);
+        let saved = self.unclosed.remove(at);
         info!("Meeting {id}: its end is saved");
-        self.notifier.recorded(id);
+        self.notifier
+            .recorded(id, saved.ended_at_ms, saved.calendar);
         false
     }
 

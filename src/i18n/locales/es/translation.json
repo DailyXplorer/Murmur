@@ -1075,6 +1075,13 @@
       "description": "Su transcripción y su grabación van a la Papelera, donde aún puedes abrirlas. Murmur ya no la muestra.",
       "confirm": "Mover a la Papelera"
     },
+    "calendar": {
+      "label": "Usar mi calendario",
+      "description": "Usa el título del evento correspondiente. Murmur envía los nombres de los invitados a Codex para escribirlos correctamente en el resumen. Nunca modifica tu calendario.",
+      "open": "Abrir la privacidad de los calendarios",
+      "suggest": "Usar {{name}} del calendario",
+      "error": "No se pudo cambiar el acceso al calendario."
+    },
     "audioScope": {
       "title": "Audio del sistema",
       "all": "Todas las aplicaciones",

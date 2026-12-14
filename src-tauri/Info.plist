@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Murmur uses calendar events to title recorded meetings and sends invitee names to Codex to help spell speakers’ names in the summary.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Murmur reads calendar events to title recorded meetings and sends invitee names to Codex to help spell speakers’ names in the summary. It never edits events.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Murmur uses the microphone to transcribe what you dictate and the meetings you record.</string>
   <key>NSAudioCaptureUsageDescription</key>

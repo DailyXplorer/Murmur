@@ -1075,6 +1075,13 @@
       "description": "Sa transcription et son enregistrement vont dans la Corbeille, où vous pouvez encore les ouvrir. Murmur ne la liste plus.",
       "confirm": "Placer dans la Corbeille"
     },
+    "calendar": {
+      "label": "Utiliser mon calendrier",
+      "description": "Reprendre le titre de l’événement correspondant. Murmur envoie les noms des invités à Codex pour en vérifier l’orthographe dans le résumé. Murmur ne modifie jamais votre calendrier.",
+      "open": "Ouvrir les réglages de confidentialité des calendriers",
+      "suggest": "Utiliser le nom du calendrier, {{name}}",
+      "error": "Impossible de modifier l’accès au calendrier."
+    },
     "audioScope": {
       "title": "Audio du système",
       "all": "Toutes les apps",

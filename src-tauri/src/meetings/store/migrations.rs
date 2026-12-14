@@ -142,6 +142,15 @@ pub(crate) fn migrations() -> Migrations<'static> {
                 PRIMARY KEY (meeting_id, seq)
             );",
         ),
+        // Keep private calendar fields out of the public title and its FTS
+        // index. MCP reads the original meeting row, even after a match.
+        M::up(
+            "CREATE TABLE meeting_calendar (
+            meeting_id INTEGER PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE,
+            event_title TEXT,
+            invitees TEXT NOT NULL
+        );",
+        ),
     ])
 }
 

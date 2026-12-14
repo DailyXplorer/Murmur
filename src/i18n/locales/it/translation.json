@@ -1075,6 +1075,13 @@
       "description": "La trascrizione e la registrazione vanno nel Cestino, dove puoi ancora aprirle. Murmur non la mostra più.",
       "confirm": "Sposta nel Cestino"
     },
+    "calendar": {
+      "label": "Usa il mio calendario",
+      "description": "Usa il titolo dell’evento corrispondente. Murmur invia i nomi degli invitati a Codex per scriverli correttamente nel riepilogo. Non modifica mai il calendario.",
+      "open": "Apri le impostazioni di privacy dei calendari",
+      "suggest": "Usa {{name}} dal calendario",
+      "error": "Impossibile modificare l’accesso al calendario."
+    },
     "audioScope": {
       "title": "Audio di sistema",
       "all": "Tutte le app",
