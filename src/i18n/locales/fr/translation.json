@@ -1128,9 +1128,11 @@
         "description": "L'enregistrement va dans la Corbeille, où vous pouvez encore l'ouvrir. La transcription et le résumé restent dans Murmur, mais la réunion ne pourra plus être transcrite à nouveau.",
         "confirm": "Placer dans la Corbeille"
       },
+      "language": "Langue de la réunion",
+      "languageInfo": "Murmur conserve ce choix pour cette réunion uniquement. Si le modèle local ne prend pas en charge cette langue, Murmur envoie l’audio à Codex.",
       "retranscribeDialog": {
         "title": "Transcrire à nouveau cette réunion ?",
-        "description": "Codex transcrit à nouveau l'enregistrement, et la transcription et le résumé sont remplacés. Un titre que vous avez choisi est conservé."
+        "description": "Murmur remplace la transcription et le résumé. Si vous avez choisi un titre, il est conservé."
       }
     },
     "localFallback": "Codex était indisponible pendant {{duration}} de cette réunion, cette partie a donc été transcrite sur ce Mac.",

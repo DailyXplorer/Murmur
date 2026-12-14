@@ -279,8 +279,16 @@ pub async fn delete_meeting_audio(app: AppHandle, id: i64) -> Result<(), String>
 /// Transcribes a finished meeting again from its audio.
 #[tauri::command]
 #[specta::specta]
-pub async fn retranscribe_meeting(app: AppHandle, id: i64) -> Result<(), String> {
-    with_manager(app, move |manager| manager.retranscribe(id)).await
+pub async fn retranscribe_meeting(
+    app: AppHandle,
+    id: i64,
+    language: Option<String>,
+) -> Result<(), String> {
+    let language = super::history::checked_language(language)?;
+    with_manager(app, move |manager| {
+        manager.retranscribe(id, language.as_deref())
+    })
+    .await
 }
 
 /// Tells the speakers of a finished meeting apart again, for instance once

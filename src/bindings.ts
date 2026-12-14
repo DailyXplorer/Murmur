@@ -1165,9 +1165,9 @@ async deleteMeetingAudio(id: number) : Promise<Result<null, string>> {
 /**
  * Transcribes a finished meeting again from its audio.
  */
-async retranscribeMeeting(id: number) : Promise<Result<null, string>> {
+async retranscribeMeeting(id: number, language: string | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("retranscribe_meeting", { id }) };
+    return { status: "ok", data: await TAURI_INVOKE("retranscribe_meeting", { id, language }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: String(e) };
@@ -2003,7 +2003,11 @@ mute_with_alerts: boolean }
  * stored choice is kept for when it becomes available.
  */
 export type MeetingCaptureMode = "both" | "system_only" | "mic_only"
-export type MeetingDetail = { id: number; title: string | null; started_at_ms: number; duration_ms: number; status: MeetingStatus; tracks: MeetingTracks; stage: MeetingStage | null; error: ProcessingError | null; 
+export type MeetingDetail = { id: number; 
+/**
+ * A saved choice for this meeting. None follows the dictation setting.
+ */
+language: string | null; title: string | null; started_at_ms: number; duration_ms: number; status: MeetingStatus; tracks: MeetingTracks; stage: MeetingStage | null; error: ProcessingError | null; 
 /**
  * `None` until the transcript is first built.
  */

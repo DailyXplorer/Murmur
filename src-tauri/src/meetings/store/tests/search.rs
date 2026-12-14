@@ -113,7 +113,7 @@ fn reprocessed_turns_are_reindexed() {
     );
     assert_eq!(found(&store, "draft"), [id]);
 
-    assert!(store.retranscribe(id).unwrap());
+    assert!(store.retranscribe(id, None).unwrap());
     assert!(store.begin_processing(id).unwrap());
     store
         .save_transcript(

@@ -568,6 +568,9 @@ test("deleting the audio asks first and keeps the text", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Transcribe again" }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Language for this meeting" }),
+  ).toHaveCount(0);
   await expect(summary(page)).toContainText("Weekly product check-in");
 });
 
@@ -584,7 +587,7 @@ test("transcribing again asks first", async ({ page }) => {
   await dialog.getByRole("button", { name: "Transcribe again" }).click();
   await expect
     .poll(() => callsTo(page, "retranscribe_meeting"))
-    .toEqual([{ id: 3 }]);
+    .toEqual([{ id: 3, language: null }]);
 });
 
 test("processing shows live progress, including a rate-limit pause", async ({

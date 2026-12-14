@@ -30,6 +30,7 @@ type Answer = Box<dyn Fn(&[f32]) -> Result<String, FailureKind> + Send + Sync>;
 struct FakeCodex {
     /// The length in seconds of each piece sent.
     calls: Mutex<Vec<usize>>,
+    languages: Mutex<Vec<Option<String>>>,
     answer: Answer,
 }
 
@@ -37,9 +38,13 @@ impl Transcriber for FakeCodex {
     fn transcribe<'a>(
         &'a self,
         samples: &'a [f32],
-        _: Option<&'a str>,
+        language: Option<&'a str>,
         _: &'a ProcessingOperation,
     ) -> TranscribeFuture<'a> {
+        self.languages
+            .lock()
+            .unwrap()
+            .push(language.map(str::to_owned));
         self.calls.lock().unwrap().push(samples.len() / RATE);
         let result = (self.answer)(samples)
             .map_err(|kind| TranscriptionError::new(kind, "scripted failure"));
@@ -52,6 +57,7 @@ fn codex_by_audio(
 ) -> Arc<FakeCodex> {
     Arc::new(FakeCodex {
         calls: Mutex::default(),
+        languages: Mutex::default(),
         answer: Box::new(answer),
     })
 }

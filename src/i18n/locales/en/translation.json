@@ -1128,9 +1128,11 @@
         "description": "The recording goes to the Trash, where you can still open it. The transcript and summary stay in Murmur, but the meeting can't be transcribed again.",
         "confirm": "Move to Trash"
       },
+      "language": "Language for this meeting",
+      "languageInfo": "Murmur remembers this choice for this meeting only. If the local model cannot transcribe this language, Murmur sends the audio to Codex.",
       "retranscribeDialog": {
         "title": "Transcribe this meeting again?",
-        "description": "Codex transcribes the recording again, and the transcript and summary are replaced. A title you set stays."
+        "description": "Murmur replaces the transcript and summary. A title you set stays."
       }
     },
     "localFallback": "Codex was unavailable for {{duration}} of this meeting, so that part was transcribed on this Mac.",
