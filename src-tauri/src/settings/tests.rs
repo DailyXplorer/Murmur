@@ -481,6 +481,7 @@ fn a_binding_removed_by_a_release_is_dropped_and_missing_ones_are_added() {
     let mut stored = default_settings_json();
     let bindings = stored["bindings"].as_object_mut().unwrap();
     bindings.remove("paste_last");
+    bindings.remove("paste_history");
     bindings.insert(
         "transcribe_with_post_process".into(),
         serde_json::json!({
@@ -502,6 +503,7 @@ fn a_binding_removed_by_a_release_is_dropped_and_missing_ones_are_added() {
             "cancel",
             "meeting_paste_new",
             "meeting_toggle",
+            "paste_history",
             "paste_last",
             "transcribe",
             "transcribe_raw"

@@ -43,6 +43,7 @@ fn retry_and_local_fallback_receive_the_same_audio() {
         observer: recorder.clone(),
         policy: quick_policy(),
         language: None,
+        local_language: None,
     };
     let end = tauri::async_runtime::block_on(runner.run(jobs(1, 1_000), operation()));
     assert_eq!(end, RunEnd::Finished);

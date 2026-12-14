@@ -238,6 +238,7 @@ pub(crate) fn try_reliable_paste(
     auto_submit_key: crate::settings::AutoSubmitKey,
     clipboard_handling: crate::settings::ClipboardHandling,
     operation: ProcessingOperation,
+    destination: Option<&crate::clipboard::FrontmostTarget>,
 ) -> ReliablePasteOutcome {
     platform::run(
         text,
@@ -246,6 +247,7 @@ pub(crate) fn try_reliable_paste(
         auto_submit_key,
         clipboard_handling,
         operation,
+        destination,
     )
 }
 

@@ -938,6 +938,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
         Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
+        crate::paste_history::BINDING_ID.to_string(),
+        Arc::new(crate::paste_history::PasteHistoryAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
         crate::paste_last::BINDING_ID.to_string(),
         Arc::new(crate::paste_last::PasteLastAction) as Arc<dyn ShortcutAction>,
     );

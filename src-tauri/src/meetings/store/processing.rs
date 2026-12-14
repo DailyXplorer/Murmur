@@ -93,13 +93,16 @@ impl MeetingsStore {
     /// until a new transcript replaces them, as the audio may turn out
     /// unreadable or Codex may not answer. Returns false when it is not
     /// finished or has no audio.
-    pub fn retranscribe(&self, id: i64) -> Result<bool> {
+    /// Save the choice with the reset so even a crash before enqueue keeps it.
+    /// A plain retry retains the choice, while "auto" overrides a fixed language.
+    pub fn retranscribe(&self, id: i64, language: Option<&str>) -> Result<bool> {
         let mut conn = self.connection()?;
         let tx = conn.transaction()?;
         let updated = tx.execute(
-            "UPDATE meetings SET status = 'processing', stage = NULL, error_kind = NULL
+            "UPDATE meetings SET status = 'processing', stage = NULL, error_kind = NULL,
+                 language = COALESCE(?2, language)
              WHERE id = ?1 AND status IN ('ready', 'failed') AND audio_deleted = 0",
-            params![id],
+            params![id, language],
         )?;
         if updated > 0 {
             tx.execute(

@@ -224,6 +224,17 @@
       "description": "Cleanup will write your dictations in this style, which you can change anytime."
     }
   },
+  "historyPicker": {
+    "title": "Paste from history",
+    "search": "Search dictations",
+    "saved": "Saved",
+    "raw": "Tab to show original text",
+    "cleaned": "Tab to show edited text",
+    "copy": "Copy",
+    "paste": "Paste",
+    "empty": "No dictations found",
+    "error": "Couldn’t load dictations."
+  },
   "settings": {
     "general": {
       "title": "General",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Cancel shortcut",
             "description": "The keyboard shortcut to cancel the current recording."
+          },
+          "paste_history": {
+            "name": "Paste from history",
+            "description": "Search your recent dictations to paste or copy one."
           },
           "paste_last": {
             "name": "Paste last transcription",
@@ -1129,9 +1144,11 @@
         "description": "The recording goes to the Trash, where you can still open it. The transcript and summary stay in Murmur, but the meeting can't be transcribed again.",
         "confirm": "Move to Trash"
       },
+      "language": "Language for this meeting",
+      "languageInfo": "Murmur remembers this choice for this meeting only. If the local model cannot transcribe this language, Murmur sends the audio to Codex.",
       "retranscribeDialog": {
         "title": "Transcribe this meeting again?",
-        "description": "Codex transcribes the recording again, and the transcript and summary are replaced. A title you set stays."
+        "description": "Murmur replaces the transcript and summary. A title you set stays."
       }
     },
     "localFallback": "Codex was unavailable for {{duration}} of this meeting, so that part was transcribed on this Mac.",

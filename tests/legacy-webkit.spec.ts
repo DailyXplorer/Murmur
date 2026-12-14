@@ -106,3 +106,43 @@ test("the legacy clone preserves data keys, sparse arrays and shared values", as
     pattern: true,
   });
 });
+
+test("the history panel swaps its shared settings theme on older WebKit", async ({
+  page,
+}) => {
+  await page.addInitScript(OLD_WEBKIT);
+  // Dev serves CSS from JavaScript. Supply the link that Rolldown writes in
+  // both production pages and wait for the replacement to finish loading.
+  await page.route("**/tests/fixtures/history-picker.html", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      "</head>",
+      '<link rel="stylesheet" href="/assets/main-theme-test.css"></head>',
+    );
+    await route.fulfill({ response, body });
+  });
+  await page.route("**/assets/main-theme-test.css", (route) =>
+    route.fulfill({
+      contentType: "text/css",
+      body: ":root { --sheet: modern }",
+    }),
+  );
+  await page.route("**/assets/legacy-webkit.css", (route) =>
+    route.fulfill({
+      contentType: "text/css",
+      body: ":root { --sheet: legacy }",
+    }),
+  );
+  await page.goto("/tests/fixtures/history-picker.html");
+  await expect(page.getByRole("combobox")).toBeFocused();
+  await expect(page.locator('link[href$="main-theme-test.css"]')).toHaveCount(
+    0,
+  );
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--sheet")
+        .trim(),
+    ),
+  ).toBe("legacy");
+});

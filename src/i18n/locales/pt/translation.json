@@ -224,6 +224,17 @@
       "description": "A limpeza vai escrever os seus ditados neste estilo, que pode mudar quando quiser."
     }
   },
+  "historyPicker": {
+    "title": "Colar do histórico",
+    "search": "Pesquisar ditados",
+    "saved": "Salvo",
+    "raw": "Tab para ver o original",
+    "cleaned": "Tab para ver o texto corrigido",
+    "copy": "Copiar",
+    "paste": "Colar",
+    "empty": "Nenhum ditado encontrado",
+    "error": "Não foi possível carregar os ditados."
+  },
   "settings": {
     "general": {
       "title": "Geral",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Atalho de cancelar",
             "description": "O atalho de teclado para cancelar a gravação atual."
+          },
+          "paste_history": {
+            "name": "Colar do histórico",
+            "description": "Pesquise um ditado recente para colar ou copiar."
           },
           "paste_last": {
             "name": "Colar a última transcrição",
@@ -1129,9 +1144,11 @@
         "description": "A gravação vai para a Lixeira, onde você ainda pode abri-la. A transcrição e o resumo continuam no Murmur, mas a reunião não poderá ser transcrita de novo.",
         "confirm": "Mover para a Lixeira"
       },
+      "language": "Idioma da reunião",
+      "languageInfo": "O Murmur guarda esta escolha apenas para esta reunião. Se o modelo local não suportar o idioma, o Murmur envia o áudio ao Codex.",
       "retranscribeDialog": {
         "title": "Transcrever esta reunião de novo?",
-        "description": "O Codex transcreve a gravação de novo, e a transcrição e o resumo são substituídos. Um título que você definiu é mantido."
+        "description": "O Murmur substitui a transcrição e o resumo. O título escolhido é mantido."
       }
     },
     "localFallback": "O Codex ficou indisponível por {{duration}} desta reunião, então essa parte foi transcrita neste Mac.",

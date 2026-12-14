@@ -224,6 +224,17 @@
       "description": "Die Bereinigung schreibt deine Diktate in diesem Stil, den du jederzeit ändern kannst."
     }
   },
+  "historyPicker": {
+    "title": "Aus dem Verlauf einfügen",
+    "search": "Diktate durchsuchen",
+    "saved": "Gespeichert",
+    "raw": "Original mit Tab anzeigen",
+    "cleaned": "Bearbeiteten Text mit Tab anzeigen",
+    "copy": "Kopieren",
+    "paste": "Einfügen",
+    "empty": "Keine Diktate gefunden",
+    "error": "Diktate konnten nicht geladen werden."
+  },
   "settings": {
     "general": {
       "title": "Allgemein",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Abbrechen-Tastenkürzel",
             "description": "Das Tastenkürzel zum Abbrechen der aktuellen Aufnahme."
+          },
+          "paste_history": {
+            "name": "Aus dem Verlauf einfügen",
+            "description": "Suche ein früheres Diktat zum Einfügen oder Kopieren."
           },
           "paste_last": {
             "name": "Letzte Transkription einfügen",
@@ -1129,9 +1144,11 @@
         "description": "Die Aufnahme kommt in den Papierkorb, wo du sie weiterhin öffnen kannst. Transkript und Zusammenfassung bleiben in Murmur erhalten, aber das Meeting kann nicht erneut transkribiert werden.",
         "confirm": "In den Papierkorb legen"
       },
+      "language": "Sprache des Meetings",
+      "languageInfo": "Murmur merkt sich diese Auswahl nur für dieses Meeting. Wenn das lokale Modell die Sprache nicht unterstützt, sendet Murmur die Aufnahme an Codex.",
       "retranscribeDialog": {
         "title": "Dieses Meeting erneut transkribieren?",
-        "description": "Codex transkribiert die Aufnahme erneut, und Transkript und Zusammenfassung werden ersetzt. Ein von dir gewählter Titel bleibt erhalten."
+        "description": "Murmur ersetzt das Transkript und die Zusammenfassung. Ein selbst gewählter Titel bleibt erhalten."
       }
     },
     "localFallback": "Codex war {{duration}} dieses Meetings nicht verfügbar, daher wurde dieser Teil auf diesem Mac transkribiert.",

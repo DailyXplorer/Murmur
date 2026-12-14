@@ -137,6 +137,7 @@ const detailOf = (item: MeetingListItem): MeetingDetail => ({
           { start_ms: 1262000, seq: 5, title: "Accompagnement du support" },
         ]
       : [],
+  language: null,
   audio: item.id === 3 ? "compressed" : "tracks",
   audio_bytes: item.id === 3 ? audioBytes : 0,
   system_audio_silent: item.id === 3 && systemAudioSilent,

@@ -473,10 +473,10 @@ impl MeetingsManager {
 
     /// Transcribes a finished meeting again from its audio, and writes its
     /// summary anew. A title the user gave stays.
-    pub fn retranscribe(&self, id: i64) -> Result<(), String> {
+    pub fn retranscribe(&self, id: i64, language: Option<&str>) -> Result<(), String> {
         if !self
             .store
-            .retranscribe(id)
+            .retranscribe(id, language)
             .map_err(|error| error.to_string())?
         {
             return Err(format!("Meeting {id} cannot be transcribed again"));

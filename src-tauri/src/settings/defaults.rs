@@ -39,6 +39,16 @@ pub fn get_default_settings() -> AppSettings {
         },
     );
     bindings.insert(
+        crate::paste_history::BINDING_ID.to_string(),
+        ShortcutBinding {
+            id: crate::paste_history::BINDING_ID.to_string(),
+            name: "Paste from history".to_string(),
+            description: "Search and paste a past dictation.".to_string(),
+            default_binding: crate::paste_history::DEFAULT_BINDING.to_string(),
+            current_binding: crate::paste_history::DEFAULT_BINDING.to_string(),
+        },
+    );
+    bindings.insert(
         crate::paste_last::BINDING_ID.to_string(),
         ShortcutBinding {
             id: crate::paste_last::BINDING_ID.to_string(),

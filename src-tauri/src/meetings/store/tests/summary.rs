@@ -78,7 +78,7 @@ fn a_summary_of_the_old_transcript_is_dropped_after_transcribing_again() {
     let (_dir, store) = store();
     let id = ready(&store);
     // Codex is still writing the summary when the user transcribes again.
-    assert!(store.retranscribe(id).unwrap());
+    assert!(store.retranscribe(id, None).unwrap());
     assert!(!store
         .save_summary(id, Some("Old title"), "Old notes.", &[], &[])
         .unwrap());

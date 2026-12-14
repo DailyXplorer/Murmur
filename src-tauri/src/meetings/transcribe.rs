@@ -117,14 +117,14 @@ pub fn unreachable(kind: FailureKind) -> bool {
 }
 
 /// This Mac's model, with its own engine so a meeting never waits behind a
-/// dictation. The language is Parakeet's to detect.
+/// dictation. Only an explicit meeting choice overrides automatic detection.
 pub struct LocalTranscriber(pub Arc<crate::engine::local::LocalEngine>);
 
 impl Transcriber for LocalTranscriber {
     fn transcribe<'a>(
         &'a self,
         samples: &'a [f32],
-        _language: Option<&'a str>,
+        language: Option<&'a str>,
         operation: &'a ProcessingOperation,
     ) -> TranscribeFuture<'a> {
         Box::pin(async move {
@@ -132,7 +132,7 @@ impl Transcriber for LocalTranscriber {
                 .transcribe(
                     samples,
                     crate::engine::local::boost::BoostTerms::empty(),
-                    None,
+                    language,
                     operation,
                 )
                 .await
@@ -225,6 +225,7 @@ pub struct Runner {
     pub observer: Arc<dyn RunObserver>,
     pub policy: RetryPolicy,
     pub language: Option<String>,
+    pub local_language: Option<String>,
 }
 
 /// The moment until which no request may leave, after a rate limit.
@@ -302,7 +303,14 @@ impl Shared {
         let Some(local) = &self.runner.local else {
             return Attempt::Outcome(Outcome::Failed(codex));
         };
-        match local.transcribe(samples, None, &self.operation).await {
+        match local
+            .transcribe(
+                samples,
+                self.runner.local_language.as_deref(),
+                &self.operation,
+            )
+            .await
+        {
             Ok(text) => Attempt::Outcome(Outcome::DoneLocally {
                 text: text.trim().to_string(),
                 codex,
@@ -327,7 +335,14 @@ impl Shared {
     /// A piece of a meeting that stays on this Mac. A failure is final: the
     /// audio does not go to Codex instead.
     async fn kept_on_device(&self, local: &Arc<dyn Transcriber>, samples: &[f32]) -> Attempt {
-        match local.transcribe(samples, None, &self.operation).await {
+        match local
+            .transcribe(
+                samples,
+                self.runner.local_language.as_deref(),
+                &self.operation,
+            )
+            .await
+        {
             Ok(text) => Attempt::Outcome(Outcome::DoneOnDevice(text.trim().to_string())),
             Err(_) if self.operation.is_cancelled() => Attempt::Stopped,
             Err(error) => {

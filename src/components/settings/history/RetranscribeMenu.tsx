@@ -13,28 +13,27 @@ import { DescriptionTooltip } from "../../ui/SettingContainer";
 
 interface RetranscribeMenuProps {
   disabled: boolean;
-  /** Runs the transcription in `language` ("auto" or a code), this once. */
+  meeting?: boolean;
   onPick: (language: string) => void;
 }
 
-/**
- * A caret beside "Transcribe again" that lists the languages the chosen engine
- * transcribes. The pick is for that one run; the Language setting is never
- * touched. The list is read when the menu opens, since the engine can change
- * between two openings.
- */
+/** Dictations follow the selected engine. Meetings can use any Codex language. */
 export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
   disabled,
+  meeting = false,
   onPick,
 }) => {
   const { t } = useTranslation();
+  const title = meeting
+    ? t("meetings.audio.language")
+    : t("settings.history.retranscribeMenuTitle");
   const languageName = useLanguageName();
   const [open, setOpen] = useState(false);
   const [supported, setSupported] = useState<string[] | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || meeting) return;
     let current = true;
     commands
       .getRetranscribeLanguages()
@@ -48,7 +47,7 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
     return () => {
       current = false;
     };
-  }, [open]);
+  }, [open, meeting]);
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -76,7 +75,7 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
           onClick={() => setOpen((isOpen) => !isOpen)}
           disabled={disabled}
           active={open}
-          label={t("settings.history.retranscribeIn")}
+          label={meeting ? title : t("settings.history.retranscribeIn")}
           aria-expanded={open}
         >
           <CaretDownIcon size={11} aria-hidden="true" />
@@ -93,16 +92,20 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
       >
         <div className="flex items-center gap-0.5 border-b border-[var(--color-border)] ps-3 pe-1">
           <h4 className="min-w-0 flex-1 truncate text-sm font-medium">
-            {t("settings.history.retranscribeMenuTitle")}
+            {title}
           </h4>
           <DescriptionTooltip
-            description={t("settings.history.retranscribeMenuInfo")}
+            description={
+              meeting
+                ? t("meetings.audio.languageInfo")
+                : t("settings.history.retranscribeMenuInfo")
+            }
             position="bottom"
           />
         </div>
         <div
           role="listbox"
-          aria-label={t("settings.history.retranscribeMenuTitle")}
+          aria-label={title}
           className="min-h-0 flex-1 overflow-y-auto p-1"
         >
           {languages.map((language) => (

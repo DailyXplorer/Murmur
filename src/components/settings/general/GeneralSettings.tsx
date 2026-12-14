@@ -33,6 +33,7 @@ export const GeneralSettings: React.FC = () => {
         <ShortcutInput shortcutId="transcribe_raw" grouped={true} />
         <ShortcutInput shortcutId="cancel" grouped={true} />
         <ShortcutInput shortcutId="paste_last" grouped={true} />
+        <ShortcutInput shortcutId="paste_history" grouped={true} />
         <LanguageSelector grouped={true} supportsLanguageDetection={true} />
       </SettingsGroup>
       <SettingsGroup title={t("settings.sound.title")}>

@@ -25,7 +25,7 @@ fn audio_is_compressed_then_deleted_and_the_text_stays() {
     assert_eq!(meeting.summary.as_deref(), Some("Notes."));
     assert!(!store.audio_compressed(id, 4_200).unwrap());
     assert!(store.waiting_for_processing().unwrap().is_empty());
-    assert!(!store.retranscribe(id).unwrap());
+    assert!(!store.retranscribe(id, None).unwrap());
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn audio_deletion_reserves_the_writer_until_commit() {
             Ok(())
         })
         .unwrap());
-    assert!(!store.retranscribe(id).unwrap());
+    assert!(!store.retranscribe(id, None).unwrap());
     assert!(!store.reopen(id).unwrap());
     assert!(!store.audio_compressed(id, 4_200).unwrap());
 }
@@ -66,7 +66,7 @@ fn audio_deletion_does_not_touch_recording_or_processing_files() {
     let recording = store.insert_recording(0, MeetingTracks::Both).unwrap();
     let processing = recorded(&store);
     let retranscribing = ready(&store);
-    assert!(store.retranscribe(retranscribing).unwrap());
+    assert!(store.retranscribe(retranscribing, None).unwrap());
     for id in [recording, processing, retranscribing, 999] {
         assert!(!store
             .delete_audio(id, || panic!("unfinished audio must not be unlinked"))
@@ -140,6 +140,6 @@ fn audio_that_failed_to_compress_three_times_is_no_longer_requeued() {
     // The tracks stay: the meeting plays and transcribes again.
     let meeting = store.get(id).unwrap().unwrap();
     assert_eq!(meeting.audio, AudioState::Tracks);
-    assert!(store.retranscribe(id).unwrap());
+    assert!(store.retranscribe(id, None).unwrap());
     assert_eq!(store.waiting_for_processing().unwrap(), [id]);
 }

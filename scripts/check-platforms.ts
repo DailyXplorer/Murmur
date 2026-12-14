@@ -188,6 +188,7 @@ const requiredPaths = [
   "src-tauri/capabilities/main.json",
   "src-tauri/capabilities/recording-overlay.json",
   "src-tauri/capabilities/call-prompt.json",
+  "src-tauri/capabilities/history-picker.json",
   "src-tauri/permissions/default.toml",
   "src-tauri/src/engine/mod.rs",
   "src-tauri/src/engine/parakeet_languages.rs",
@@ -522,6 +523,19 @@ export function checkMacos(root: string = defaultRoot): PlatformResult {
         "allow-answer-call-prompt",
         "allow-fit-call-prompt",
         "allow-get-call-prompt",
+      ],
+    ),
+    ...capabilityProblems(
+      root,
+      "src-tauri/capabilities/history-picker.json",
+      "history-picker",
+      ["history_picker_*"],
+      [
+        "os:allow-locale",
+        "allow-get-app-settings",
+        "allow-get-history-entries",
+        "allow-search-history",
+        "allow-finish-history-pick",
       ],
     ),
   );

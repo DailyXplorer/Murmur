@@ -218,7 +218,15 @@ impl Processor {
         // This Mac transcribed what Codex could not be reached for; the
         // summary waits for the connection instead of spending its retries.
         if ready && !operation.is_cancelled() && codex != CodexVerdict::Unreachable {
-            codex = codex.max(self.finish(id, &operation, &mut stages).await?);
+            codex = codex.max(
+                self.finish(
+                    id,
+                    meeting.language.as_deref().or(self.language.as_deref()),
+                    &operation,
+                    &mut stages,
+                )
+                .await?,
+            );
         }
         if !stages.is_empty() {
             let line = timings_line(
@@ -235,6 +243,7 @@ impl Processor {
     async fn finish(
         &self,
         id: i64,
+        language: Option<&str>,
         operation: &ProcessingOperation,
         stages: &mut Vec<(&'static str, Duration)>,
     ) -> anyhow::Result<CodexVerdict> {
@@ -245,7 +254,7 @@ impl Processor {
             &self.policy,
             id,
             summary::Hints {
-                language: self.language.as_deref(),
+                language,
                 vocabulary: &self.vocabulary,
             },
             operation,
@@ -346,20 +355,22 @@ impl Processor {
         });
         saver.report(false);
         let source = Arc::new(TrackFiles(audio));
+        let language = meeting.language.as_deref().or(self.language.as_deref());
         let runner = Runner {
             transcriber: Arc::clone(&self.transcriber),
             // Parakeet would write wrong text in other languages; their
             // pieces wait for Codex instead.
-            local: self.local.clone().filter(|_| {
-                self.language
-                    .as_deref()
-                    .is_none_or(crate::engine::parakeet_languages::supports)
-            }),
+            local: self
+                .local
+                .clone()
+                .filter(|_| language.is_none_or(crate::engine::parakeet_languages::supports)),
             on_device: self.on_device,
             source: Arc::clone(&source) as Arc<dyn ChunkSource>,
             observer: Arc::clone(&saver) as Arc<dyn RunObserver>,
             policy: self.policy.clone(),
-            language: self.language.clone(),
+            language: language.map(str::to_owned),
+            // Until the user picks a meeting language, local meetings auto-detect as before.
+            local_language: meeting.language.clone().filter(|code| code != "auto"),
         };
         let by_levels = track_by_levels(&source.0);
         let dir = paths::meeting_dir(&self.root, id);
@@ -399,7 +410,7 @@ impl Processor {
             &source.0,
             analysis.as_ref(),
             diarize,
-            self.language.as_deref(),
+            language,
             self.store.output_route(id)?,
         );
         // A recorded track that could not be read leaves one side of the
