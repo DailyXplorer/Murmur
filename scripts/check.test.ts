@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ciSteps, clippyStep, ignoredAdvisories } from "./check.ts";
 
 assert.deepEqual(
@@ -46,5 +47,33 @@ assert.deepEqual(clippy.args, [
   "-D",
   "warnings",
 ]);
+
+// A dependency advisory must be visible even when the native build fails.
+type AuditStep = {
+  run?: string;
+  "working-directory"?: string;
+  if?: string;
+  "continue-on-error"?: boolean;
+};
+const { jobs } = Bun.YAML.parse(
+  readFileSync(
+    new URL("../.github/workflows/test.yml", import.meta.url),
+    "utf8",
+  ),
+) as {
+  jobs: { audit?: AuditStep & { needs?: unknown; steps: AuditStep[] } };
+};
+const audit = jobs.audit;
+assert.ok(audit && !audit.needs && !audit.if && !audit["continue-on-error"]);
+assert.ok(
+  audit.steps.some(
+    (step) =>
+      step.run === "cargo audit" &&
+      step["working-directory"] === "src-tauri" &&
+      !step.if &&
+      !step["continue-on-error"],
+  ),
+  "audit the application lockfile on every test run",
+);
 
 console.log("check contract passed");

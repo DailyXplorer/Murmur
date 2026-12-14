@@ -17,7 +17,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: windows-${{ github.ref }}
+  # A merge should not wait for the previous commit's installer and smoke
+  # test. PR revisions still share one group and cancel superseded work.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -479,6 +481,7 @@ jobs:
           ./.github/scripts/windows-smoke.ps1
           -Installer (Get-ChildItem installer -Filter *.exe | Select-Object -First 1).FullName
           -OutputDir "$env:RUNNER_TEMP/smoke"
+          -SettleSeconds 5
 
       - name: Upload screenshots and log
         if: always()

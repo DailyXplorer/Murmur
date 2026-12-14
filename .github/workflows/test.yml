@@ -22,10 +22,34 @@ on:
       - ".github/workflows/test.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Let distinct main commits finish independently, including cache saves.
+  # A newer revision of the same PR still replaces the old run.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The audit only reads Cargo.lock. Report advisories even if the native
+  # build is still running or fails before it can run any tests.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-audit@0.22.2
+          fallback: none
+
+      - name: Audit Rust dependencies
+        working-directory: src-tauri
+        run: cargo audit
+
   rust-tests:
     runs-on: macos-26
     timeout-minutes: 30
@@ -113,10 +137,3 @@ jobs:
           grep -q '"code":"model_missing"' <<<"$out"
           test ! -e "$RUNNER_TEMP/no-models/parakeet-ultra"
           test ! -e "$RUNNER_TEMP/no-models/speaker-diarization"
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --version 0.22.2 --locked
-
-      - name: Audit Rust dependencies
-        working-directory: src-tauri
-        run: cargo audit

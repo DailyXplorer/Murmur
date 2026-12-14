@@ -170,4 +170,22 @@ assert.ok(
   "the Mac builds take the test updater config",
 );
 
+// Only the two public checks should read the rolling URL. Reading it again
+// for the backup just before replacement can refresh a stale redirect.
+const legacyUrl = "releases/download/windows-beta/latest.json";
+type ReleaseStep = { if?: string; run?: string };
+const { jobs } = Bun.YAML.parse(releaseYml) as {
+  jobs: Record<string, { steps?: ReleaseStep[] }>;
+};
+const publicReads = Object.entries(jobs).flatMap(([id, job]) =>
+  (job.steps ?? [])
+    .filter((step) => step.run?.includes(legacyUrl))
+    .map((step) => [id, step.if, step.run?.includes("--verify-public-legacy")]),
+);
+const stableWindows = "inputs.channel == 'stable' && inputs.windows";
+assert.deepEqual(publicReads, [
+  ["validate-release-source", stableWindows, false],
+  ["publish-release", stableWindows, true],
+]);
+
 console.log("release contract tests passed");
