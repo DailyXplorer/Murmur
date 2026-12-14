@@ -1060,6 +1060,12 @@
       "description": "Its transcript and recording go to the Trash, where you can still open them. Murmur no longer lists it.",
       "confirm": "Move to Trash"
     },
+    "audioScope": {
+      "title": "System audio",
+      "all": "All apps",
+      "call": "Call app only",
+      "description": "Record only the call app. For browser calls, this includes every tab. If Murmur can’t find or capture the call app at the start, it records all apps."
+    },
     "captureMode": {
       "title": "Audio sources",
       "description": "The microphone records you; system audio records the other participants.",

@@ -125,6 +125,7 @@ pub fn get_default_settings() -> AppSettings {
         meetings_enabled: default_meetings_enabled(),
         meetings_turned_on_once: cfg!(target_os = "windows"),
         meeting_capture_mode: MeetingCaptureMode::default(),
+        meeting_call_audio_only: false,
         meeting_audio_retention: MeetingAudioRetention::default(),
         meeting_call_prompt: default_meeting_call_prompt(),
         meeting_live_transcript: default_meeting_live_transcript(),

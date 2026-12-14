@@ -1060,6 +1060,12 @@
       "description": "Sa transcription et son enregistrement vont dans la Corbeille, où vous pouvez encore les ouvrir. Murmur ne la liste plus.",
       "confirm": "Placer dans la Corbeille"
     },
+    "audioScope": {
+      "title": "Audio du système",
+      "all": "Toutes les apps",
+      "call": "App utilisée pour l’appel",
+      "description": "Enregistrer uniquement le son de l’app d’appel. Dans un navigateur, tous les onglets sont inclus. Si Murmur ne peut pas identifier ou enregistrer l’app au démarrage, il enregistre toutes les apps."
+    },
     "captureMode": {
       "title": "Sources audio",
       "description": "Le microphone vous enregistre ; l’audio du système enregistre les autres participants.",
@@ -1071,7 +1077,7 @@
     },
     "systemAudioUnavailable": "L’audio du système nécessite macOS 14.4 ou version ultérieure sur Apple silicon : les réunions n’enregistrent que votre microphone.",
     "permission": {
-      "title": "Audio du système",
+      "title": "Accès à l’audio du système",
       "description": "macOS demande l’autorisation la première fois qu’une réunion enregistre l’audio du système. Si vous avez refusé, réactivez Murmur dans les réglages de confidentialité.",
       "open": "Ouvrir les réglages",
       "silent": "Aucun son système n’a été enregistré. Autorisez Murmur dans Enregistrement audio du système.",

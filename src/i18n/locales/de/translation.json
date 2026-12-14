@@ -1060,6 +1060,12 @@
       "description": "Transkript und Aufnahme kommen in den Papierkorb, wo du sie weiterhin öffnen kannst. Murmur zeigt das Meeting nicht mehr an.",
       "confirm": "In den Papierkorb legen"
     },
+    "audioScope": {
+      "title": "Systemaudio",
+      "all": "Alle Apps",
+      "call": "Nur die Anruf-App",
+      "description": "Nur den Ton der Anruf-App aufnehmen. Bei Browseranrufen sind alle Tabs enthalten. Kann Murmur die App zu Beginn nicht erkennen oder aufnehmen, werden alle Apps aufgenommen."
+    },
     "captureMode": {
       "title": "Audioquellen",
       "description": "Das Mikrofon nimmt dich auf, der Systemton die anderen Teilnehmenden.",

@@ -1060,6 +1060,12 @@
       "description": "La trascrizione e la registrazione vanno nel Cestino, dove puoi ancora aprirle. Murmur non la mostra più.",
       "confirm": "Sposta nel Cestino"
     },
+    "audioScope": {
+      "title": "Audio di sistema",
+      "all": "Tutte le app",
+      "call": "Solo l’app della chiamata",
+      "description": "Registra solo l’audio dell’app della chiamata. Per le chiamate nel browser sono incluse tutte le schede. Se all’avvio Murmur non riesce a trovare o registrare l’app, registra tutte le app."
+    },
     "captureMode": {
       "title": "Sorgenti audio",
       "description": "Il microfono registra te; l'audio di sistema gli altri partecipanti.",
@@ -1071,7 +1077,7 @@
     },
     "systemAudioUnavailable": "L'audio di sistema richiede macOS 14.4 o successivo su Apple silicon, quindi le riunioni registrano solo il microfono.",
     "permission": {
-      "title": "Audio di sistema",
+      "title": "Accesso all’audio di sistema",
       "description": "macOS lo chiede la prima volta che una riunione registra l'audio di sistema. Se hai rifiutato, riattiva Murmur nelle impostazioni della privacy.",
       "open": "Apri impostazioni",
       "silent": "Non è stato registrato audio di sistema. Consenti Murmur in Registrazione audio di sistema.",

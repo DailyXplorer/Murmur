@@ -31,7 +31,8 @@ use windows::Win32::Media::Audio::{
     AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, AUDIOCLIENT_ACTIVATION_PARAMS,
     AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
     AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS, PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
-    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
+    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+    WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
 };
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
 use windows::Win32::System::Com::{
@@ -204,6 +205,10 @@ impl Stream {
     /// stream is gone (a device removed gives `AUDCLNT_E_DEVICE_INVALIDATED`)
     /// and must be built again.
     fn drain(&self, feeder: &Feeder) -> WinResult<()> {
+        self.packets(|samples, captured| feeder.push_at(samples, self.rate, captured))
+    }
+
+    fn packets(&self, mut consume: impl FnMut(Vec<f32>, Instant)) -> WinResult<()> {
         loop {
             // SAFETY: plain calls on live COM interfaces; the buffer
             // `GetBuffer` returns holds `frames` frames of `channels`
@@ -246,7 +251,7 @@ impl Stream {
                 Some(anchor) => anchor.packet_end(stamp, samples.len(), self.rate, now),
                 None => now,
             };
-            feeder.push_at(samples, self.rate, captured);
+            consume(samples, captured);
         }
     }
 }
@@ -323,14 +328,22 @@ fn loopback_variant(params: &mut AUDIOCLIENT_ACTIVATION_PARAMS) -> ManuallyDrop<
     variant
 }
 
-/// The audio client of a loopback of everything but `pid`'s process tree.
-fn activate_process_loopback(pid: u32) -> WinResult<IAudioClient> {
+#[derive(Clone, Copy)]
+enum Scope {
+    Include,
+    Exclude,
+}
+
+fn activate_process_loopback(pid: u32, scope: Scope) -> WinResult<IAudioClient> {
     let mut params = AUDIOCLIENT_ACTIVATION_PARAMS {
         ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
         Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
             ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
                 TargetProcessId: pid,
-                ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+                ProcessLoopbackMode: match scope {
+                    Scope::Include => PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+                    Scope::Exclude => PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+                },
             },
         },
     };
@@ -359,8 +372,8 @@ fn activate_process_loopback(pid: u32) -> WinResult<IAudioClient> {
         .cast::<IAudioClient>()
 }
 
-fn open_process_loopback(pid: u32, device: String) -> WinResult<Stream> {
-    let client = activate_process_loopback(pid)?;
+fn open_process_loopback(pid: u32, device: String, scope: Scope) -> WinResult<Stream> {
+    let client = activate_process_loopback(pid, scope)?;
     let block_align = PROCESS_LOOPBACK_CHANNELS * 4;
     let wave = WAVEFORMATEX {
         wFormatTag: FLOAT_TAG,
@@ -428,7 +441,7 @@ fn open(devices: &IMMDeviceEnumerator, own_pid: u32) -> Result<Stream, String> {
     let device =
         default_render(devices).ok_or_else(|| "There is no sound output device".to_string())?;
     let id = device_id(&device).ok_or_else(|| "Cannot read the sound output".to_string())?;
-    match open_process_loopback(own_pid, id.clone()) {
+    match open_process_loopback(own_pid, id.clone(), Scope::Exclude) {
         Ok(stream) => {
             info!("System audio: process loopback");
             return Ok(stream);
@@ -450,15 +463,100 @@ fn open(devices: &IMMDeviceEnumerator, own_pid: u32) -> Result<Stream, String> {
     }
 }
 
+/// Each include client follows its process tree across output devices.
+/// Reopen a lost client and follow process restarts without widening capture
+/// just because a call went quiet or left the microphone.
+fn scoped(
+    mut selection: super::call_audio::Selection,
+    feeder: &Feeder,
+    stop: &AtomicBool,
+    interrupted: &AtomicBool,
+    ready: &mpsc::Sender<Result<(), String>>,
+) -> bool {
+    use super::loopback_logic::{call_roots, Mix};
+    use std::collections::BTreeMap;
+    let mut streams: BTreeMap<u32, Stream> = BTreeMap::new();
+    let mut mix = Mix::new(Instant::now(), PROCESS_LOOPBACK_RATE);
+    let mut next = Instant::now();
+    let mut starting = true;
+    loop {
+        if Instant::now() >= next {
+            selection.refresh();
+            if let Some(processes) = super::call_input_windows::processes() {
+                let roots = call_roots(&processes, |id| selection.includes(id));
+                streams.retain(|pid, _| roots.contains(pid));
+                let mut failed = false;
+                for root in roots {
+                    if let std::collections::btree_map::Entry::Vacant(slot) = streams.entry(root) {
+                        match open_process_loopback(root, String::new(), Scope::Include) {
+                            Ok(stream) => {
+                                slot.insert(stream);
+                            }
+                            Err(_) => failed = true,
+                        }
+                    }
+                }
+                if starting && (failed || streams.is_empty()) {
+                    return false;
+                }
+                interrupted.store(failed, Ordering::SeqCst);
+            } else if starting {
+                return false;
+            }
+            if starting {
+                let _ = ready.send(Ok(()));
+                starting = false;
+            }
+            next = Instant::now() + WATCH_INTERVAL;
+        }
+
+        streams.retain(|_, stream| {
+            let ok = stream.packets(|packet, end| mix.add(&packet, end)).is_ok();
+            if !ok {
+                interrupted.store(true, Ordering::SeqCst);
+            }
+            ok
+        });
+        let done = stop.load(Ordering::SeqCst);
+        let now = Instant::now();
+        // Allow packets from the other streams to arrive before publishing
+        // a shared slice. Stop drains the last partial slice as well.
+        let through = if done {
+            now
+        } else {
+            now.checked_sub(Duration::from_millis(80)).unwrap_or(now)
+        };
+        if let Some((samples, end)) = mix.take(through) {
+            feeder.push_at(samples, PROCESS_LOOPBACK_RATE, end);
+        }
+        if done {
+            return true;
+        }
+        if let Some(stream) = streams.values().next() {
+            // SAFETY: the map owns this event for the whole wait.
+            let _ = unsafe { WaitForSingleObject(stream.event.0, 20) };
+        } else {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
 /// The capture thread: builds the stream, reads it, and builds it again when
 /// the default output changes or the stream stops.
 fn run(
+    selection: Option<super::call_audio::Selection>,
     feeder: &Feeder,
     stop: &AtomicBool,
     interrupted: &AtomicBool,
     ready: &mpsc::Sender<Result<(), String>>,
 ) {
     let _com = Com::enter();
+    if let Some(selection) = selection {
+        if scoped(selection, feeder, stop, interrupted, ready) {
+            return;
+        }
+        warn!("System audio: no usable call process loopback, recording all apps");
+    }
     let own_pid = std::process::id();
     let devices = match enumerator() {
         Ok(devices) => devices,
@@ -525,7 +623,10 @@ pub struct LoopbackCapture {
 
 impl LoopbackCapture {
     /// Returns once the first stream runs, or says why it cannot.
-    pub fn start(feeder: Feeder) -> Result<Self, String> {
+    pub fn start(
+        feeder: Feeder,
+        selection: Option<super::call_audio::Selection>,
+    ) -> Result<Self, String> {
         let stop = Arc::new(AtomicBool::new(false));
         let interrupted = Arc::new(AtomicBool::new(false));
         let (ready, started) = mpsc::channel();
@@ -533,7 +634,7 @@ impl LoopbackCapture {
             let (stop, interrupted) = (Arc::clone(&stop), Arc::clone(&interrupted));
             std::thread::Builder::new()
                 .name("meeting-system-audio".into())
-                .spawn(move || run(&feeder, &stop, &interrupted, &ready))
+                .spawn(move || run(selection, &feeder, &stop, &interrupted, &ready))
                 .map_err(|error| format!("Cannot start system audio capture: {error}"))?
         };
         let capture = Self {
@@ -674,8 +775,23 @@ mod tests {
 
     #[test]
     #[ignore = "needs a sound output device and Windows 10 build 20348 or later"]
+    fn wasapi_process_loopback_includes_the_own_process() {
+        if let Some(peak) =
+            hear_tone(|_, id| open_process_loopback(std::process::id(), id, Scope::Include))
+        {
+            assert!(
+                peak > 0.1,
+                "the selected process must be audible: peak {peak}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a sound output device and Windows 10 build 20348 or later"]
     fn wasapi_process_loopback_leaves_out_the_own_process() {
-        if let Some(peak) = hear_tone(|_, id| open_process_loopback(std::process::id(), id)) {
+        if let Some(peak) =
+            hear_tone(|_, id| open_process_loopback(std::process::id(), id, Scope::Exclude))
+        {
             assert!(peak < 0.01, "the own tone stays off the track: peak {peak}");
         }
     }

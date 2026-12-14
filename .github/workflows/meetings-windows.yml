@@ -161,9 +161,9 @@ jobs:
           set -euo pipefail
           cargo nextest run --locked --lib --profile ci --color never \
             --run-ignored only --no-capture \
-            -E 'test(=meetings::capture::wasapi::tests::wasapi_loopback_hears_a_tone) | test(=meetings::capture::wasapi::tests::wasapi_process_loopback_leaves_out_the_own_process)' \
+            -E 'test(=meetings::capture::wasapi::tests::wasapi_loopback_hears_a_tone) | test(=meetings::capture::wasapi::tests::wasapi_process_loopback_leaves_out_the_own_process) | test(=meetings::capture::wasapi::tests::wasapi_process_loopback_includes_the_own_process)' \
             2>&1 | tee "$RUNNER_TEMP/meetings-audio.txt"
-          grep -q "2 tests run: 2 passed" "$RUNNER_TEMP/meetings-audio.txt"
+          grep -q "3 tests run: 3 passed" "$RUNNER_TEMP/meetings-audio.txt"
           if grep -q "skipped:" "$RUNNER_TEMP/meetings-audio.txt"; then
             echo "::warning::not proven in CI: $(grep -h 'skipped:' "$RUNNER_TEMP/meetings-audio.txt" | sort -u | head -n 3 | tr '\n' ' ')"
           fi
