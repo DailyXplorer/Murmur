@@ -58,7 +58,7 @@ jobs:
 
   rust-tests:
     runs-on: macos-26
-    timeout-minutes: ${{ inputs.meetings_soak && 120 || 30 }}
+    timeout-minutes: ${{ inputs.meetings_soak && 120 || github.event_name == 'workflow_dispatch' && 70 || 30 }}
     # A burst of manual soaks across branches used four Macs for nearly
     # an hour. Queue them before runner allocation and keep PRs independent.
     concurrency:
@@ -163,3 +163,96 @@ jobs:
           name: macos-meetings-soak
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
+
+      - name: Compare sequential and overlapping passes of the release helper
+        if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          uptime
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          cargo run --locked --example fetch_models -- "$RUNNER_TEMP/models"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import array,hashlib,json,math,os,re,resource,subprocess,time,wave
+          root=Path(os.environ['RUNNER_TEMP'])
+          models=root/'models'
+          tool=Path('binaries/murmur-meetings-helper-aarch64-apple-darwin')
+          args=['--models-dir',models,'--asr','ultra']
+          lines=re.findall(r'\((true|false), "([^"]+)"\)',Path("src/meetings/soak/fake_codex.rs").read_text().split('const LINES:')[1])
+          assert len(lines)==38
+          tracks=[array.array('h'),array.array('h',[0]*640)]
+          for index,(remote,line) in enumerate(lines):
+              wav=root/f'voice{index}.wav'
+              subprocess.run(['say','-v','Amélie' if remote=='true' else 'Thomas','-r','175','--file-format=WAVE','--data-format=LEI16@16000','-o',wav,line],check=True)
+              with wave.open(str(wav)) as reader:
+                  assert reader.getframerate()==16000 and reader.getnchannels()==1
+                  raw=array.array('h',reader.readframes(reader.getnframes()))
+              pause=array.array('h',[0])*(8000+(index%3)*4000)
+              tracks[0].extend(raw if remote=='true' else array.array('h',[0])*len(raw))
+              tracks[1].extend(array.array('h',(int(x/10) for x in raw)) if remote=='true' else raw)
+              for stream in tracks:stream.extend(pause)
+          for track,frames in zip(('system','mic'),tracks):
+              with wave.open(str(root/f'{track}.wav'),'wb') as out:
+                  out.setparams((1,2,16000,0,'NONE','NONE'))
+                  n=900*16000
+                  out.writeframes((frames*(1+n//len(frames)))[:n].tobytes())
+          reader,writer=os.pipe()
+          subprocess.run([tool,'prepare',*args],check=True,stdin=reader,stdout=subprocess.DEVNULL)
+          def cpu():
+              u=resource.getrusage(resource.RUSAGE_CHILDREN)
+              return u.ru_utime+u.ru_stime
+          import concurrent.futures,threading
+          def run(overlap,trial):
+              start=time.monotonic()
+              t0=cpu()
+              pids=[]
+              peak=[0]
+              end=threading.Event()
+              def sample():
+                  while not end.wait(.5):
+                      if pids:
+                          fields=subprocess.run(['ps','-o','rss=','-p',','.join(map(str,pids))],capture_output=True,text=True).stdout.split()
+                          peak[0]=max(peak[0],sum(map(int,fields)))
+              if not trial: threading.Thread(target=sample,daemon=True).start()
+              def child(op):
+                  task=[tool,op,*args,'--system',root/'system.wav']
+                  if op=='analyze':task+=['--mic',root/'mic.wav']
+                  p=subprocess.Popen(task,stdin=reader,stdout=subprocess.PIPE)
+                  pids.append(p.pid)
+                  return p
+              def who():
+                  t1=time.monotonic()
+                  p=child('diarize')
+                  reply=[json.loads(line) for line in p.stdout]
+                  assert p.wait()==0 and reply[-1]['type']=='done'
+                  assert not any(m['type']=='error' for m in reply)
+                  return [m for m in reply if m['type']=='diarization'],time.monotonic()-t1
+              asr=child('analyze')
+              speech=[]
+              together=None
+              with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                  for line in asr.stdout:
+                      m=json.loads(line)
+                      assert m['type']!='error'
+                      if m['type']=='words':
+                          if m['track']=='system':
+                              first=time.monotonic()-start
+                              assert len([w for w in m['words'] if any(c.isalnum() for c in w['w'])])>=15
+                              if overlap:together=pool.submit(who)
+                          speech.append(m)
+                  assert asr.wait()==0 and m['type']=='done'
+                  both=time.monotonic()-start
+                  segments,diar=together.result() if together else who()
+              wall=time.monotonic()-start
+              used=cpu()-t0
+              end.set()
+              assert len(speech)==2 and len(segments)==1
+              digest=hashlib.sha256(json.dumps(speech+segments,sort_keys=True).encode()).hexdigest()
+              print('OVERLAP',trial,int(overlap),round(wall,3),round(used,3),round(first,3),round(both,3),round(diar,3),peak[0],digest,flush=True)
+          for t in range(6):
+              for overlap in ([False,True] if t%2==0 else [True,False]):
+                  run(overlap,t)
+          PY
+          uptime
