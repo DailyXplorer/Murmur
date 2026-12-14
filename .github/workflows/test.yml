@@ -58,7 +58,7 @@ jobs:
 
   rust-tests:
     runs-on: macos-26
-    timeout-minutes: ${{ inputs.meetings_soak && 120 || 30 }}
+    timeout-minutes: ${{ inputs.meetings_soak && 120 || github.event_name == 'workflow_dispatch' && 70 || 30 }}
     # A burst of manual soaks across branches used four Macs for nearly
     # an hour. Queue them before runner allocation and keep PRs independent.
     concurrency:
@@ -163,3 +163,68 @@ jobs:
           name: macos-meetings-soak
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
+
+      - name: Profile the release helper alone on identical speech
+        if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
+        working-directory: src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          uptime
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          cargo run --locked --example fetch_models -- "$RUNNER_TEMP/models"
+          python3 -u - <<'PY'
+          from pathlib import Path
+          import array,hashlib,json,math,os,re,resource,subprocess,time,wave
+          root=Path(os.environ['RUNNER_TEMP'])
+          models=root/'models'
+          tool=Path('binaries/murmur-meetings-helper-aarch64-apple-darwin')
+          args=['--models-dir',models,'--asr','ultra']
+          lines=re.findall(r'\((true|false), "([^"]+)"\)',Path("src/meetings/soak/fake_codex.rs").read_text().split('const LINES:')[1])
+          assert len(lines)==38
+          tracks=[array.array('h'),array.array('h',[0]*640)]
+          for index,(remote,line) in enumerate(lines):
+              wav=root/f'voice{index}.wav'
+              subprocess.run(['say','-v','Amélie' if remote=='true' else 'Thomas','-r','175','--file-format=WAVE','--data-format=LEI16@16000','-o',wav,line],check=True)
+              with wave.open(str(wav)) as reader:
+                  assert reader.getframerate()==16000 and reader.getnchannels()==1
+                  raw=array.array('h',reader.readframes(reader.getnframes()))
+              pause=array.array('h',[0])*(8000+(index%3)*4000)
+              tracks[0].extend(raw if remote=='true' else array.array('h',[0])*len(raw))
+              tracks[1].extend(array.array('h',(int(x/10) for x in raw)) if remote=='true' else raw)
+              for stream in tracks:stream.extend(pause)
+          for track,frames in zip(('system','mic'),tracks):
+              with wave.open(str(root/f'{track}.wav'),'wb') as out:
+                  out.setparams((1,2,16000,0,'NONE','NONE'))
+                  n=900*16000
+                  out.writeframes((frames*(1+n//len(frames)))[:n].tobytes())
+          reader,writer=os.pipe()
+          subprocess.run([tool,'prepare',*args],check=True,stdin=reader,stdout=subprocess.DEVNULL)
+          def cpu():
+              u=resource.getrusage(resource.RUSAGE_CHILDREN)
+              return u.ru_utime+u.ru_stime
+          def probe(command,workers,trial):
+              task=[tool,command,*args,'--system',root/'system.wav']
+              if command=='analyze':task+=['--mic',root/'mic.wav']
+              environ=dict(os.environ)
+              if workers:environ['VECLIB_MAXIMUM_THREADS']=str(workers)
+              else:environ.pop('VECLIB_MAXIMUM_THREADS',None)
+              before=cpu()
+              start=time.monotonic()
+              p=subprocess.run(task,env=environ,capture_output=True,stdin=reader,check=True,timeout=300)
+              total=time.monotonic()-start
+              used=cpu()-before
+              messages=[json.loads(line) for line in p.stdout.splitlines()]
+              assert messages[-1]['type']=='done' and not any(m['type']=='error' for m in messages)
+              payload=[m for m in messages if m['type'] in ('words','diarization')]
+              assert len(payload)==(2 if command=='analyze' else 1)
+              sizes=[len(m.get('words',m.get('segments'))) for m in payload]
+              assert min(sizes)>0
+              digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+              print('HELPER',trial,command,workers,round(total,3),round(used,3),digest,sizes,flush=True)
+          for t in range(6):
+              for workers in ([0,1,2] if t%2==0 else [2,1,0]):
+                  probe('analyze',workers,t)
+                  probe('diarize',workers,t)
+          PY
+          uptime
