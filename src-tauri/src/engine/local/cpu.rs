@@ -1,7 +1,7 @@
 //! Intel Macs: the GGUF model (8-bit) through transcribe.cpp, on the CPU in
 //! the app. Forced to the CPU: Intel Macs have no GPU it can use.
-//! Boost terms are not passed: transcribe-cpp 0.4.1's Parakeet does not set
-//! `TRANSCRIBE_FEATURE_VOCABULARY`, so its `RunOptions.vocabulary` is dropped.
+//! Keep the existing decoding settings until custom vocabulary has been
+//! evaluated on the CPU backend.
 //! The language is not passed either, and a dictation's pieces get no word
 //! times back, so a piece is never transcribed a second time. A live meeting
 //! piece does ask for them (`transcribe_words`), on Windows.
@@ -52,6 +52,7 @@ pub(crate) fn load_model(models: &Path) -> anyhow::Result<Model> {
         // Mapped from the file: the model is never rewritten in
         // place, only replaced by a rename.
         no_mmap: false,
+        metadata_only: false,
     };
     let asr = crate::local_models::asr_in_use(models);
     Ok(

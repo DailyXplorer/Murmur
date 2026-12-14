@@ -7,10 +7,10 @@ let package = Package(
     name: "MurmurMeetingsHelper",
     platforms: [.macOS(.v14)],
     dependencies: [
-        // No traits: the NeMo text-normalization engine is not needed and
+        // Keep speaker analysis. The default NeMo text normalization trait
         // would bring a second Rust runtime.
         .package(
-            url: "https://github.com/FluidInference/FluidAudio", exact: "0.17.7", traits: [])
+            url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.7", traits: ["Diarizer"])
     ],
     targets: [
         .executableTarget(
