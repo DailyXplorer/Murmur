@@ -49,6 +49,26 @@ struct Pending {
 pub struct Picker(Mutex<Option<Pending>>);
 
 impl Picker {
+    fn install(&self, operation: &ProcessingOperation, session: Pending) -> bool {
+        let mut pending = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // The coordinator may already have admitted another shortcut by the
+        // time a cancelled task first runs. Check under the same lock as the
+        // replacement so a late task cannot disconnect the newer receiver.
+        if operation.cancellation_requested() {
+            return false;
+        }
+        *pending = Some(session);
+        true
+    }
+
+    fn can_show(&self, operation: &ProcessingOperation, label: &str) -> bool {
+        let pending = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        pending
+            .as_ref()
+            .is_some_and(|session| session.label == label)
+            && !operation.cancellation_requested()
+    }
+
     fn finish(&self, label: &str, choice: Option<Choice>) {
         // A delayed blur or destroy belongs to its own window, even if a
         // new shortcut invocation has already opened the next one.
@@ -206,17 +226,22 @@ async fn choose(
 ) -> Option<(Choice, Option<FrontmostTarget>)> {
     let label = format!("history_picker_{}", operation.id().0);
     let (reply, rx) = oneshot::channel();
-    *app.state::<Picker>()
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(Pending {
-        label: label.clone(),
-        reply,
-    });
+    if !app.state::<Picker>().install(
+        operation,
+        Pending {
+            label: label.clone(),
+            reply,
+        },
+    ) {
+        return None;
+    }
     let target = main_thread(app, |_| clipboard::frontmost_target())
         .await
         .flatten();
     let key = label.clone();
+    // Check ownership on the main thread itself. WebView2 creation and even
+    // a queued main-thread closure can outlive a cancellation.
+    let opening = operation.clone();
     #[cfg(target_os = "windows")]
     let shown = {
         let handle = app.clone();
@@ -225,13 +250,20 @@ async fn choose(
             .is_ok_and(|r| r.is_ok())
             && main_thread(app, {
                 let key = label.clone();
-                move |app| show(app, &key)
+                move |app| app.state::<Picker>().can_show(&opening, &key) && show(app, &key)
             })
             .await
                 == Some(true)
     };
     #[cfg(target_os = "macos")]
-    let shown = main_thread(app, move |app| create(app, &key).is_ok() && show(app, &key)).await
+    let shown = main_thread(app, move |app| {
+        let picker = app.state::<Picker>();
+        picker.can_show(&opening, &key)
+            && create(app, &key).is_ok()
+            && picker.can_show(&opening, &key)
+            && show(app, &key)
+    })
+    .await
         == Some(true);
     let choice = if shown {
         tokio::select! {
@@ -243,11 +275,16 @@ async fn choose(
     };
     app.state::<Picker>().finish(&label, None);
     #[cfg(target_os = "windows")]
-    let restore = choice.as_ref().and(target.clone());
+    let restore = choice
+        .as_ref()
+        .and(target.clone())
+        .map(|target| (target, operation.clone()));
     main_thread(app, move |app| {
         #[cfg(target_os = "windows")]
-        if let Some(target) = restore {
-            target.restore_from_picker();
+        if let Some((target, operation)) = restore {
+            if !operation.cancellation_requested() {
+                target.restore_from_picker();
+            }
         }
         destroy(app, &label);
     })
@@ -322,6 +359,35 @@ pub(super) fn spawn(app: &AppHandle, operation: ProcessingOperation) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelled_startup_cannot_take_focus_or_replace_a_newer_picker() {
+        use crate::operation::OperationId;
+        let picker = Picker::default();
+        let first = ProcessingOperation::new(OperationId(1));
+        let next = ProcessingOperation::new(OperationId(2));
+        let pending = |label: &str| Pending {
+            label: label.to_owned(),
+            reply: oneshot::channel().0,
+        };
+        assert!(picker.install(&first, pending("first")));
+        assert!(picker.can_show(&first, "first"));
+        first.cancel();
+        assert!(!picker.can_show(&first, "first"));
+        let (reply, mut rx) = oneshot::channel();
+        assert!(picker.install(
+            &next,
+            Pending {
+                label: "second".into(),
+                reply
+            }
+        ));
+        assert!(!picker.install(&first, pending("first")));
+        assert!(picker.can_show(&next, "second"));
+        picker.finish("first", None);
+        picker.finish("second", None);
+        assert!(rx.try_recv().unwrap().is_none());
+    }
 
     #[test]
     fn delayed_blur_cannot_dismiss_another_session() {

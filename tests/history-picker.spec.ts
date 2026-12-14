@@ -57,6 +57,21 @@ for (const platform of ["windows", "macos"]) {
       .toBe(JSON.stringify({ id: 48, raw: false, copy: true }));
   });
 }
+test("Windows copy follows the C key on a non-Latin layout but ignores AltGr", async ({
+  page,
+}) => {
+  await page.goto(fixture + "?platform=windows");
+  const input = page.getByRole("combobox");
+  await expect(page.getByRole("option")).toHaveCount(50);
+  const event = { key: "с", code: "KeyC", ctrlKey: true };
+  await input.dispatchEvent("keydown", { ...event, altKey: true });
+  expect(await result(page)).toBeNull();
+  await input.dispatchEvent("keydown", event);
+  await expect
+    .poll(() => result(page))
+    .toBe(JSON.stringify({ id: 50, raw: false, copy: true }));
+});
+
 test("Escape from an empty result dismisses the picker", async ({ page }) => {
   await page.goto(fixture);
   const input = page.getByRole("combobox");

@@ -1,3 +1,4 @@
+import type { HistoryEntry } from "../../src/bindings";
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 const params = new URLSearchParams(location.search);
@@ -14,8 +15,14 @@ const texts = [
   "Le compte rendu est disponible dans le dossier partagé.",
   "Pense à réserver la grande salle pour l’atelier.",
 ];
-const entries = Array.from({ length: 50 }, (_, i) => ({
+const entries: HistoryEntry[] = Array.from({ length: 50 }, (_, i) => ({
   id: 50 - i,
+  file_name: "sample-" + i + ".wav",
+  title: "Dictée " + (50 - i),
+  cleanup: i === 1 ? "cleaned" : null,
+  engine: "cloud",
+  fallback_reason: null,
+  version_count: 0,
   timestamp: 1762268400 - i * 300,
   saved: i === 1,
   transcription_text: texts[i] ?? "Dictée " + (50 - i),

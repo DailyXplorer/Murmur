@@ -95,7 +95,9 @@ export function HistoryPicker() {
     if (event.nativeEvent.isComposing) return;
     const copy =
       (isWindows ? event.ctrlKey : event.metaKey) &&
-      event.key.toLowerCase() === "c";
+      !event.altKey &&
+      !event.getModifierState("AltGraph") &&
+      (event.key.toLowerCase() === "c" || event.code === "KeyC");
     if (
       !copy &&
       !["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"].includes(event.key)
