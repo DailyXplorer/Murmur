@@ -351,6 +351,7 @@ impl Harness {
             },
             language: self.language.map(str::to_string),
             vocabulary: self.vocabulary.clone(),
+            use_calendar: false,
             events: Arc::clone(&self.events) as Arc<dyn ProcessEvents>,
             compress_audio: self.compress_audio,
         };

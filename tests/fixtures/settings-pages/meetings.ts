@@ -34,7 +34,7 @@ const MEETINGS: MeetingListItem[] = [
     id: 4,
     started_at_ms: NOW * 1000 - 50 * MINUTE_MS,
     status: meetingRecording ? "recording" : "processing",
-    title: null,
+    title: params.has("calendar") ? "Weekly briefing" : null,
     tracks: "both",
   },
   {
@@ -130,6 +130,7 @@ const queuedForSummary = (item: MeetingListItem) =>
 const detailOf = (item: MeetingListItem): MeetingDetail => ({
   ...item,
   ...summaryOf(item),
+  suggested_invitee: params.has("calendar") ? "Jane Doe" : null,
   chapters:
     item.id === 3 && params.has("chapters")
       ? [

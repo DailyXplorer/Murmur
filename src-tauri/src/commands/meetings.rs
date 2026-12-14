@@ -459,6 +459,46 @@ pub fn change_meeting_call_prompt_setting(app: AppHandle, enabled: bool) -> Resu
     Ok(())
 }
 
+/// Checking a previously granted permission must not prompt.
+#[tauri::command]
+#[specta::specta]
+pub fn meeting_calendar_access() -> i32 {
+    meetings::calendar::access(false)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn change_meeting_calendar_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let granted = enabled && meetings::calendar::access(true) == 1;
+        update_settings(&app, |settings| settings.meeting_calendar = granted);
+        granted
+    })
+    .await
+    .map_err(|_| "Calendar permission request failed".to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn open_calendar_privacy_settings() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            super::open_privacy_pane(
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+                "Calendars",
+            )
+        })
+        .await
+        .map_err(|_| "Could not open calendar settings".to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("Calendar settings are unavailable".into())
+}
+
 /// Applies from the next meeting: the one recording keeps how it started.
 #[tauri::command]
 #[specta::specta]

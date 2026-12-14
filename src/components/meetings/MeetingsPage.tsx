@@ -19,6 +19,7 @@ import {
 import { formatDuration, formatMeetingDate } from "@/lib/meetings/format";
 import { findMatches } from "@/lib/meetings/search";
 import { isWindows } from "@/lib/platform";
+import { MeetingCalendar } from "./MeetingCalendar";
 import { LiveMeetingView } from "./LiveMeetingView";
 import { MeetingView } from "./MeetingView";
 import { SpeakerModels } from "./SpeakerModels";
@@ -476,6 +477,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
             }
           />
         </SettingContainer>
+        {!isWindows && <MeetingCalendar />}
         {(systemAudioAvailable || isWindows) && (
           <SettingContainer
             title={t("meetings.permission.title")}

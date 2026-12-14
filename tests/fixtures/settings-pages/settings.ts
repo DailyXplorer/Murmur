@@ -136,6 +136,7 @@ export const SETTINGS: AppSettings = {
   log_level: "info",
   meeting_audio_retention: "keep",
   meeting_call_prompt: true,
+  meeting_calendar: params.has("calendar"),
   meeting_capture_mode: "both",
   mcp_enabled: params.get("mcp") === "1",
   mcp_include_dictations: params.get("mcpDictations") === "1",

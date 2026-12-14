@@ -35,6 +35,7 @@ Status: `Yes` is built, tested and reachable from the UI. `Yes, differs` names t
 | 21  | Windows 10 before build 20348: system audio includes Murmur's own sounds                          | Known limit, see below                                              | Documented                                                                                                                                                          |
 | 22  | Delete moves the meeting to the Trash, with its notes as Markdown                                 | The Recycle Bin through `SHFileOperationW`                          | Yes, differs: if Windows cannot recycle the folder it asks before erasing it, and Murmur keeps the meeting when the answer is no (see "Delete and the Recycle Bin") |
 | 23  | The "Me" track records the input the call app uses (headset, AirPods…), Settings choice respected | WASAPI sessions of the capture endpoints, mapped to the call app    | Yes, differs: see "Call microphone on Windows" below                                                                                                                |
+| 24  | Calendar titles and invitee spelling with opt-in EventKit access                                  | No EventKit on Windows                                              | Not available                                                                                                                                                       |
 
 ## Evidence per row
 

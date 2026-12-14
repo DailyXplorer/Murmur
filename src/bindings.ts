@@ -1310,6 +1310,28 @@ async changeMeetingCallPromptSetting(enabled: boolean) : Promise<Result<null, st
     else return { status: "error", error: String(e) };
 }
 },
+/**
+ * Checking a previously granted permission must not prompt.
+ */
+async meetingCalendarAccess() : Promise<number> {
+    return await TAURI_INVOKE("meeting_calendar_access");
+},
+async changeMeetingCalendarSetting(enabled: boolean) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_meeting_calendar_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
+async openCalendarPrivacySettings() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_calendar_privacy_settings") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 async changeMcpEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_mcp_enabled_setting", { enabled }) };
@@ -1547,6 +1569,10 @@ meetings_enabled?: boolean; meetings_turned_on_once?: boolean; meeting_capture_m
  * while meetings are on.
  */
 meeting_call_prompt?: boolean; 
+/**
+ * Opt in separately from call detection. Disabled on new and existing installs.
+ */
+meeting_calendar?: boolean; 
 /**
  * Shows the meeting's text while it records, made on this Mac when the
  * local model is ready.
@@ -2015,7 +2041,11 @@ speaker_analysis: SpeakerAnalysis | null; speakers: MeetingSpeaker[]; turns: Mee
 /**
  * Markdown with `[[key]]` markers where people are named.
  */
-summary: string | null; chapters: MeetingChapter[]; summary_status: SummaryStatus; summary_error: SummaryError | null; audio: AudioState; 
+summary: string | null; chapters: MeetingChapter[]; 
+/**
+ * A suggestion only. The rename dialog requires an explicit selection.
+ */
+suggested_invitee: string | null; summary_status: SummaryStatus; summary_error: SummaryError | null; audio: AudioState; 
 /**
  * The size of `audio.m4a`, once compressed.
  */

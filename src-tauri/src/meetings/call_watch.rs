@@ -203,15 +203,24 @@ fn browser_call(browser: Browser) -> Option<CallApp> {
         .browser_call(browser, Instant::now())
 }
 
+/// A manual recording can start without the call watcher running.
+pub(super) fn current_call() -> Option<CallApp> {
+    let users = mic_users()?;
+    let pid = i32::try_from(std::process::id()).ok()?;
+    calls::calls_on_mic(&users, pid, &mut BTreeMap::new(), browser_call)
+        .into_iter()
+        .next()
+}
+
 /// Starts the meeting for a call, or tells why it did not.
-fn start_meeting(app: &AppHandle) {
+fn start_meeting(app: &AppHandle, call: CallApp) {
     let Some(manager) = app.try_state::<Arc<MeetingsManager>>() else {
         return;
     };
     if manager.is_recording() {
         return;
     }
-    match manager.start() {
+    match manager.start_for_call(Some(call)) {
         Ok(()) => {}
         Err(error) if lost_a_start_race(&error) => {}
         Err(error) => {
@@ -231,18 +240,19 @@ fn lost_a_start_race(error: &str) -> bool {
 /// shows, which it then hides: a meeting stops only on "Stop and
 /// transcribe" to the prompt that offered it.
 pub fn answer(app: &AppHandle, answer: CallAnswer) {
-    {
+    let call = {
         let mut watch = watch();
-        if watch.answered(answer.kind()).is_none() {
+        let Some(call) = watch.answered(answer.kind()) else {
             return;
-        }
+        };
         overlay::hide_call_prompt(app);
-    }
+        call
+    };
     let app = app.clone();
     match answer {
         CallAnswer::NotNow | CallAnswer::KeepRecording => {}
         CallAnswer::Record => {
-            std::thread::spawn(move || start_meeting(&app));
+            std::thread::spawn(move || start_meeting(&app, call));
         }
         CallAnswer::StopAndTranscribe => {
             std::thread::spawn(move || {

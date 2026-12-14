@@ -128,6 +128,7 @@ pub(super) fn spawn_processing(
                 policy: RetryPolicy::default(),
                 language: Some(language),
                 vocabulary,
+                use_calendar: settings.meeting_calendar && calendar::access(false) == 1,
                 events: Arc::new(AppEvents(app.clone())),
                 compress_audio: true,
             };
@@ -194,7 +195,11 @@ impl Notifier for AppNotifier {
         user_alert::show(&self.app, Alert::Meeting(alert));
     }
 
-    fn recorded(&self, id: i64) {
-        self.queue.enqueue(id);
+    fn recorded(&self, id: i64, ended: i64, calendar: Option<calendar::Lookup>) {
+        if let Some(lookup) = calendar {
+            lookup.finish(ended, id, Arc::clone(&self.queue));
+        } else {
+            self.queue.enqueue(id);
+        }
     }
 }

@@ -1060,6 +1060,13 @@
       "description": "A transcrição e a gravação vão para a Lixeira, onde você ainda pode abri-las. O Murmur não a lista mais.",
       "confirm": "Mover para a Lixeira"
     },
+    "calendar": {
+      "label": "Usar meu calendário",
+      "description": "Usa o título do evento correspondente. O Murmur envia os nomes dos convidados ao Codex para conferir a grafia no resumo. Nunca altera seu calendário.",
+      "open": "Abrir a privacidade dos calendários",
+      "suggest": "Usar {{name}} do calendário",
+      "error": "Não foi possível alterar o acesso ao calendário."
+    },
     "captureMode": {
       "title": "Fontes de áudio",
       "description": "O microfone grava você; o áudio do sistema grava os outros participantes.",

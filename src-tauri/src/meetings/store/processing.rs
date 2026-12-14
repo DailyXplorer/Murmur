@@ -178,7 +178,10 @@ impl MeetingsStore {
         Ok(self
             .connection()?
             .query_row(
-                "SELECT title, started_at_ms FROM meetings WHERE id = ?1",
+                &format!(
+                    "SELECT {}, started_at_ms FROM meetings WHERE id = ?1",
+                    super::calendar::DISPLAY_TITLE
+                ),
                 [id],
                 |row| {
                     Ok(crate::meetings::announce::MeetingName {

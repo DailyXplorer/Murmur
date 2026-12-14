@@ -19,6 +19,7 @@ pub mod archive;
 pub mod bleed;
 // What Windows tells about calls; its parsers and decisions are tested on
 // every host, only the reads of the system are Windows-only.
+pub mod calendar;
 #[cfg(any(target_os = "windows", test))]
 pub mod call_probe_windows;
 pub mod call_watch;

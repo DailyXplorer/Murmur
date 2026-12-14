@@ -45,7 +45,9 @@ impl MeetingsStore {
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let updated = tx.execute(
             "UPDATE meetings SET summary_md = ?3, summary_status = 'ready', summary_error = NULL,
-                 title = CASE WHEN title_edited = 0 AND ?2 IS NOT NULL THEN ?2 ELSE title END
+                 title = CASE WHEN title_edited = 0 AND ?2 IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM meeting_calendar WHERE meeting_id = ?1 AND event_title IS NOT NULL)
+                    THEN ?2 ELSE title END
              WHERE id = ?1 AND status = 'ready' AND summary_status = 'pending'",
             params![id, title, body],
         )?;

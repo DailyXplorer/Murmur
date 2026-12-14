@@ -352,6 +352,7 @@ fn every_request_of_a_long_meeting_carries_the_vocabulary() {
         Hints {
             language: None,
             vocabulary: &vocabulary,
+            invitees: &[],
         },
         &ProcessingOperation::new(OperationId(1)),
     ));
@@ -712,4 +713,18 @@ fn errors_round_trip_through_the_database() {
     ] {
         assert_eq!(SummaryError::from_db(error.as_db()), Some(error));
     }
+}
+
+#[test]
+fn invitation_is_spelling_help_only_and_never_contains_an_address() {
+    let prompt = with_people(
+        instructions(),
+        Hints {
+            invitees: &["Jane Doe".into(), "contact@example.com".into()],
+            ..Default::default()
+        },
+    );
+    assert!(prompt.contains("Jane Doe"));
+    assert!(prompt.contains("An invitation alone never identifies a speaker"));
+    assert!(!prompt.contains('@'));
 }

@@ -178,6 +178,9 @@ pub struct AppSettings {
     /// while meetings are on.
     #[serde(default = "default_meeting_call_prompt")]
     pub meeting_call_prompt: bool,
+    /// Opt in separately from call detection. Disabled on new and existing installs.
+    #[serde(default)]
+    pub meeting_calendar: bool,
     /// Shows the meeting's text while it records, made on this Mac when the
     /// local model is ready.
     #[serde(default = "default_meeting_live_transcript")]

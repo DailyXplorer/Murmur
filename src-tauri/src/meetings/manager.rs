@@ -247,10 +247,18 @@ impl MeetingsManager {
     }
 
     pub fn start(&self) -> Result<(), String> {
-        self.start_with(&mut self.coordinator())
+        self.start_for_call(None)
     }
 
-    fn start_with(&self, coordinator: &mut AppCoordinator) -> Result<(), String> {
+    pub(super) fn start_for_call(&self, call: Option<calls::CallApp>) -> Result<(), String> {
+        self.start_with(&mut self.coordinator(), call)
+    }
+
+    fn start_with(
+        &self,
+        coordinator: &mut AppCoordinator,
+        call: Option<calls::CallApp>,
+    ) -> Result<(), String> {
         let settings = get_settings(&self.app);
         if !settings.meetings_enabled {
             return Err("Meetings are turned off".to_string());
@@ -272,6 +280,9 @@ impl MeetingsManager {
             return Err("Meetings were turned off while the meeting started".to_string());
         }
         info!("Meeting {id} started");
+        if settings.meeting_calendar && cfg!(target_os = "macos") {
+            coordinator.match_calendar(self.app.clone(), call);
+        }
         self.spawn_ticker(id);
         // The speaker models download while the meeting records, so they are
         // ready when it stops. Intel Macs tell no speakers apart.
@@ -315,7 +326,7 @@ impl MeetingsManager {
     pub fn toggle(&self) -> Result<(), String> {
         let mut coordinator = self.coordinator();
         if coordinator.runtime() == MeetingRuntime::Idle {
-            self.start_with(&mut coordinator)
+            self.start_with(&mut coordinator, None)
         } else {
             Self::stop_with(&mut coordinator)
         }
