@@ -163,3 +163,144 @@ jobs:
           name: macos-meetings-soak
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
+
+      - name: Alternate codec profiles on copies of the same 15-minute recording
+        if: ${{ !cancelled() && inputs.meetings_soak }}
+        working-directory: src-tauri
+        shell: bash
+        env:
+          MURMUR_SOAK_MODELS: ${{ runner.temp }}/models
+        run: |
+          set -euo pipefail
+          uptime
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          df -h .
+          cp Cargo.toml "$RUNNER_TEMP/optimized.toml"
+          cp src/meetings/soak.rs "$RUNNER_TEMP/original.rs"
+          restore() {
+            cp "$RUNNER_TEMP/optimized.toml" Cargo.toml
+            cp "$RUNNER_TEMP/original.rs" src/meetings/soak.rs
+          }
+          trap restore EXIT
+          export BASE_EXE="$RUNNER_TEMP/before"
+          export FAST_EXE="$RUNNER_TEMP/after"
+          cat >>src/meetings/soak.rs <<'RUST'
+
+          // Disposable runner probe. Use a single recording and fresh databases for
+          // each attempt. Only the three dependencies' opt-level differs.
+          #[test]
+          #[ignore = "native measurement, synthetic speech and preinstalled models"]
+          fn paired_analysis() {
+              use sha2::{Digest, Sha256};
+              let temp = tempfile::tempdir().unwrap();
+              let var = |key| PathBuf::from(std::env::var_os(key).unwrap());
+              let control = var("BASE_EXE");
+              let optimized = var("FAST_EXE");
+              let models = var("MURMUR_SOAK_MODELS");
+              let clip = temp.path().join("dialogue");
+              let recording = temp.path().join("raw");
+              say_dialogue(&clip);
+              let id = record_in(&optimized, &recording, &clip, 900, None).id;
+              let codex = FakeCodex::start(Duration::from_secs(2), None);
+              let auth = auth_file(temp.path());
+              let mut previous = None;
+              let mut count = 0;
+              let cpu = |kind| {
+                  let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+                  // SAFETY: the OS writes a full rusage to the pointer on success.
+                  assert_eq!(unsafe { libc::getrusage(kind, usage.as_mut_ptr()) }, 0);
+                  // SAFETY: the preceding call initialized the structure.
+                  let u = unsafe { usage.assume_init() };
+                  (u.ru_utime.tv_sec + u.ru_stime.tv_sec) as f64
+                      + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) as f64 / 1e6
+              };
+              for trial in 0..=5 {
+                  for (label, exe) in [("before", &control), ("after", &optimized)] {
+                      let path = temp.path().join(format!("{trial}-{label}"));
+                      assert!(Command::new("cp").arg("-Rc").arg(&recording).arg(&path).status().unwrap().success());
+                      let dir = paths::meeting_dir(&path.join("meetings"), id);
+                      let result = dir.join(super::analysis::ANALYSIS_FILE);
+                      assert!(!result.exists());
+                      let old = codex.requests().len();
+                      let operation = Child::Process {
+                          data: path.clone(),
+                          codex: Some((codex.url.clone(), auth.clone())),
+                          models: Some(models.clone()),
+                          release_freed: false,
+                      };
+                      let parent = cpu(libc::RUSAGE_SELF);
+                      let children = cpu(libc::RUSAGE_CHILDREN);
+                      let p: Processed = spawn(exe, &operation).finish();
+                      let server = cpu(libc::RUSAGE_SELF) - parent;
+                      let workers = cpu(libc::RUSAGE_CHILDREN) - children;
+                      let mut hashes = codex.requests()[old..].to_vec();
+                      hashes.sort_unstable();
+                      let (store, _) = MeetingsStore::open(path.join("meetings.db"), chrono::Utc::now());
+                      let out = outcome(&store, id);
+                      assert_eq!(out.status, MeetingStatus::Ready);
+                      assert_eq!(out.analysis, Some(SpeakerAnalysis::Separated));
+                      assert!(out.both_speakers());
+                      assert_eq!(store.dropped_ms(id).unwrap(), 0);
+                      let detail = store.get(id).unwrap().unwrap();
+                      assert!(detail.audio_bytes > 0);
+                      let analysis = super::analysis::Analysis::load(&dir).unwrap();
+                      assert_eq!(analysis.words.len(), 2);
+                      assert!(analysis.words.values().all(|words| !words.is_empty()));
+                      let words: usize = analysis.words.values().map(Vec::len).sum();
+                      let transcript = serde_json::to_vec(&(detail.speakers, detail.turns)).unwrap();
+                      let local = std::fs::read(result).unwrap();
+                      assert!(!hashes.is_empty());
+                      let f = |stage| stage_seconds(&p, stage).unwrap();
+                      let record = serde_json::json!({
+                          "trial":trial, "side":label, "wall":p.seconds,
+                          "analysis":f("analysis"), "transcription":f("transcription"),
+                          "align":f("aligning"), "compression":f("compression"),
+                          "server_cpu":server, "worker_cpu":workers, "peak":p.footprint, "helper":p.helper_rss,
+                          "words":words, "echoes":echo_removals(&p), "speakers":out.turns,
+                          "samples":hashes, "transcript":format!("{:x}", Sha256::digest(&transcript)),
+                          "local":format!("{:x}", Sha256::digest(&local))
+                      });
+                      println!("PAIRED {record}");
+                      let actual = (hashes, transcript, local);
+                      if let Some(expected) = &previous {
+                          if expected != &actual { count += 1; }
+                      } else {
+                          previous = Some(actual);
+                      }
+                  }
+              }
+              assert_eq!(count, 0, "PCM, transcript, speakers or analysis differed");
+          }
+          RUST
+          build_meeting_test() {
+            local json="$RUNNER_TEMP/build.json"
+            cargo test --locked --lib --message-format json-render-diagnostics --no-run > "$json"
+            python3 - "$json" "$1" <<'PY'
+          import json,shutil,sys
+          entries = [json.loads(row) for row in open(sys.argv[1])]
+          tests = [row['executable'] for row in entries if row.get('executable') and row['profile']['test'] and 'lib' in row['target']['kind']]
+          assert len(tests) == 1, tests
+          shutil.copy2(tests[0],sys.argv[2])
+          for row in entries:
+              if row.get('target',{}).get('name') in ('flacenc','symphonia_core','symphonia_bundle_flac') and row.get('profile'):
+                  print('CODEC',row['target']['name'],row['profile']['opt_level'],row['profile']['debug_assertions'],flush=True)
+          PY
+          }
+          build_meeting_test "$FAST_EXE"
+          # Strip only the development overrides. Verify the complete manifest against main.
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          manifest=Path('Cargo.toml')
+          s=manifest.read_text()
+          original=s[:s.index('# The meeting soak encodes')]+s[s.index('[[bin]]'):]
+          assert hashlib.sha256(original.encode()).hexdigest()=='a1eb7545e46f206c5575f7af46e26bb5a86d5d5b78bb2caade7f758b08af9ee5'
+          manifest.write_text(original)
+          PY
+          build_meeting_test "$BASE_EXE"
+          cp binaries/murmur-meetings-helper-aarch64-apple-darwin "$RUNNER_TEMP/murmur-meetings-helper"
+          shasum -a 256 "$BASE_EXE" "$FAST_EXE" "$RUNNER_TEMP/murmur-meetings-helper"
+          uptime
+          "$FAST_EXE" --ignored --nocapture --exact meetings::soak::paired_analysis | tee "$RUNNER_TEMP/matched.log"
+          test "$(grep -c 'PAIRED {' "$RUNNER_TEMP/matched.log")" = 12
+          uptime
