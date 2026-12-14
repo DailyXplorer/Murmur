@@ -1,4 +1,4 @@
-//! The remote participants' track: everything the Mac plays, captured by a
+//! The remote participants’ track: the call app or all apps, captured by a
 //! Core Audio process tap in `swift/meeting_audio.swift` (macOS 14.4+). The
 //! tap needs the "System Audio Recording" permission, not Screen Recording;
 //! macOS asks for it the first time a tap starts.
@@ -32,11 +32,16 @@ pub enum SystemAudioSupport {
 mod bridge {
     use std::ffi::c_void;
 
+    pub type SelectCallback = extern "C" fn(*mut c_void, *const std::ffi::c_char) -> bool;
     pub type SamplesCallback = extern "C" fn(*mut c_void, *const f32, i32, f64);
 
     extern "C" {
         pub fn murmur_system_audio_support() -> i32;
-        pub fn murmur_system_tap_start(context: *mut c_void, on_samples: SamplesCallback) -> i32;
+        pub fn murmur_system_tap_start(
+            context: *mut c_void,
+            on_samples: SamplesCallback,
+            select: Option<SelectCallback>,
+        ) -> i32;
         /// 1 when another app played sound while the tap ran, else 0.
         pub fn murmur_system_tap_stop() -> i32;
         /// 1 while the device could not be rebuilt after an output change.
@@ -148,6 +153,32 @@ fn start_error(code: i32) -> String {
     .to_string()
 }
 
+struct TapContext {
+    feeder: Feeder,
+    #[cfg(target_arch = "aarch64")]
+    selection: std::sync::Mutex<Option<super::call_audio::Selection>>,
+}
+
+/// Runs on the control queue, never in the audio callback. A null name
+/// refreshes the set before a scan of all Core Audio processes.
+#[cfg(target_arch = "aarch64")]
+extern "C" fn selected(context: *mut c_void, name: *const std::ffi::c_char) -> bool {
+    // SAFETY: the same TapContext as deliver, live until the control and IO
+    // queues drain. Each non-null name is borrowed for this call only.
+    let tap = unsafe { &*context.cast::<TapContext>() };
+    let mut filter = tap.selection.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(filter) = filter.as_mut() else {
+        return false;
+    };
+    if name.is_null() {
+        filter.refresh();
+        return false;
+    }
+    unsafe { std::ffi::CStr::from_ptr(name) }
+        .to_str()
+        .is_ok_and(|id| filter.includes(id))
+}
+
 /// Called by the bridge on its audio queue, never after `murmur_system_tap_stop`
 /// returns.
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
@@ -155,11 +186,11 @@ extern "C" fn deliver(context: *mut c_void, samples: *const f32, frames: i32, sa
     if context.is_null() || samples.is_null() || frames <= 0 {
         return;
     }
-    // SAFETY: `context` is the `Feeder` boxed in `start`, alive until after
+    // SAFETY: `context` is the `TapContext` boxed in `start`, alive until after
     // the tap stops; `samples` holds `frames` mono floats for this call.
     let (feeder, samples) = unsafe {
         (
-            &*context.cast::<Feeder>(),
+            &(*context.cast::<TapContext>()).feeder,
             std::slice::from_raw_parts(samples, frames as usize),
         )
     };
@@ -168,7 +199,7 @@ extern "C" fn deliver(context: *mut c_void, samples: *const f32, frames: i32, sa
 
 pub struct SystemCapture {
     writer: TrackWriter,
-    /// The boxed `Feeder` the bridge calls back with, as an address so the
+    /// The boxed `TapContext` the bridge calls back with, as an address so the
     /// capture can move to another thread.
     #[cfg(not(target_os = "windows"))]
     context: usize,
@@ -178,24 +209,43 @@ pub struct SystemCapture {
 
 impl SystemCapture {
     #[cfg(target_os = "windows")]
-    pub fn start(path: &Path, origin: Instant) -> Result<Self, String> {
+    pub fn start(
+        path: &Path,
+        origin: Instant,
+        selection: Option<super::call_audio::Selection>,
+    ) -> Result<Self, String> {
         let writer = TrackWriter::create(path, origin)?;
-        let capture = super::wasapi::LoopbackCapture::start(writer.feeder())?;
+        let capture = super::wasapi::LoopbackCapture::start(writer.feeder(), selection)?;
         Ok(Self { writer, capture })
     }
 
     #[cfg(not(target_os = "windows"))]
-    pub fn start(path: &Path, origin: Instant) -> Result<Self, String> {
+    pub fn start(
+        path: &Path,
+        origin: Instant,
+        selection: Option<super::call_audio::Selection>,
+    ) -> Result<Self, String> {
         let writer = TrackWriter::create(path, origin)?;
-        let context = Box::into_raw(Box::new(writer.feeder())).cast::<c_void>();
+        #[cfg(target_arch = "aarch64")]
+        let callback = selection
+            .as_ref()
+            .map(|_| selected as bridge::SelectCallback);
+        #[cfg(not(target_arch = "aarch64"))]
+        let _ = selection;
+        let context = Box::into_raw(Box::new(TapContext {
+            feeder: writer.feeder(),
+            #[cfg(target_arch = "aarch64")]
+            selection: std::sync::Mutex::new(selection),
+        }))
+        .cast::<c_void>();
         #[cfg(target_arch = "aarch64")]
         // SAFETY: `context` stays valid until `finish` stops the tap.
-        let code = unsafe { bridge::murmur_system_tap_start(context, deliver) };
+        let code = unsafe { bridge::murmur_system_tap_start(context, deliver, callback) };
         #[cfg(not(target_arch = "aarch64"))]
         let code = -1;
         if code != 0 {
             // SAFETY: the bridge did not start, so it holds no reference.
-            drop(unsafe { Box::from_raw(context.cast::<Feeder>()) });
+            drop(unsafe { Box::from_raw(context.cast::<TapContext>()) });
             return Err(start_error(code));
         }
         crate::meetings::mute::tap_started();
@@ -270,7 +320,7 @@ impl Track for SystemCapture {
         let played = false;
         crate::meetings::mute::tap_stopped();
         // SAFETY: the tap is stopped, so nothing else uses the feeder.
-        drop(unsafe { Box::from_raw(self.context as *mut Feeder) });
+        drop(unsafe { Box::from_raw(self.context as *mut TapContext) });
         self.writer.finish(duration).map(|_| played)
     }
 }

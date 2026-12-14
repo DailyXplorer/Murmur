@@ -1075,6 +1075,12 @@
       "description": "Su transcripción y su grabación van a la Papelera, donde aún puedes abrirlas. Murmur ya no la muestra.",
       "confirm": "Mover a la Papelera"
     },
+    "audioScope": {
+      "title": "Audio del sistema",
+      "all": "Todas las aplicaciones",
+      "call": "Solo la aplicación de llamadas",
+      "description": "Graba solo el sonido de la aplicación de llamadas. En un navegador se incluyen todas las pestañas. Si Murmur no puede detectar o grabar la aplicación al inicio, graba todas las aplicaciones."
+    },
     "captureMode": {
       "title": "Fuentes de audio",
       "description": "El micrófono le graba a usted; el audio del sistema, a los demás participantes.",
@@ -1086,7 +1092,7 @@
     },
     "systemAudioUnavailable": "El audio del sistema requiere macOS 14.4 o posterior en Apple silicon, así que las reuniones solo graban su micrófono.",
     "permission": {
-      "title": "Audio del sistema",
+      "title": "Acceso al audio del sistema",
       "description": "macOS pregunta la primera vez que una reunión graba el audio del sistema. Si lo rechazó, vuelva a activar Murmur en los ajustes de privacidad.",
       "open": "Abrir ajustes",
       "silent": "No se grabó audio del sistema. Permite Murmur en Grabación de audio del sistema.",

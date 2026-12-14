@@ -5,7 +5,105 @@
 
 use std::time::{Duration, Instant};
 
+use super::call_input::Proc;
 use super::route::RouteFacts;
+use std::collections::{BTreeMap, VecDeque};
+
+/// WASAPI includes all descendants. Open the highest matching executable
+/// once, never a second client for one of its audio helpers. Stop at an
+/// unrelated launcher instead of accidentally tapping its whole tree.
+pub(super) fn call_roots(
+    processes: &BTreeMap<u32, Proc>,
+    includes: impl Fn(&str) -> bool,
+) -> Vec<u32> {
+    processes
+        .iter()
+        .filter_map(|(&pid, process)| {
+            if pid == 0 || !includes(&process.exe) {
+                return None;
+            }
+            let mut parent = process.parent;
+            for _ in 0..16 {
+                if parent == 0 || parent == pid {
+                    break;
+                }
+                let Some(ancestor) = processes.get(&parent) else {
+                    break;
+                };
+                if includes(&ancestor.exe) {
+                    return None;
+                }
+                if ancestor.parent == parent {
+                    break;
+                }
+                parent = ancestor.parent;
+            }
+            Some(pid)
+        })
+        .collect()
+}
+
+/// All process loopbacks use the same format and QPC clock. Align before
+/// mixing so two simultaneous apps never double the length of the track.
+/// Keep at most a second of samples, including after sleep or a driver stall.
+pub(super) struct Mix {
+    origin: Instant,
+    rate: u32,
+    start: u64,
+    pending: VecDeque<f32>,
+}
+
+impl Mix {
+    pub(super) fn new(origin: Instant, rate: u32) -> Self {
+        Self {
+            origin,
+            rate,
+            start: 0,
+            pending: VecDeque::new(),
+        }
+    }
+
+    fn frame(&self, stamp: Instant) -> u64 {
+        (stamp.saturating_duration_since(self.origin).as_secs_f64() * self.rate as f64).round()
+            as u64
+    }
+
+    pub(super) fn add(&mut self, data: &[f32], end: Instant) {
+        let end = self.frame(end);
+        if end <= self.start {
+            return;
+        }
+        let first = end.saturating_sub(self.rate as u64);
+        if first > self.start {
+            self.pending
+                .drain(..self.pending.len().min((first - self.start) as usize));
+            self.start = first;
+        }
+        let end = (end - self.start) as usize;
+        self.pending.resize(end.max(self.pending.len()), 0.);
+        for (i, sample) in data.iter().rev().take(end).enumerate() {
+            self.pending[end - i - 1] += sample;
+        }
+    }
+
+    pub(super) fn take(&mut self, through: Instant) -> Option<(Vec<f32>, Instant)> {
+        let count = self
+            .pending
+            .len()
+            .min(self.frame(through).saturating_sub(self.start) as usize);
+        if count == 0 {
+            return None;
+        }
+        self.start += count as u64;
+        let stamp = self.origin + Duration::from_secs_f64(self.start as f64 / self.rate as f64);
+        let samples = self
+            .pending
+            .drain(..count)
+            .map(|v| v.clamp(-1., 1.))
+            .collect();
+        Some((samples, stamp))
+    }
+}
 
 /// WASAPI stamps a packet with the performance counter in units of 100 ns.
 const UNITS_PER_SECOND: i128 = 10_000_000;
@@ -251,6 +349,43 @@ mod tests {
     use super::super::route::OutputRoute;
     use super::super::TrackWriter;
     use super::*;
+
+    #[test]
+    fn only_the_roots_of_selected_process_trees_are_included() {
+        let process = |parent, exe: &str| Proc {
+            parent,
+            exe: exe.into(),
+        };
+        let procs = BTreeMap::from([
+            (1, process(0, "explorer.exe")),
+            (2, process(1, "chrome.exe")),
+            (3, process(2, "chrome.exe")),
+            (4, process(3, "audio.exe")),
+            (5, process(1, "music.exe")),
+            (6, process(1, "zoom.exe")),
+        ]);
+        assert_eq!(
+            call_roots(&procs, |name| matches!(name, "chrome.exe" | "zoom.exe")),
+            [2, 6]
+        );
+        assert!(call_roots(&procs, |_| false).is_empty());
+    }
+
+    #[test]
+    fn simultaneous_calls_keep_their_time_and_gaps() {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let mut mix = Mix::new(now, 1000);
+        mix.add(&[0.4, 0.5, 0.6], at(3));
+        mix.add(&[0.5, 0.25], at(4));
+        assert_eq!(mix.take(at(2)), Some((vec![0.4, 0.5], at(2))));
+        mix.add(&[0.75], at(6));
+        assert_eq!(mix.take(at(7)), Some((vec![1., 0.25, 0., 0.75], at(6))));
+        mix.add(&[0.4], at(4));
+        assert!(mix.take(at(9)).is_none());
+        mix.add(&[0.4], at(6_000_000));
+        assert_eq!(mix.take(at(6_000_000)).unwrap().0.len(), 1000);
+    }
 
     #[test]
     fn ticks_become_hundred_nanosecond_units() {

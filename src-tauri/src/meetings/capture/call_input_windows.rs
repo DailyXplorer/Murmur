@@ -29,7 +29,7 @@ const FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
 
 /// The processes running now, by id. Taken only when a session of another
 /// process is active.
-fn processes() -> Option<BTreeMap<u32, Proc>> {
+pub(super) fn processes() -> Option<BTreeMap<u32, Proc>> {
     // SAFETY: plain call; the handle is closed below.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
     let mut table = BTreeMap::new();

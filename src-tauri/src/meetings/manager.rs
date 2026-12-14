@@ -247,17 +247,27 @@ impl MeetingsManager {
     }
 
     pub fn start(&self) -> Result<(), String> {
-        self.start_with(&mut self.coordinator())
+        self.start_for_call(None)
     }
 
-    fn start_with(&self, coordinator: &mut AppCoordinator) -> Result<(), String> {
+    pub(super) fn start_for_call(&self, call: Option<calls::CallApp>) -> Result<(), String> {
+        self.start_with(&mut self.coordinator(), call)
+    }
+
+    fn start_with(
+        &self,
+        coordinator: &mut AppCoordinator,
+        call: Option<calls::CallApp>,
+    ) -> Result<(), String> {
         let settings = get_settings(&self.app);
         if !settings.meetings_enabled {
             return Err("Meetings are turned off".to_string());
         }
-        let id = coordinator
-            .start(settings.meeting_capture_mode)
-            .map_err(|error| error.to_string())?;
+        let id = match call {
+            Some(app) => coordinator.start_for_call(settings.meeting_capture_mode, Some(app)),
+            None => coordinator.start(settings.meeting_capture_mode),
+        }
+        .map_err(|error| error.to_string())?;
         // Never keep media paused or lowered once a meeting recording starts.
         if let Some(audio) = self
             .app
@@ -315,7 +325,7 @@ impl MeetingsManager {
     pub fn toggle(&self) -> Result<(), String> {
         let mut coordinator = self.coordinator();
         if coordinator.runtime() == MeetingRuntime::Idle {
-            self.start_with(&mut coordinator)
+            self.start_with(&mut coordinator, None)
         } else {
             Self::stop_with(&mut coordinator)
         }

@@ -18,6 +18,9 @@ private let aggregateFailed: Int32 = 4
 private let formatUnsupported: Int32 = 5
 private let deviceFailed: Int32 = 6
 
+public typealias MurmurSelectCallback =
+    @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Bool
+
 public typealias MurmurSamplesCallback =
     @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<Float>?, Int32, Double) -> Void
 
@@ -43,13 +46,14 @@ private var session: AnyObject?
 @_cdecl("murmur_system_tap_start")
 public func murmurSystemTapStart(
     _ context: UnsafeMutableRawPointer?,
-    _ onSamples: MurmurSamplesCallback
+    _ onSamples: MurmurSamplesCallback,
+    _ select: MurmurSelectCallback?
 ) -> Int32 {
     guard #available(macOS 14.4, *) else { return osTooOld }
     sessionLock.lock()
     defer { sessionLock.unlock() }
     if session != nil { return alreadyRunning }
-    let tap = SystemTap(context: context, callback: onSamples)
+    let tap = SystemTap(context: context, callback: onSamples, select: select)
     let status = tap.start()
     if status == ok { session = tap }
     return status
@@ -306,20 +310,35 @@ private final class SystemTap: @unchecked Sendable {
     private var rebuilds = 0
     private var mono: [Float] = []
 
-    init(context: UnsafeMutableRawPointer?, callback: MurmurSamplesCallback) {
+    private var select: MurmurSelectCallback?
+    private var included = Set<AudioObjectID>()
+
+    init(context: UnsafeMutableRawPointer?, callback: MurmurSamplesCallback, select: MurmurSelectCallback?) {
+        self.select = select
         self.context = context
         self.callback = callback
     }
 
     func start() -> Int32 {
         control.sync {
-            guard let own = createTap() else { return tapFailed }
-            let status = startDevice()
+            var own = createTap()
+            var status = own == nil ? tapFailed : startDevice()
+            if status != ok, select != nil {
+                // Starting with no usable process is the only time a scoped
+                // recording widens. A quiet call later must stay quiet.
+                NSLog("Murmur: call processes unavailable, recording all apps")
+                stopDevice()
+                destroyTap()
+                select = nil
+                included.removeAll()
+                own = createTap()
+                status = own == nil ? tapFailed : startDevice()
+            }
             if status != ok {
                 destroyTap()
                 return status
             }
-            if own.isEmpty { excludeOwnProcessOnceItAppears() }
+            watchProcesses(own ?? [])
             listenForOutputChanges()
             watchPlayback()
             return ok
@@ -329,7 +348,14 @@ private final class SystemTap: @unchecked Sendable {
     /// Creates the tap and returns the processes it leaves out, or nil.
     private func createTap() -> [AudioObjectID]? {
         let own = ownProcessObjects()
-        let description = CATapDescription(stereoGlobalTapButExcludeProcesses: own)
+        let description: CATapDescription
+        if select != nil {
+            included = callProcesses()
+            guard !included.isEmpty else { return nil }
+            description = CATapDescription(stereoMixdownOfProcesses: Array(included))
+        } else {
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: own)
+        }
         description.uuid = UUID()
         description.isPrivate = true
         description.muteBehavior = muted ? .mutedWhenTapped : .unmuted
@@ -357,17 +383,45 @@ private final class SystemTap: @unchecked Sendable {
             if downSince == nil { downSince = Date() }
             return
         }
-        if own.isEmpty { excludeOwnProcessOnceItAppears() }
+        watchProcesses(own)
         rebuilds += 1
         rebuild(rebuilds, retryIn: 0.5)
     }
 
-    /// Murmur gets an audio object only once it first plays a sound, such as
-    /// a dictation chime. Until then the tap cannot exclude it, so the
-    /// process list is watched and the tap updated as soon as it appears.
-    private func excludeOwnProcessOnceItAppears() {
+    private func callProcesses() -> Set<AudioObjectID> {
+        guard let select else { return [] }
+        _ = select(context, nil)
+        var result = Set<AudioObjectID>()
+        for object in processObjects() {
+            guard let pid = property(object, kAudioProcessPropertyPID, as: pid_t.self),
+                  pid != getpid(), let bundle = processBundleID(object),
+                  bundle.withCString({ select(context, $0) })
+            else { continue }
+            // Translate again in case a helper exited during enumeration.
+            if let current = processObject(pid), current == object { result.insert(object) }
+        }
+        return result
+    }
+
+    private func refreshCalls() {
+        let next = callProcesses()
+        guard next != included, let description = tapDescription else { return }
+        description.processes = Array(next)
+        if updateDescription(description) == noErr {
+            included = next
+        } else {
+            description.processes = Array(included)
+            NSLog("Murmur: cannot update the call audio tap")
+        }
+    }
+
+    // Global taps wait for the first chime. Scoped taps keep listening for
+    // replacement helpers and for new apps until Stop.
+    private func watchProcesses(_ own: [AudioObjectID]) {
+        guard select != nil || own.isEmpty else { return }
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             guard let self, !self.stopped, self.processListener != nil else { return }
+            if self.select != nil { self.refreshCalls(); return }
             if self.excludeOwnProcess() { self.stopWatchingProcesses() }
         }
         var address = processListAddress
@@ -377,7 +431,8 @@ private final class SystemTap: @unchecked Sendable {
             processListener = listener
         }
         // It may have appeared between the first look and the listener.
-        if excludeOwnProcess() { stopWatchingProcesses() }
+        if select != nil { refreshCalls() }
+        else if excludeOwnProcess() { stopWatchingProcesses() }
     }
 
     /// Returns whether Murmur's audio object is now out of the tap.
@@ -437,7 +492,7 @@ private final class SystemTap: @unchecked Sendable {
             stopped = true
             playbackWatch?.cancel()
             playbackWatch = nil
-            if !othersPlayed { othersPlayed = otherProcessPlaysOutput() }
+            if !othersPlayed { othersPlayed = otherProcessPlaysOutput(select == nil ? nil : included) }
             if let listener = outputListener {
                 var address = defaultOutputAddress
                 AudioObjectRemovePropertyListenerBlock(
@@ -465,11 +520,14 @@ private final class SystemTap: @unchecked Sendable {
         timer.schedule(deadline: .now(), repeating: .seconds(1), leeway: .milliseconds(250))
         timer.setEventHandler { [weak self] in
             guard let self, !self.stopped else { return }
-            if !self.othersPlayed { self.othersPlayed = otherProcessPlaysOutput() }
+            if self.select != nil { self.refreshCalls() }
+            if !self.othersPlayed {
+                self.othersPlayed = otherProcessPlaysOutput(self.select == nil ? nil : self.included)
+            }
             if self.awaitingPermission, audioCapturePermission() == permissionGranted {
                 self.rebuildTapWithPermission()
             }
-            guard self.othersPlayed, !self.awaitingPermission else { return }
+            guard self.select == nil, self.othersPlayed, !self.awaitingPermission else { return }
             self.playbackWatch?.cancel()
             self.playbackWatch = nil
         }
@@ -680,7 +738,7 @@ private func defaultOutputUID() -> String? {
 /// Whether a process other than Murmur has its audio output running, as
 /// Core Audio reports it per process (macOS 14).
 @available(macOS 14.0, *)
-private func otherProcessPlaysOutput() -> Bool {
+private func otherProcessPlaysOutput(_ included: Set<AudioObjectID>?) -> Bool {
     var address = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyProcessObjectList,
         mScope: kAudioObjectPropertyScopeGlobal,
@@ -696,7 +754,8 @@ private func otherProcessPlaysOutput() -> Bool {
     else { return false }
     let own = getpid()
     return objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).contains { object in
-        property(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1
+        (included?.contains(object) ?? true)
+            && property(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1
             && property(object, kAudioProcessPropertyPID, as: pid_t.self) != own
     }
 }
@@ -720,15 +779,19 @@ private func property<T>(
 /// Murmur's own audio object, so its sounds stay out of the meeting. Empty
 /// when Murmur has not played anything yet and so has no object.
 private func ownProcessObjects() -> [AudioObjectID] {
+    processObject(getpid()).map { [$0] } ?? []
+}
+
+private func processObject(_ process: pid_t) -> AudioObjectID? {
     var address = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
         mScope: kAudioObjectPropertyScopeGlobal,
         mElement: kAudioObjectPropertyElementMain)
-    var pid = getpid()
+    var pid = process
     var object = AudioObjectID(kAudioObjectUnknown)
     var size = UInt32(MemoryLayout<AudioObjectID>.size)
     let status = AudioObjectGetPropertyData(
         AudioObjectID(kAudioObjectSystemObject), &address,
         UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
-    return status == noErr && object != kAudioObjectUnknown ? [object] : []
+    return status == noErr && object != kAudioObjectUnknown ? object : nil
 }

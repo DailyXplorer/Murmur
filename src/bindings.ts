@@ -1283,6 +1283,14 @@ async changeMeetingCaptureModeSetting(mode: MeetingCaptureMode) : Promise<Result
     else return { status: "error", error: String(e) };
 }
 },
+async changeMeetingCallAudioOnlySetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_meeting_call_audio_only_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: String(e) };
+}
+},
 /**
  * Takes effect at the next daily pass, or at the next launch.
  */
@@ -1544,7 +1552,11 @@ whisper_mode?: boolean; extra_recording_buffer_ms?: number; overlay_style?: Over
  * Meeting recording, on by default: the Meetings page, its shortcut and
  * its tray item exist only while this is on.
  */
-meetings_enabled?: boolean; meetings_turned_on_once?: boolean; meeting_capture_mode?: MeetingCaptureMode; meeting_audio_retention?: MeetingAudioRetention; 
+meetings_enabled?: boolean; meetings_turned_on_once?: boolean; meeting_capture_mode?: MeetingCaptureMode; 
+/**
+ * Scope of the system track. Existing installations keep all apps.
+ */
+meeting_call_audio_only?: boolean; meeting_audio_retention?: MeetingAudioRetention; 
 /**
  * Offers to record when a call app starts using the microphone. Only
  * while meetings are on.

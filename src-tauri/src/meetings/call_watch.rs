@@ -48,7 +48,7 @@ extern "C" {
 
 /// The processes other than Murmur using the microphone, or `None` where
 /// the system does not tell.
-fn mic_users() -> Option<Vec<MicUser>> {
+pub(super) fn mic_users() -> Option<Vec<MicUser>> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         let mut buffer = vec![0u8; 4096];
@@ -175,7 +175,7 @@ fn tick(app: &AppHandle, seen: &mut Vec<String>, browser_calls: &mut BTreeMap<Br
 /// The meeting `browser` shows, read through Accessibility from the titles
 /// of its windows or the address of its front page. Nothing is logged.
 #[cfg(target_os = "macos")]
-fn browser_call(browser: Browser) -> Option<CallApp> {
+pub(super) fn browser_call(browser: Browser) -> Option<CallApp> {
     let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
     workspace.runningApplications().iter().find_map(|running| {
         let bundle_id = running.bundleIdentifier()?.to_string();
@@ -195,7 +195,7 @@ fn browser_call(browser: Browser) -> Option<CallApp> {
 /// The meeting `browser` shows on Windows: a window title, or now and then
 /// the address bar. The reader remembers when it last read each address.
 #[cfg(target_os = "windows")]
-fn browser_call(browser: Browser) -> Option<CallApp> {
+pub(super) fn browser_call(browser: Browser) -> Option<CallApp> {
     static PAGES: Lazy<Mutex<call_probe_windows::PageReader>> = Lazy::new(Mutex::default);
     PAGES
         .lock()
@@ -204,14 +204,14 @@ fn browser_call(browser: Browser) -> Option<CallApp> {
 }
 
 /// Starts the meeting for a call, or tells why it did not.
-fn start_meeting(app: &AppHandle) {
+fn start_meeting(app: &AppHandle, call: CallApp) {
     let Some(manager) = app.try_state::<Arc<MeetingsManager>>() else {
         return;
     };
     if manager.is_recording() {
         return;
     }
-    match manager.start() {
+    match manager.start_for_call(Some(call)) {
         Ok(()) => {}
         Err(error) if lost_a_start_race(&error) => {}
         Err(error) => {
@@ -231,18 +231,19 @@ fn lost_a_start_race(error: &str) -> bool {
 /// shows, which it then hides: a meeting stops only on "Stop and
 /// transcribe" to the prompt that offered it.
 pub fn answer(app: &AppHandle, answer: CallAnswer) {
-    {
+    let call = {
         let mut watch = watch();
-        if watch.answered(answer.kind()).is_none() {
+        let Some(call) = watch.answered(answer.kind()) else {
             return;
-        }
+        };
         overlay::hide_call_prompt(app);
-    }
+        call
+    };
     let app = app.clone();
     match answer {
         CallAnswer::NotNow | CallAnswer::KeepRecording => {}
         CallAnswer::Record => {
-            std::thread::spawn(move || start_meeting(&app));
+            std::thread::spawn(move || start_meeting(&app, call));
         }
         CallAnswer::StopAndTranscribe => {
             std::thread::spawn(move || {
