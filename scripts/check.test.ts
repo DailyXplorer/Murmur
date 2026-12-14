@@ -88,9 +88,20 @@ assert.ok(
   "audit the application lockfile on every test run",
 );
 
+const mac = jobs["rust-tests"];
+// Without --all-targets, nextest compiles the examples but misses the icon
+// comparison and all of the generator's unit tests.
+assert.ok(
+  mac.steps.some(
+    (step) =>
+      step.run === "cargo nextest run --locked --profile ci --all-targets" &&
+      !step.if &&
+      !step["continue-on-error"],
+  ),
+);
+
 // GitHub normally replaces the pending run when a third request arrives.
 // Soaks must queue across branches without serializing normal PRs.
-const mac = jobs["rust-tests"];
 assert.match(concurrency.group, /inputs\.meetings_soak && github\.run_id/);
 assert.match(
   mac.concurrency.group,

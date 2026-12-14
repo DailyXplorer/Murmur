@@ -361,9 +361,11 @@ In `test.yml`, the Linux `audit` job checks `src-tauri/Cargo.lock` with
 the checksum of the pinned binary. Both jobs must pass for the workflow
 to succeed.
 
-The macOS job checks the icons with the `generate_macos_icons` executable
-built by `cargo nextest run`. Running `cargo run` here would recompile Murmur
-in the dev profile. The generator's unit tests still run separately.
+On macOS, `cargo nextest run --locked --profile ci --all-targets` runs the
+example tests alongside the application tests. In `generate_macos_icons`,
+`generated_icons_are_current` runs the generator with `--check` and compares
+all six outputs. This keeps the comparison and the eight generator unit
+tests in one build. A separate Cargo invocation rebuilt Murmur.
 The meetings helper's SwiftPM `.build` directory is cached with the Rust
 cache (`cache-directories`, as in `build.yml`), so only `main` saves it.
 

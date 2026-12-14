@@ -95,10 +95,11 @@ jobs:
           tool: cargo-nextest
 
       # One process per test, and a hung test fails after 2 minutes with its
-      # name (.config/nextest.toml). nextest does not run doctests.
+      # name (.config/nextest.toml). Include example tests in the same build:
+      # a separate cargo test --example rebuilt Murmur for the icon checks.
       - name: Run Rust tests
         working-directory: src-tauri
-        run: cargo nextest run --locked --profile ci
+        run: cargo nextest run --locked --profile ci --all-targets
 
       # The crate has no doctest, and this step is a second compile of the
       # crate (about a minute). A pull request skips it: `bun run check:doctests`
@@ -108,15 +109,6 @@ jobs:
         if: github.event_name != 'pull_request'
         working-directory: src-tauri
         run: cargo test --locked --doc
-
-      # nextest already built the examples with the locked test dependencies.
-      # Switching back to cargo run recompiles Murmur in the dev profile.
-      - name: Check generated macOS icons
-        working-directory: src-tauri
-        run: target/debug/examples/generate_macos_icons --check
-
-      - name: Test macOS icon generator
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --example generate_macos_icons
 
       - name: Run Clippy
         working-directory: src-tauri
@@ -158,7 +150,7 @@ jobs:
           MURMUR_SOAK_REPORT: ${{ runner.temp }}/soak-report.md
         run: |
           set -euo pipefail
-          target/debug/examples/fetch_models "$MURMUR_SOAK_MODELS"
+          cargo run --locked --example fetch_models -- "$MURMUR_SOAK_MODELS"
           cargo test --locked --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
           # Cargo exits successfully even when a renamed test no longer matches.
           grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/soak.txt"
