@@ -514,3 +514,21 @@ fn cancel_shortcut_queues_distinct_command_from_direct_cancel() {
     assert!(queue_cancel_shortcut(&tx, now).is_ok());
     assert!(matches!(rx.try_recv(), Ok(Command::CancelShortcut { at }) if at == now));
 }
+
+#[test]
+fn history_picker_is_one_idle_only_processing_operation() {
+    let pick = ProcessingOperation::new(OperationId(91));
+    let mut recording = recording_stage(Instant::now());
+    assert!(!begin_history_pick(&mut recording, pick.clone()));
+    assert!(matches!(recording, Stage::Recording(_)));
+    let mut stage = Stage::Idle;
+    assert!(begin_history_pick(&mut stage, pick.clone()));
+    assert!(is_current_processing(&stage, pick.id()));
+    assert!(!begin_history_pick(
+        &mut stage,
+        ProcessingOperation::new(OperationId(92))
+    ));
+    let permit = pick.try_enter_paste().unwrap();
+    assert!(!request_cancel(&stage));
+    drop(permit);
+}

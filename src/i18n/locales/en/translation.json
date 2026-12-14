@@ -224,6 +224,17 @@
       "description": "Cleanup will write your dictations in this style, which you can change anytime."
     }
   },
+  "historyPicker": {
+    "title": "Paste from history",
+    "search": "Search dictations",
+    "saved": "Saved",
+    "raw": "Tab to show original text",
+    "cleaned": "Tab to show edited text",
+    "copy": "Copy",
+    "paste": "Paste",
+    "empty": "No dictations found",
+    "error": "Couldn’t load dictations."
+  },
   "settings": {
     "general": {
       "title": "General",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Cancel shortcut",
             "description": "The keyboard shortcut to cancel the current recording."
+          },
+          "paste_history": {
+            "name": "Paste from history",
+            "description": "Search your recent dictations to paste or copy one."
           },
           "paste_last": {
             "name": "Paste last transcription",

@@ -860,6 +860,9 @@ async changeVoiceCommandsEnabledSetting(enabled: boolean) : Promise<Result<null,
     else return { status: "error", error: String(e) };
 }
 },
+async finishHistoryPick(id: number | null, raw: boolean, copy: boolean) : Promise<void> {
+    await TAURI_INVOKE("finish_history_pick", { id, raw, copy });
+},
 async getHistoryEntries(cursor: number | null, limit: number | null) : Promise<Result<PaginatedHistory, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_history_entries", { cursor, limit }) };

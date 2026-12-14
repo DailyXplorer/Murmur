@@ -205,6 +205,14 @@ pub(crate) struct FrontmostTarget {
 
 #[cfg(target_os = "windows")]
 impl FrontmostTarget {
+    /// Return the foreground only while the picker itself owns it. A click
+    /// into a different app must never pull focus back or redirect the text.
+    pub(crate) fn restore_from_picker(&self) {
+        if crate::foreground::window().is_some_and(|active| active.pid == std::process::id()) {
+            crate::foreground::restore_window(self.window, self.pid as u32, self.started_at);
+        }
+    }
+
     fn new(pid: u32, window: isize, started_at: Option<u64>) -> Option<Self> {
         if pid == 0 || window == 0 || pid == std::process::id() {
             return None;
@@ -527,6 +535,18 @@ pub(crate) async fn paste(
     operation: ProcessingOperation,
     mic_lost: bool,
 ) -> Result<PasteOutcome, String> {
+    paste_into(text, app_handle, operation, mic_lost, None).await
+}
+
+/// A picker captures the destination before it opens. Ordinary dictations
+/// continue to take the target at paste time.
+pub(crate) async fn paste_into(
+    text: String,
+    app_handle: AppHandle,
+    operation: ProcessingOperation,
+    mic_lost: bool,
+    destination: Option<FrontmostTarget>,
+) -> Result<PasteOutcome, String> {
     // Windows has no Accessibility-based copy pill; its warning is shown by
     // the dictation pipeline after pasting instead.
     #[cfg(target_os = "windows")]
@@ -534,7 +554,7 @@ pub(crate) async fn paste(
     if operation.cancellation_requested() {
         return Ok(PasteOutcome::Cancelled);
     }
-    if crate::settings_window::takes_practice(&app_handle) {
+    if destination.is_none() && crate::settings_window::takes_practice(&app_handle) {
         return Ok(hand_to_practice(&operation, || {
             use tauri_specta::Event;
             match crate::settings_window::PracticeDictation(text).emit(&app_handle) {
@@ -608,7 +628,9 @@ pub(crate) async fn paste(
             let text_for_main = text.clone();
             let app_for_main = app_handle.clone();
             let start = await_main_or_cancel(&app_handle, &operation, move || {
-                let Some(target) = validated_direct_target() else {
+                let Some(target) = validated_direct_target()
+                    .filter(|target| destination.as_ref().is_none_or(|wanted| wanted == target))
+                else {
                     return (DirectStart::Skipped, None);
                 };
                 let Some(_permit) = operation_for_main.try_enter_paste() else {
@@ -662,6 +684,7 @@ pub(crate) async fn paste(
                     settings.auto_submit_key,
                     settings.clipboard_handling,
                     operation_for_main,
+                    destination.as_ref(),
                 )
             })
             .await?;

@@ -54,6 +54,7 @@ pub(crate) use notices::hold_copy_notice;
 pub use notices::show_copy_notice;
 use notices::*;
 pub use notices::{show_cancelled_notice, show_error_overlay, show_mic_lost_notice};
+pub(crate) use placement::get_monitor_with_cursor;
 use placement::*;
 pub use recording::create_recording_overlay;
 #[cfg(target_os = "macos")]

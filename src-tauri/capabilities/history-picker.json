@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "history-picker",
+  "description": "Read history and return a selection to the open history picker.",
+  "windows": ["history_picker_*"],
+  "permissions": [
+    "os:allow-locale",
+    "allow-get-app-settings",
+    "allow-get-history-entries",
+    "allow-search-history",
+    "allow-finish-history-pick"
+  ]
+}
