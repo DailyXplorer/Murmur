@@ -154,6 +154,7 @@ permissions = [
   "allow-open-system-audio-privacy-settings",
   "allow-change-meetings-enabled-setting",
   "allow-change-meeting-capture-mode-setting",
+  "allow-change-meeting-call-audio-only-setting",
   "allow-change-meeting-audio-retention-setting",
   "allow-get-meetings-storage",
   "allow-change-meeting-call-prompt-setting",

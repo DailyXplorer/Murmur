@@ -149,13 +149,13 @@ winreg = "0.56"
 # Parakeet on the CPU of Intel Macs and Windows; Apple silicon runs it in the
 # meetings helper. Pinned: the crate is young, and upgrades are deliberate.
 [target.'cfg(target_arch = "x86_64")'.dependencies]
-transcribe-cpp = { version = "=0.4.1", default-features = false }
+transcribe-cpp = { version = "=0.6.0", default-features = false }
 
 # A Windows build would otherwise tune the CPU code to the build machine and
 # crash on older processors: there it ships one CPU module per instruction
 # set, and the fastest the user's processor runs is loaded.
 [target.'cfg(all(target_os = "windows", target_arch = "x86_64"))'.dependencies]
-transcribe-cpp = { version = "=0.4.1", default-features = false, features = ["dynamic-backends"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["dynamic-backends"] }
 # ONNX Runtime for the speaker model of Meetings (pyannote Community-1): the
 # CPU provider only, prebuilt binaries that the build downloads, checks against
 # the hash the crate pins and links statically, so no DLL ships beside the app

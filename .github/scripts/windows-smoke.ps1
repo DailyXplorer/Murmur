@@ -15,7 +15,9 @@
 # runs it, fails to answer, shows a window or outlives its stdin.
 param(
     [Parameter(Mandatory)] [string] $Installer,
-    [Parameter(Mandatory)] [string] $OutputDir
+    [Parameter(Mandatory)] [string] $OutputDir,
+    # Signed releases keep the full observation period on both launches.
+    [ValidateRange(5, 60)] [int] $SettleSeconds = 20
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,11 +82,37 @@ $installDir = Join-Path $env:LOCALAPPDATA 'Murmur'
 $roamingData = Join-Path $env:APPDATA 'com.dailyxplorer.murmur'
 $localData = Join-Path $env:LOCALAPPDATA 'com.dailyxplorer.murmur'
 
+function Get-SetupCount {
+    if (-not (Test-Path -LiteralPath $logFile)) { return 0 }
+    return @(Select-String -LiteralPath $logFile -SimpleMatch 'Setup complete (version ').Count
+}
+
 function Start-Murmur {
+    # Both launches append to one log. The first launch's marker and settings
+    # are still there when the second process starts.
+    $previous = Get-SetupCount
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $script:exe -PassThru
-    Start-Sleep -Seconds 20
+    while ($true) {
+        $process.Refresh()
+        if ($process.HasExited) { throw "Murmur quit at launch with code $($process.ExitCode)" }
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero -and
+            (Test-Path -LiteralPath $settingsFile) -and (Get-SetupCount) -gt $previous) {
+            break
+        }
+        if ($timer.Elapsed.TotalSeconds -ge 60) {
+            throw 'Murmur did not finish setup with a window and settings within 60 s'
+        }
+        Start-Sleep -Milliseconds 250
+    }
+
+    # The native setup can finish before the webview paints. Leave time for
+    # rendering and catch an early crash before taking a screenshot.
+    Write-Host "Murmur ready after $($timer.ElapsedMilliseconds) ms"
+    Start-Sleep -Seconds $SettleSeconds
     $process.Refresh()
-    if ($process.HasExited) { throw "Murmur quit at launch with code $($process.ExitCode)" }
+    if ($process.HasExited) { throw "Murmur quit after setup with code $($process.ExitCode)" }
+    Assert-NoPanic
     $process
 }
 

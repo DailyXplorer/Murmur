@@ -322,6 +322,8 @@ const settingUpdaters: {
     commands.changeExtraRecordingBufferSetting(value as number),
   meetings_enabled: (value) =>
     commands.changeMeetingsEnabledSetting(value as boolean),
+  meeting_call_audio_only: (value) =>
+    commands.changeMeetingCallAudioOnlySetting(value as boolean),
   meeting_capture_mode: (value) =>
     commands.changeMeetingCaptureModeSetting(value as MeetingCaptureMode),
   meeting_audio_retention: (value) =>

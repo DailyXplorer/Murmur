@@ -101,7 +101,12 @@ impl CaptureBackend for FakeBackend {
         assert!(dir.is_dir());
         self.track("mic", self.mic_works)
     }
-    fn start_system(&self, dir: &Path, _: Instant) -> Result<Box<dyn Track>, String> {
+    fn start_system(
+        &self,
+        dir: &Path,
+        _: Instant,
+        _: Option<crate::meetings::calls::CallApp>,
+    ) -> Result<Box<dyn Track>, String> {
         assert!(dir.is_dir());
         self.track("system", self.system_works)
     }

@@ -599,6 +599,13 @@ fn with_capture_mode(settings: &mut AppSettings, mode: MeetingCaptureMode) {
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_meeting_call_audio_only_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    update_settings(&app, |settings| settings.meeting_call_audio_only = enabled);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_meeting_capture_mode_setting(
     app: AppHandle,
     mode: MeetingCaptureMode,

@@ -9,6 +9,7 @@
 //! means the same moment in both files.
 
 // The Windows loopback's logic needs no Windows API, so macOS runs its tests.
+mod call_audio;
 pub mod call_input;
 #[cfg(target_os = "windows")]
 mod call_input_windows;
@@ -410,10 +411,17 @@ impl CaptureBackend for DeviceCapture {
         )?))
     }
 
-    fn start_system(&self, dir: &Path, origin: Instant) -> Result<Box<dyn Track>, String> {
+    fn start_system(
+        &self,
+        dir: &Path,
+        origin: Instant,
+        call: Option<super::calls::CallApp>,
+    ) -> Result<Box<dyn Track>, String> {
+        let only = crate::settings::get_settings(&self.0).meeting_call_audio_only;
         Ok(Box::new(system::SystemCapture::start(
             &dir.join(SYSTEM_TRACK),
             origin,
+            call_audio::Selection::start(only, call),
         )?))
     }
 

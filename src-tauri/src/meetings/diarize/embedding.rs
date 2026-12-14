@@ -39,7 +39,7 @@ use super::types::{SegChunk, StageError, TimedEmbedding};
 /// `OfflineEmbeddingExtractor.swift` line 314: a speaker counts as active in
 /// a frame above this weight.
 const OVERLAP_THRESHOLD: f32 = 1e-3;
-/// Line 527: a speaker needs at least this share of the window's frames, in
+/// OfflineEmbeddingExtractor.swift line 643: a speaker needs at least this share of the window's frames, in
 /// summed weight, after the overlap frames are taken out.
 const MIN_ACTIVE_RATIO: f32 = 0.2;
 /// `embedding.mil` `op_600` and `op_615` (fp16 0x1.a38p-14, the nearest to
@@ -270,6 +270,7 @@ fn l2_normalise(values: &mut [f32]) {
 
 /// One local speaker of a window that has a usable mask.
 struct SpeakerPlan {
+    clean_speech: bool,
     speaker_index: usize,
     /// `maskToUse` of the Swift: `SEGMENTATION_FRAMES` weights.
     mask: Vec<f32>,
@@ -286,6 +287,7 @@ struct ChunkPlan<'a> {
 
 /// The metadata of an embedding waiting for its PLDA features.
 struct Pending {
+    clean_speech: bool,
     chunk_index: usize,
     speaker_index: usize,
     start_frame: usize,
@@ -398,7 +400,16 @@ fn plan_chunk<'a>(chunk: &SegChunk, track: &'a [f32]) -> Result<Option<ChunkPlan
         if mask_sum <= 0.0 {
             continue;
         }
+        // The extractor can use a fallback mask. Training uses the original
+        // binary segmentation, counting only frames with this speaker alone.
+        let alone = rows
+            .iter()
+            .filter(|row| {
+                row[speaker_index] > 0.5 && row.iter().filter(|&&value| value > 0.5).count() == 1
+            })
+            .count();
         speakers.push(SpeakerPlan {
+            clean_speech: alone * 5 >= frame_count,
             speaker_index,
             mask,
         });
@@ -535,6 +546,7 @@ impl Extractor {
                     .rposition(|&weight| weight > OVERLAP_THRESHOLD)
                     .unwrap_or(first);
                 pending.push(Pending {
+                    clean_speech: speaker.clean_speech,
                     chunk_index: plan.chunk_index,
                     speaker_index: speaker.speaker_index,
                     start_frame: first,
@@ -550,6 +562,7 @@ impl Extractor {
         let rho: Vec<Vec<f64>> = self.plda.transform(&vectors);
         for ((meta, embedding256), rho128) in pending.into_iter().zip(vectors).zip(rho) {
             self.embeddings.push(TimedEmbedding {
+                clean_speech: meta.clean_speech,
                 chunk_index: meta.chunk_index,
                 speaker_index: meta.speaker_index,
                 start_frame: meta.start_frame,

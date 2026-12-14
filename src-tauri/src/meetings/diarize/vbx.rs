@@ -1,5 +1,5 @@
 //! Variational Bayes clustering (VBx), the second clustering stage. Ported from
-//! `VBxClustering.swift` (FluidAudio 0.17.7, revision 503b4bd1), `refine`
+//! `VBxClustering.swift` (FluidAudio 0.18.7, revision a4a26795), `refine`
 //! (line 42) and `runVBx` (line 168), with the Accelerate calls written as plain
 //! loops. It starts from the clusters of the agglomerative stage, runs EM on the
 //! PLDA features and returns soft assignments (`gamma`) and the weight of each
@@ -170,7 +170,7 @@ fn softmax_in_place(row: &mut [f64]) -> (f64, f64) {
 /// `runVBx`, lines 168 to 665. `gamma` is `frame_count x speaker_count`, row
 /// major, as in the Swift.
 fn run_vbx(
-    features: &[f64],
+    rho: &[f64],
     dimension: usize,
     phi: &[f64],
     mut gamma: Vec<f64>,
@@ -202,19 +202,19 @@ fn run_vbx(
     let mut pi: Vec<f64> = vec![1.0 / speaker_count as f64; speaker_count];
 
     let phi_clamped: Vec<f64> = phi.iter().map(|&p| p.max(PHI_FLOOR)).collect();
-    let sqrt_phi: Vec<f64> = phi_clamped.iter().map(|p| p.sqrt()).collect();
-
-    // Lines 243 to 266: rho = features * sqrt(phi), per column.
-    let mut rho: Vec<f64> = Vec::with_capacity(features.len());
-    for row in features.chunks_exact(dimension) {
-        rho.extend(row.iter().zip(&sqrt_phi).map(|(x, s)| x * s));
-    }
-
-    // Lines 268 to 283.
+    // PLDA already returns rho = X * sqrt(phi). Only the Gaussian
+    // needs X, so compute its squared norm directly from rho (FluidAudio #1251).
     let log_constant = dimension as f64 * (2.0 * std::f64::consts::PI).ln();
-    let g: Vec<f64> = features
+    let g: Vec<f64> = rho
         .chunks_exact(dimension)
-        .map(|row| -0.5 * (row.iter().map(|x| x * x).sum::<f64>() + log_constant))
+        .map(|row| {
+            let norm = row
+                .iter()
+                .zip(&phi_clamped)
+                .map(|(r, p)| r * r / p)
+                .sum::<f64>();
+            -0.5 * (norm + log_constant)
+        })
         .collect();
 
     let ratio = fa / fb;
@@ -392,10 +392,34 @@ mod tests {
         let mut truth: Vec<usize> = Vec::new();
         for i in 0..speakers * per_speaker {
             let speaker = i % speakers;
-            rows.push(means[speaker].iter().map(|m| m + rng.normal()).collect());
+            rows.push(
+                means[speaker]
+                    .iter()
+                    .zip(&psi)
+                    .map(|(m, p)| (m + rng.normal()) * p.sqrt())
+                    .collect(),
+            );
             truth.push(speaker);
         }
         (rows, truth)
+    }
+
+    #[test]
+    fn scaled_plda_features_match_the_reference_posteriors() {
+        // Reference fixture from FluidAudio 0.18.7, VBxRhoScalingTests.
+        let result = refine(
+            &[
+                vec![4., -0.05],
+                vec![3., 0.1],
+                vec![-2., 1.],
+                vec![-3., 0.6],
+            ],
+            &[0, 0, 1, 1],
+            &[4., 0.25],
+        );
+        assert!((result.pi[0] - 0.5027065204).abs() < 1e-6);
+        assert_eq!(result.elbos.len(), 4);
+        assert!((result.elbos[3] + 1.4904150047).abs() < 1e-6);
     }
 
     #[test]

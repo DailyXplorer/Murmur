@@ -172,6 +172,9 @@ pub struct AppSettings {
     pub meetings_turned_on_once: bool,
     #[serde(default)]
     pub meeting_capture_mode: MeetingCaptureMode,
+    /// Scope of the system track. Existing installations keep all apps.
+    #[serde(default)]
+    pub meeting_call_audio_only: bool,
     #[serde(default)]
     pub meeting_audio_retention: MeetingAudioRetention,
     /// Offers to record when a call app starts using the microphone. Only

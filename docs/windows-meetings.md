@@ -14,7 +14,7 @@ Status: `Yes` is built, tested and reachable from the UI. `Yes, differs` names t
 | --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Start/stop a meeting from the tray item, the shortcut or the Meetings page                        | The same code; default shortcut `Alt+Shift+M`                       | Yes                                                                                                                                                                 |
 | 2   | Record the microphone ("Me")                                                                      | The microphone path of dictation (cpal, WASAPI)                     | Yes                                                                                                                                                                 |
-| 3   | Record system or app audio ("Others"), Murmur's own sounds left out                               | WASAPI process loopback, classic loopback fallback                  | Yes, differs: before Windows 10 build 20348 Murmur's own sounds reach the track (row 21)                                                                            |
+| 3   | Record system or app audio ("Others"), Murmur's own sounds left out                               | WASAPI loopback, optional call process trees                        | Yes, differs: before Windows 10 build 20348 Murmur's own sounds reach the track (row 21)                                                                            |
 | 4   | Capture mode: both, system only, microphone only                                                  | The same setting                                                    | Yes                                                                                                                                                                 |
 | 5   | Dropped-audio warning, low disk, 3 h cap, crash recovery, sleep notice, keep-awake                | The same code; keep-awake through `SetThreadExecutionState`         | Yes (a closed lid still sleeps the PC, as on the Mac)                                                                                                               |
 | 6   | Transcript through Codex, offline fallback to the local model                                     | The same code; the fallback uses the CPU model                      | Yes                                                                                                                                                                 |
@@ -36,6 +36,12 @@ Status: `Yes` is built, tested and reachable from the UI. `Yes, differs` names t
 | 22  | Delete moves the meeting to the Trash, with its notes as Markdown                                 | The Recycle Bin through `SHFileOperationW`                          | Yes, differs: if Windows cannot recycle the folder it asks before erasing it, and Murmur keeps the meeting when the answer is no (see "Delete and the Recycle Bin") |
 | 23  | The "Me" track records the input the call app uses (headset, AirPods…), Settings choice respected | WASAPI sessions of the capture endpoints, mapped to the call app    | Yes, differs: see "Call microphone on Windows" below                                                                                                                |
 | 24  | Calendar titles and invitee spelling with opt-in EventKit access                                  | No EventKit on Windows                                              | Not available                                                                                                                                                       |
+
+With **Call app only**, each selected app has a WASAPI process loopback
+including its child processes. Browser audio includes every tab. Simultaneous
+calls share one timeline. If no eligible process can be captured at the start,
+Murmur logs the fallback and records all apps. Later silence does not broaden
+the recording. Windows versions before build 20348 support only all-app capture.
 
 ## Evidence per row
 
@@ -145,7 +151,7 @@ fakes. `analysis_cpp.rs` holds the models, the cancel token, a `catch_unwind`
 around them and a time limit that grows with the audio.
 
 **The speaker pipeline** (`meetings/diarize/`). `main` runs the offline
-diarization of FluidAudio 0.17.7 (Apache-2.0) in the Swift helper, through Core
+diarization of FluidAudio 0.18.7 (Apache-2.0) in the Swift helper, through Core
 ML. Windows runs the same pipeline, re-implemented in Rust from that source,
 with the same weights and the same values (`config.rs` names each one with its
 line in `OfflineDiarizerTypes.swift`; none is tuned):
@@ -160,6 +166,12 @@ line in `OfflineDiarizerTypes.swift`; none is tuned):
 | VBx, Fa 0.07, Fb 0.8, 20 iterations, tolerance 1e-4                | `vbx`          | `Clustering.community`, `VBx.community`                                                                                                                                          |
 | Centroids, constrained assignment                                  | `assign`       | two local speakers of a window never share a cluster                                                                                                                             |
 | Votes per frame, one speaker at a time, gaps under 0.1 s closed    | `reconstruct`  | `PostProcessing.community`                                                                                                                                                       |
+
+Both implementations use exclusive segments. The Mac helper requests them
+explicitly. Clustering cuts each subtree at its highest merge distance. VBx
+receives features already scaled by the PLDA transform. Training prefers
+finite embeddings with at least 20% solo speech. If fewer than two qualify,
+all finite embeddings train the clusters. Assignment still covers every speaker.
 
 The number of speakers is whatever the clustering finds: the 3 of the model
 are the local speakers of one window, not a cap. There is no maximum anywhere

@@ -48,6 +48,7 @@ export const RESPONSES: Record<string, unknown> = {
   change_meeting_call_prompt_setting: null,
   change_meeting_on_device_setting: null,
   change_meeting_capture_mode_setting: null,
+  change_meeting_call_audio_only_setting: null,
   get_meetings_storage: {
     audio_bytes: meetingsStorageBytes,
     set_aside_bytes: setAsideBytes,

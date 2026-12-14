@@ -478,6 +478,31 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           />
         </SettingContainer>
         {!isWindows && <MeetingCalendar />}
+        {systemAudioAvailable && (
+          <SettingContainer
+            title={t("meetings.audioScope.title")}
+            description={t("meetings.audioScope.description")}
+            grouped
+          >
+            <Dropdown
+              options={[
+                { value: "all", label: t("meetings.audioScope.all") },
+                { value: "call", label: t("meetings.audioScope.call") },
+              ]}
+              selectedValue={
+                getSetting("meeting_call_audio_only") ? "call" : "all"
+              }
+              onSelect={(value) =>
+                updateSetting("meeting_call_audio_only", value === "call")
+              }
+              disabled={
+                recording ||
+                captureMode === "mic_only" ||
+                isUpdating("meeting_call_audio_only")
+              }
+            />
+          </SettingContainer>
+        )}
         {(systemAudioAvailable || isWindows) && (
           <SettingContainer
             title={t("meetings.permission.title")}

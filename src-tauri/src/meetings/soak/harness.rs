@@ -83,6 +83,7 @@ impl CaptureBackend for PushedAudio {
         &self,
         dir: &Path,
         origin: Instant,
+        _: Option<crate::meetings::calls::CallApp>,
     ) -> Result<Box<dyn coordinator::Track>, String> {
         self.start(Source::System, SYSTEM_TRACK, dir, origin)
     }

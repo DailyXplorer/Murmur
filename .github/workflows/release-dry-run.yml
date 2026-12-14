@@ -65,6 +65,7 @@ jobs:
 
       # The key lives in the runner temp folder and is never uploaded. The
       # build also takes the test updater config, so its merge is exercised.
+      # Use the same app-only Cargo override as the Windows smoke build.
       - name: Build and sign the installer with a throw-away key
         shell: bash
         run: |
@@ -75,7 +76,8 @@ jobs:
           export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=x
           bun run tauri build --target x86_64-pc-windows-msvc --bundles nsis \
             --config src-tauri/updater-artifacts.conf.json \
-            --config src-tauri/updater-test.conf.json
+            --config src-tauri/updater-test.conf.json \
+            -- --config profile.release.package.murmur.opt-level=1
           version=$(jq -r .version src-tauri/tauri.conf.json)
           name="Murmur_${version}_x64-setup.exe"
           dir=src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
@@ -92,6 +94,7 @@ jobs:
           ./.github/scripts/windows-smoke.ps1
           -Installer (Get-ChildItem dry-run -Filter *-setup.exe | Select-Object -First 1).FullName
           -OutputDir "$env:RUNNER_TEMP/smoke"
+          -SettleSeconds 5
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

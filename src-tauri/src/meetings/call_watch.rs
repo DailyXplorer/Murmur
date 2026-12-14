@@ -48,7 +48,7 @@ extern "C" {
 
 /// The processes other than Murmur using the microphone, or `None` where
 /// the system does not tell.
-fn mic_users() -> Option<Vec<MicUser>> {
+pub(super) fn mic_users() -> Option<Vec<MicUser>> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         let mut buffer = vec![0u8; 4096];
@@ -175,7 +175,7 @@ fn tick(app: &AppHandle, seen: &mut Vec<String>, browser_calls: &mut BTreeMap<Br
 /// The meeting `browser` shows, read through Accessibility from the titles
 /// of its windows or the address of its front page. Nothing is logged.
 #[cfg(target_os = "macos")]
-fn browser_call(browser: Browser) -> Option<CallApp> {
+pub(super) fn browser_call(browser: Browser) -> Option<CallApp> {
     let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
     workspace.runningApplications().iter().find_map(|running| {
         let bundle_id = running.bundleIdentifier()?.to_string();
@@ -195,7 +195,7 @@ fn browser_call(browser: Browser) -> Option<CallApp> {
 /// The meeting `browser` shows on Windows: a window title, or now and then
 /// the address bar. The reader remembers when it last read each address.
 #[cfg(target_os = "windows")]
-fn browser_call(browser: Browser) -> Option<CallApp> {
+pub(super) fn browser_call(browser: Browser) -> Option<CallApp> {
     static PAGES: Lazy<Mutex<call_probe_windows::PageReader>> = Lazy::new(Mutex::default);
     PAGES
         .lock()

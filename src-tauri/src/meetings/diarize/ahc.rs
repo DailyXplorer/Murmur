@@ -1,6 +1,6 @@
 //! Agglomerative clustering of the speaker embeddings, the first clustering
-//! stage. Ported from `AHCClustering.swift` (FluidAudio 0.17.7, revision
-//! 503b4bd1): L2-normalise, centroid linkage on the Euclidean distance, cut the
+//! stage. Ported from `AHCClustering.swift` (FluidAudio 0.18.7, revision
+//! a4a26795): L2-normalise, centroid linkage on the Euclidean distance, cut the
 //! dendrogram at a distance, number the clusters in order of first appearance.
 //!
 //! The Swift calls `fastcluster_compute_centroid_linkage` (`AHCClustering.swift`
@@ -264,10 +264,9 @@ fn centroid_linkage(data: Vec<f64>, count: usize, dimension: usize) -> Vec<Merge
     merges
 }
 
-/// `assignmentsFromDendrogram`, lines 124 to 197. From the root down: a node at
-/// or below the cut distance takes all its leaves as one cluster, whatever its
-/// parts were (so an inversion, a parent closer than a child, is cut at the
-/// parent); a node above it hands over to its two children.
+/// A centroid can be closer to a neighbour than its own children were to
+/// each other. Cut on the largest distance in the subtree so an inversion
+/// never joins a pair above the threshold (FluidAudio #1224).
 fn assignments_from_dendrogram(merges: &[Merge], count: usize, threshold: f64) -> Vec<usize> {
     if count == 0 {
         return Vec::new();
@@ -279,6 +278,15 @@ fn assignments_from_dendrogram(merges: &[Merge], count: usize, threshold: f64) -
         return (0..count).collect();
     }
 
+    let mut heights = vec![0.0_f64; count];
+    for merge in merges {
+        heights.push(
+            merge
+                .distance
+                .max(heights[merge.left])
+                .max(heights[merge.right]),
+        );
+    }
     let mut assignments: Vec<Option<usize>> = vec![None; count];
     let mut stack: Vec<usize> = vec![count + merges.len() - 1];
     let mut next_label: usize = 0;
@@ -292,7 +300,7 @@ fn assignments_from_dendrogram(merges: &[Merge], count: usize, threshold: f64) -
             continue;
         }
         let merge = merges[node - count];
-        if merge.distance <= threshold {
+        if heights[node] <= threshold {
             let label = next_label;
             next_label += 1;
             let mut queue: Vec<usize> = vec![node];
@@ -415,16 +423,16 @@ mod tests {
     }
 
     #[test]
-    fn an_inversion_is_cut_at_the_parent() {
+    fn an_inversion_keeps_the_larger_distance_of_its_children() {
         // Three unit vectors 120 degrees apart are 3^0.5 = 1.732 from each
         // other. Any two merge at 1.732 and their mean, at (0.25, 0.433) for
         // 0 and 120 degrees, is 1.5 from the third: the root is closer than its
-        // child. The Swift cut (lines 168 to 182) takes the whole tree as one
-        // cluster at 1.6, where a "largest distance below" rule gives three.
+        // child. Only a cut above both distances can join these three.
         let points: Vec<Vec<f64>> = (0..3)
             .map(|k| point(k as f64 * 2.0 * std::f64::consts::PI / 3.0))
             .collect();
-        assert_eq!(cluster(&points, 1.6), vec![0, 0, 0]);
+        assert_eq!(cluster(&points, 1.6), vec![0, 1, 2]);
+        assert_eq!(cluster(&points, 1.8), vec![0, 0, 0]);
         assert_eq!(cluster(&points, 1.4), vec![0, 1, 2]);
     }
 

@@ -263,9 +263,11 @@ impl MeetingsManager {
         if !settings.meetings_enabled {
             return Err("Meetings are turned off".to_string());
         }
-        let id = coordinator
-            .start(settings.meeting_capture_mode)
-            .map_err(|error| error.to_string())?;
+        let id = match call {
+            Some(app) => coordinator.start_for_call(settings.meeting_capture_mode, Some(app)),
+            None => coordinator.start(settings.meeting_capture_mode),
+        }
+        .map_err(|error| error.to_string())?;
         // Never keep media paused or lowered once a meeting recording starts.
         if let Some(audio) = self
             .app

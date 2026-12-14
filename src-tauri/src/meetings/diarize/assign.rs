@@ -1,10 +1,10 @@
 //! From the embeddings of a track to a speaker cluster for each local speaker of
 //! each window: the clustering glue of `OfflineDiarizerManager.cluster`
-//! (FluidAudio 0.17.7, revision 503b4bd1, `OfflineDiarizerManager.swift` lines
+//! (FluidAudio 0.18.7, revision a4a26795, `OfflineDiarizerManager.swift` lines
 //! 335 to 423) and the helpers it calls, with the default configuration
 //! (`Clustering.community`: no speaker count given, constrained assignment on).
 //!
-//! The steps: pick the training embeddings (the finite ones), cluster them with
+//! The steps: pick the training embeddings (clean speech when available), cluster them with
 //! `ahc` then `vbx`, take one centroid per cluster VBx kept, give EVERY
 //! embedding the centroid that suits it best while two local speakers of one
 //! window never share a centroid, and lay the result out as one row per window.
@@ -56,7 +56,7 @@ pub struct Clustered {
 /// `noSpeechDetected` (line 348): the caller answers "no turns" for it. An
 /// embedding of another size than the model's is also `Invalid`. Embeddings
 /// with a non-finite value are left out of the training set but still get a
-/// cluster (lines 632 to 652); if every one has such a value they all train.
+/// cluster. If every embedding is non-finite, the Swift fallback uses them all.
 ///
 /// Memory grows with the number of embeddings, about 6 KB each: the `f64`
 /// copies of the 256 and 128 values, and one centroid each inside `ahc`.
@@ -122,19 +122,25 @@ pub fn cluster_embeddings(
     })
 }
 
-/// `selectTrainingEmbeddings`, lines 632 to 652: the indices of the embeddings
-/// with only finite values, or all of them when there is none.
+/// A short clip can have just one clean embedding. Forcing it to be the
+/// only centroid would collapse all speakers into one (FluidAudio #1252).
 fn select_training_embeddings(embeddings: &[TimedEmbedding]) -> Vec<usize> {
-    let selected: Vec<usize> = embeddings
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.embedding256.iter().all(|x| x.is_finite()))
-        .map(|(index, _)| index)
-        .collect();
-    if selected.is_empty() {
+    let mut finite = Vec::new();
+    let mut clean = Vec::new();
+    for (index, embedding) in embeddings.iter().enumerate() {
+        if embedding.embedding256.iter().all(|v| v.is_finite()) {
+            finite.push(index);
+            if embedding.clean_speech {
+                clean.push(index);
+            }
+        }
+    }
+    if clean.len() >= 2 {
+        clean
+    } else if finite.is_empty() {
         (0..embeddings.len()).collect()
     } else {
-        selected
+        finite
     }
 }
 

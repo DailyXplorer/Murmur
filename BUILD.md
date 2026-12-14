@@ -199,14 +199,16 @@ run started on.
    in user terms: what a PC gets, that it is a beta, and that the installer has
    no Windows certificate. Merge it.
 2. Run the workflow with `channel` `stable`. `validate-release-source` pins
-   `main` and checks the version, `create-release` makes the draft `v<version>`,
-   `publish-tauri` (the two Mac builds, unchanged) and `publish-windows`
-   (`build-windows.yml`) run in parallel, then `publish-release` runs.
+   `main` and checks the version. For a Windows release it also checks that
+   the public `windows-beta` feed is reachable. `create-release` makes the draft
+   `v<version>`. Both Mac builds and the Windows build run in parallel.
 3. `publish-release` builds one `latest.json`, downloads the assets it points
    at and checks every signature against the updater `pubkey` while the release
-   is still a draft. It publishes the draft as Latest, checks the public
-   `releases/latest/download/latest.json`, points the legacy `windows-beta`
-   feed at the same Windows installer and checks that feed too.
+   is still a draft. For Windows it downloads the previous feed through the
+   release API and saves it for rollback. It publishes the draft as Latest
+   and checks the public `releases/latest/download/latest.json`. It then
+   points the legacy `windows-beta` feed at the same Windows installer and
+   checks that feed too.
 
 **Test channel.** `channel` `test` needs the version `x.y.z-test.N` in the five
 version files (the release notes are those of `x.y.z`). The Mac and Windows
@@ -288,13 +290,21 @@ The Windows jobs that compile the crate for tests share one cache,
 `windows-dev`, which only the `rust` job of `windows.yml` saves (on `main`);
 `cpu-model`, `meetings-audio` and the `meetings windows` jobs restore it.
 Clippy has its own, `windows-clippy` (check artifacts are not test artifacts),
-saved by the `clippy` job on `main`. The installer builds in the release profile with its own `windows-release` cache,
-which `release dry run` reads.
+saved by the `clippy` job on `main`. The installer has its own `windows-release`
+cache, which `release dry run` reads.
 
-A run on `main` is never cancelled by the next push (`cancel-in-progress` is
-true only for pull requests in `windows.yml`, `test.yml` and `local-engine.yml`):
-the run that saves the cache must finish, or two merges in a row leave `main`
-without a fresh cache. The newer push waits for it.
+Both CI installers use the release profile with `opt-level=1` for the
+`murmur` package only. This reduces the time spent optimizing the app while
+keeping the cached dependencies, link-time optimization and the Windows GUI
+subsystem. The override goes to Cargo after Tauri's `--` separator.
+`build-windows.yml` builds the installers for distribution from scratch
+with the unmodified release profile.
+
+On `main`, `windows.yml` and `test.yml` group pushes by commit. Two merges
+can run together and finish their cache saves. This can use more runners
+during a burst of merges. `local-engine.yml` still queues pushes by branch.
+All three workflows cancel superseded runs of the same pull request.
+Releases still run one at a time because they update the same feeds.
 
 `cache-on-failure: true` keeps a cache from a main run whose tests failed, so a
 flaky test does not discard a compile of 10 minutes or more. A workflow that
@@ -324,6 +334,12 @@ after them. The two-minute proof that nextest terminates a hung test
 a pull request that changes `nextest.toml`, that script or the workflow; other
 pull requests skip it.
 
+On each launch the Windows smoke test waits up to 60 seconds for a new
+`Setup complete` log entry, the main window, and the settings file. It then
+watches the app for another 5 seconds in CI and the release dry run, or 20
+seconds in the signed release. The log reports the time to readiness in
+milliseconds.
+
 ### Playwright workflow
 
 `playwright.yml` runs the UI suite in four shards (`--shard=i/4`, one runner
@@ -340,11 +356,27 @@ number of workers.
 
 ### macOS test job and the main build
 
-In `test.yml` the icon check and the icon generator's test run after
-`cargo nextest run`, not before: `cargo test` builds the examples too, so they
-reuse that build instead of compiling the crate a second time (a 200 s step).
+In `test.yml`, the Linux `audit` job checks `src-tauri/Cargo.lock` with
+`cargo audit` in parallel with the macOS tests. The installer verifies
+the checksum of the pinned binary. Both jobs must pass for the workflow
+to succeed.
+
+On macOS, `cargo nextest run --locked --profile ci --all-targets` runs the
+example tests alongside the application tests. In `generate_macos_icons`,
+`generated_icons_are_current` runs the generator with `--check` and compares
+all six outputs. This keeps the comparison and the eight generator unit
+tests in one build. A separate Cargo invocation rebuilt Murmur.
 The meetings helper's SwiftPM `.build` directory is cached with the Rust
 cache (`cache-directories`, as in `build.yml`), so only `main` saves it.
+
+For the three-hour meeting test, run
+`gh workflow run test.yml --ref <branch> -f meetings_soak=true` on a branch
+with the input. This adds the soak after the usual checks and uploads
+`macos-meetings-soak` when the test writes its report, even if a threshold
+fails. One soak at a time gets a Mac across all branches. Further requests
+wait in the `macos-meetings-soak` concurrency group (`queue: max`). Ordinary
+tests and releases can use the other Macs. A custom workflow that runs the
+same soak should use that group and queue too.
 
 `main-build.yml` (Main Branch Build) is no longer started by a push to `main`:
 it runs nightly (03:47 UTC) and by hand, and still makes the unsigned

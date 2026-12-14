@@ -1,6 +1,6 @@
 //! Speaker diarization with pyannote Community-1, for the platforms that have
 //! no meetings helper (Windows). The Mac runs the offline pipeline of
-//! FluidAudio 0.17.7 (Apache-2.0) through Core ML; this is the same pipeline in
+//! FluidAudio 0.18.7 (Apache-2.0) through Core ML; this is the same pipeline in
 //! plain Rust with the same weights and parameters (`config`), where ONNX
 //! Runtime runs only the two neural networks (`pyannote`):
 //!

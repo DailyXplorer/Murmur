@@ -41,7 +41,12 @@ pub trait Track: Send {
 pub trait CaptureBackend: Send {
     fn system_audio(&self) -> SystemAudioSupport;
     fn start_mic(&self, dir: &Path, origin: Instant) -> Result<Box<dyn Track>, String>;
-    fn start_system(&self, dir: &Path, origin: Instant) -> Result<Box<dyn Track>, String>;
+    fn start_system(
+        &self,
+        dir: &Path,
+        origin: Instant,
+        call: Option<super::calls::CallApp>,
+    ) -> Result<Box<dyn Track>, String>;
     /// Bytes free for new files on the volume of `dir`, when it can be read.
     fn free_bytes(&self, dir: &Path) -> Option<u64>;
     /// macOS refuses Murmur the microphone, which then gives only silence.
@@ -246,6 +251,14 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
     }
 
     pub fn start(&mut self, mode: MeetingCaptureMode) -> Result<i64, MeetingError> {
+        self.start_for_call(mode, None)
+    }
+
+    pub(super) fn start_for_call(
+        &mut self,
+        mode: MeetingCaptureMode,
+        call: Option<super::calls::CallApp>,
+    ) -> Result<i64, MeetingError> {
         if self.active.is_some() {
             return Err(MeetingError::AlreadyRecording);
         }
@@ -293,7 +306,7 @@ impl<B: CaptureBackend, N: Notifier, C: Clock> Coordinator<B, N, C> {
             self.backend.start_mic(&dir, origin)
         });
         let system = open(Source::System, want_system, &|| {
-            self.backend.start_system(&dir, origin)
+            self.backend.start_system(&dir, origin, call)
         });
 
         let Some(recorded) = MeetingTracks::from_parts(mic, system) else {

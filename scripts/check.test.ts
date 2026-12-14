@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ciSteps, clippyStep, ignoredAdvisories } from "./check.ts";
 
 assert.deepEqual(
@@ -46,5 +47,74 @@ assert.deepEqual(clippy.args, [
   "-D",
   "warnings",
 ]);
+
+// A dependency advisory must be visible even when the native build fails.
+type TestStep = {
+  run?: string;
+  "working-directory"?: string;
+  if?: string;
+  "continue-on-error"?: boolean;
+};
+const { jobs, on, concurrency } = Bun.YAML.parse(
+  readFileSync(
+    new URL("../.github/workflows/test.yml", import.meta.url),
+    "utf8",
+  ),
+) as {
+  on: {
+    workflow_dispatch: {
+      inputs: { meetings_soak: { type: string; default: boolean } };
+    };
+  };
+  concurrency: { group: string };
+  jobs: {
+    audit?: TestStep & { needs?: unknown; steps: TestStep[] };
+    "rust-tests": {
+      concurrency: { group: string; queue: string };
+      steps: TestStep[];
+    };
+  };
+};
+const audit = jobs.audit;
+assert.ok(audit && !audit.needs && !audit.if && !audit["continue-on-error"]);
+assert.ok(
+  audit.steps.some(
+    (step) =>
+      step.run === "cargo audit" &&
+      step["working-directory"] === "src-tauri" &&
+      !step.if &&
+      !step["continue-on-error"],
+  ),
+  "audit the application lockfile on every test run",
+);
+
+const mac = jobs["rust-tests"];
+// Without --all-targets, nextest compiles the examples but misses the icon
+// comparison and all of the generator's unit tests.
+assert.ok(
+  mac.steps.some(
+    (step) =>
+      step.run === "cargo nextest run --locked --profile ci --all-targets" &&
+      !step.if &&
+      !step["continue-on-error"],
+  ),
+);
+
+// GitHub normally replaces the pending run when a third request arrives.
+// Soaks must queue across branches without serializing normal PRs.
+assert.match(concurrency.group, /inputs\.meetings_soak && github\.run_id/);
+assert.match(
+  mac.concurrency.group,
+  /inputs\.meetings_soak && 'macos-meetings-soak' \|\| format\('[^']+\{0\}', github\.run_id\)/,
+);
+assert.equal(mac.concurrency.queue, "max");
+const input = on.workflow_dispatch.inputs.meetings_soak;
+assert.equal(input.type, "boolean");
+assert.equal(input.default, false);
+const soak = mac.steps.find((step) =>
+  step.run?.includes("meetings::soak::meetings_soak"),
+);
+assert.equal(soak?.if, "inputs.meetings_soak");
+assert.ok(!soak?.["continue-on-error"]);
 
 console.log("check contract passed");
