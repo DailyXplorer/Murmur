@@ -10,6 +10,19 @@ default-run = "murmur"
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.
 
+# The meeting soak encodes both tracks while the speech models run. Its
+# local server decodes every upload to check the samples on retry. Optimize
+# those codecs so debug builds don't starve the helper on small runners.
+# Tests inherit dev, including its debug assertions and overflow checks.
+[profile.dev.package.flacenc]
+opt-level = 3
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+
+[profile.dev.package.symphonia-core]
+opt-level = 3
+
 [[bin]]
 name = "murmur"
 path = "src/main.rs"
