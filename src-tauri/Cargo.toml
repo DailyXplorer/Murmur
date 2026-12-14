@@ -146,8 +146,8 @@ windows-core = "0.101.0"
 # switch, and which apps hold the microphone for the call prompt.
 winreg = "0.56"
 
-# Parakeet on the CPU of Intel Macs and Windows; Apple silicon runs it in the
-# meetings helper. Pinned: the crate is young, and upgrades are deliberate.
+# GGUF speech models on Intel Macs and Windows. Apple silicon runs Core ML
+# in the meetings helper. Upgrade the CPU bindings deliberately.
 [target.'cfg(target_arch = "x86_64")'.dependencies]
 transcribe-cpp = { version = "=0.6.0", default-features = false }
 

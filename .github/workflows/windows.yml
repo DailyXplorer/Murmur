@@ -159,7 +159,7 @@ jobs:
 
   # The real GGUF model, loaded and mapped by transcribe.cpp: hears spoken
   # clips, and deleting the models releases it. A job of its own, so a cache
-  # miss (739 MB) costs only this job.
+  # miss (561 MB) costs only this job.
   cpu-model:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -188,7 +188,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/models
-          key: windows-parakeet-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
+          key: windows-speech-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
 
       - name: Download the model
         working-directory: src-tauri

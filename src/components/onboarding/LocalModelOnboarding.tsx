@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { localLanguageCount } from "@/hooks/useLocalModel";
 import type { Engine, LocalModelStatus } from "@/bindings";
 import { formatSize } from "@/lib/meetings/format";
 import { Button } from "../ui/Button";
@@ -53,7 +54,9 @@ const LocalModelOnboarding: React.FC<LocalModelOnboardingProps> = ({
                 })}
           </p>
           <p className="mt-2 text-pretty text-sm text-text/60">
-            {t("onboarding.model.languages")}
+            {t("onboarding.model.languages", {
+              languages: localLanguageCount(status),
+            })}
           </p>
         </div>
         <div className="flex flex-col items-center gap-2">

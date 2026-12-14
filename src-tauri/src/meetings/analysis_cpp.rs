@@ -1,5 +1,5 @@
 //! Windows: the words of a meeting with their times, and who spoke when, from
-//! models on the CPU inside the app: Parakeet Ultra (transcribe.cpp) for the
+//! models on the CPU inside the app: the local recognizer (transcribe.cpp) for the
 //! words, pyannote Community-1 (ONNX Runtime, `diarize/`) for the voices, any
 //! number of them. There is no helper process here, so a crash in native code
 //! is answered with `catch_unwind`, a time limit scaled to the audio, and a
@@ -12,9 +12,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use transcribe_cpp::{
-    CancelToken, Error, ErrorKind, Model, RunOptions, Session, SessionOptions, TimestampKind,
-};
+use transcribe_cpp::{CancelToken, Error, ErrorKind, Model, Session, SessionOptions};
 
 use super::analysis::{Analysis, AnalysisRequest, AnalyzeFuture, Analyzer, AnalyzerOutcome};
 use super::analysis_local::{self as local, Diarizer, Failure, Heard, Recognizer, Run, TrackAudio};
@@ -26,7 +24,7 @@ use super::protocol::{ErrorCode, Message, Phase};
 use super::store::SpeakerAnalysis;
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
 use crate::audio_toolkit::pauses::{is_silent, speech_pieces};
-use crate::engine::local::cpu::load_model;
+use crate::engine::local::cpu::{load_model, run_options};
 use crate::engine::local::MAX_PIECE;
 use crate::ProcessingOperation;
 
@@ -200,7 +198,7 @@ fn run_models(
     analysis: &mut Analysis,
     speech_model_missing: &mut bool,
 ) -> Ended {
-    let model = match load_model(dir) {
+    let (model, asr) = match load_model(dir) {
         Ok(model) => model,
         Err(error) => {
             let kind = error.downcast_ref::<Error>().map(Error::kind);
@@ -218,7 +216,7 @@ fn run_models(
             return Ended::Crashed;
         }
     };
-    let mut recognizer = match Parakeet::new(&model, stop) {
+    let mut recognizer = match CpuRecognizer::new(&model, stop, asr.is_nano()) {
         Ok(recognizer) => recognizer,
         Err(error) => {
             log::error!(
@@ -283,28 +281,26 @@ fn failure(error: &Error) -> Failure {
     }
 }
 
-/// Parakeet Ultra, asked for the time of every word.
-struct Parakeet {
+/// The local recognizer, asked for the time of every word.
+struct CpuRecognizer {
+    nano: bool,
     session: Session,
 }
 
-impl Parakeet {
-    fn new(model: &Model, stop: &CancelToken) -> transcribe_cpp::Result<Self> {
+impl CpuRecognizer {
+    fn new(model: &Model, stop: &CancelToken, nano: bool) -> transcribe_cpp::Result<Self> {
         let mut session = model.session_with(&SessionOptions {
             n_threads: threads(),
             ..SessionOptions::default()
         })?;
         session.set_cancel_token(stop);
-        Ok(Self { session })
+        Ok(Self { session, nano })
     }
 }
 
-impl Recognizer for Parakeet {
+impl Recognizer for CpuRecognizer {
     fn hear(&mut self, piece: &[f32]) -> Result<Vec<Heard>, Failure> {
-        let options = RunOptions {
-            timestamps: TimestampKind::Word,
-            ..RunOptions::default()
-        };
+        let options = run_options(self.nano, None, true);
         let transcript = match self.session.run(piece, &options) {
             Ok(transcript) => transcript,
             Err(error) => match (error.kind(), error.partial()) {

@@ -1,7 +1,7 @@
 name: "local engine"
 # Intel Macs transcribe on the CPU with transcribe.cpp. The arm64 runner
 # builds the x86_64 test binary, which runs under Rosetta, downloads the
-# GGUF model with Murmur's own downloader (739 MB, cached) and checks the
+# GGUF model with Murmur's own downloader (528 MB, cached) and checks the
 # words of a French and an English clip. Apple silicon's engine is checked
 # by the meetings helper nightly.
 on:
@@ -54,7 +54,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/models
-          key: parakeet-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
+          key: speech-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
 
       - name: Download the model
         working-directory: src-tauri

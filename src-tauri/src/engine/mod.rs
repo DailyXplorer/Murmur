@@ -1,9 +1,9 @@
-//! Which engine transcribes a dictation: Parakeet on this Mac or Codex in the
+//! Which engine transcribes a dictation: the on-device model or Codex in the
 //! cloud. `route` decides before any audio is sent, and `reroute` decides once
 //! after the chosen engine failed. Both are pure, so the whole table is tested.
 
+pub mod languages;
 pub mod local;
-pub mod parakeet_languages;
 
 use crate::transcription_error::{FailureKind, TranscriptionError};
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,7 @@ use std::future::Future;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Engine {
-    /// Parakeet Ultra on this Mac, what a new install starts with.
+    /// The on-device speech model, used by default on a new install.
     #[default]
     Local,
     /// Codex through the user's ChatGPT session.
@@ -47,7 +47,7 @@ pub enum FallbackReason {
     LocalPreparing,
     /// Local chosen: the local run failed.
     LocalFailed,
-    /// Local chosen: the dictation language is outside Parakeet's 25.
+    /// Local chosen: the dictation language is unsupported by the active model.
     LanguageNotSupported,
     /// Cloud chosen: ChatGPT refused for the account's usage limit.
     CloudLimitReached,
@@ -110,13 +110,14 @@ pub enum LocalReadiness {
 pub struct Conditions<'a> {
     pub model: LocalReadiness,
     pub signed_in: bool,
+    pub languages: languages::LocalLanguages,
     /// The dictation language setting, "auto" included.
     pub language: &'a str,
 }
 
 /// Where a dictation goes before any audio is sent. In Cloud mode nothing
 /// changes from a Codex-only Murmur. The language is judged from the setting
-/// only: Parakeet has no reliable signal that it does not know a language.
+/// only. Automatic detection does not reliably flag unsupported languages.
 pub fn route(choice: Engine, conditions: Conditions) -> Route {
     match choice {
         Engine::Cloud => Route::Run(EngineUsed {
@@ -128,7 +129,7 @@ pub fn route(choice: Engine, conditions: Conditions) -> Route {
                 engine: Engine::Local,
                 fallback: None,
             });
-            if !parakeet_languages::supports(conditions.language) {
+            if !conditions.languages.supports(conditions.language) {
                 return to_cloud(FallbackReason::LanguageNotSupported, conditions);
             }
             match conditions.model {
@@ -150,7 +151,7 @@ pub fn route(choice: Engine, conditions: Conditions) -> Route {
 /// handles cancellation before asking.
 pub fn reroute(failed: EngineUsed, kind: FailureKind, conditions: Conditions) -> Option<Route> {
     let local_can_serve = conditions.model != LocalReadiness::NotReady
-        && parakeet_languages::supports(conditions.language);
+        && conditions.languages.supports(conditions.language);
     match (failed.engine, failed.fallback) {
         (Engine::Local, None) => Some(to_cloud(FallbackReason::LocalFailed, conditions)),
         (Engine::Cloud, Some(FallbackReason::LocalPreparing)) => {
@@ -268,6 +269,7 @@ mod tests {
         Conditions {
             model,
             signed_in,
+            languages: languages::LocalLanguages::Parakeet,
             language,
         }
     }
@@ -290,6 +292,31 @@ mod tests {
         match route {
             Route::Run(used) => used,
             Route::Refuse(reason) => panic!("refused: {reason:?}"),
+        }
+    }
+
+    #[test]
+    fn nano_routes_new_languages_locally_and_never_retries_unsupported_ones() {
+        let nano = |signed_in, language| Conditions {
+            languages: languages::LocalLanguages::Nano,
+            ..when(READY, signed_in, language)
+        };
+        for code in ["ja", "zh-Hant", "ar", "fr"] {
+            assert_eq!(route(Engine::Local, nano(NO_ACCOUNT, code)), local(None));
+        }
+        for code in ["uk", "sv", "ru"] {
+            assert_eq!(
+                route(Engine::Local, nano(ACCOUNT, code)),
+                cloud(Some(LanguageNotSupported))
+            );
+            assert_eq!(
+                route(Engine::Local, nano(NO_ACCOUNT, code)),
+                Route::Refuse(LanguageNotSupported)
+            );
+            assert_eq!(
+                reroute(used(cloud(None)), FailureKind::Network, nano(ACCOUNT, code)),
+                None
+            );
         }
     }
 

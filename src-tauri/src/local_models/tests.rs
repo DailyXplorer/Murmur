@@ -951,3 +951,46 @@ fn a_delete_during_the_background_switch_cancels_it_and_deletes_everything() {
         assert_eq!(host.prepared.load(Ordering::SeqCst), 0);
     });
 }
+
+// The marker is the commit point. Simulate a failed fetch and a crash
+// after the new marker, before Windows releases a mapped Ultra file.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn ultra_stays_available_until_nano_is_ready_and_cleanup_retries_on_restart() {
+    if !manifest::uses_nano() {
+        return;
+    }
+    let fixture = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("models");
+    let ultra = path.join(manifest::ultra_folder());
+    std::fs::create_dir_all(&ultra).unwrap();
+    let marker = manifest::id(super::pinned::INTEL_13);
+    std::fs::write(path.join(READY_MARKER), marker).unwrap();
+    let host = Arc::new(FakeHost::default());
+    tauri::async_runtime::block_on(async {
+        let (base, _) = test_server::start(Arc::new(|_, _| Reply::NotFound)).await;
+        let old = models(&path, &fixture, &base, &host);
+        old.resume_on_launch(false);
+        old.fetched().await;
+        assert!(old.is_ready() && !old.status().cohere && ultra.is_dir());
+        assert_eq!(asr_in_use(&path), Asr::LegacyUltra);
+        // A write failure must preserve the marker. A partial file left
+        // by a crash must not prevent the next launch from finishing.
+        let staged = path.join(".murmur-ready.part");
+        std::fs::create_dir(&staged).unwrap();
+        assert!(old.publish_ready().is_err());
+        assert_eq!(asr_in_use(&path), Asr::LegacyUltra);
+        std::fs::remove_dir(&staged).unwrap();
+        std::fs::write(staged, "incomplete").unwrap();
+        let (base, _) = test_server::start(fixture.serving()).await;
+        let retry = models(&path, &fixture, &base, &host);
+        retry.resume_on_launch(false);
+        retry.fetched().await;
+        assert!(retry.status().cohere && !ultra.exists());
+        std::fs::create_dir_all(&ultra).unwrap();
+        let recovered = models_after_restart(&path, &fixture, &host);
+        recovered.resume_on_launch(false);
+        assert!(recovered.is_ready() && !ultra.exists());
+    });
+}

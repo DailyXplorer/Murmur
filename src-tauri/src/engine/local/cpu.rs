@@ -1,16 +1,14 @@
-//! Intel Macs: the GGUF model (8-bit) through transcribe.cpp, on the CPU in
-//! the app. Forced to the CPU: Intel Macs have no GPU it can use.
-//! Keep the existing decoding settings until custom vocabulary has been
-//! evaluated on the CPU backend.
-//! The language is not passed either, and a dictation's pieces get no word
-//! times back, so a piece is never transcribed a second time. A live meeting
-//! piece does ask for them (`transcribe_words`), on Windows.
+//! Intel Macs and Windows run an 8-bit GGUF file on the CPU. During a
+//! background upgrade both the decoder options and the supported languages
+//! must follow the file that actually opened, even if the marker just changed.
 
+use crate::local_models::{asr_in_use, manifest::Asr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use transcribe_cpp::{
     Backend, CancelToken, ErrorKind, Model, ModelOptions, RunOptions, Session, TimestampKind,
+    TranscriptStyle,
 };
 
 use super::boost::BoostTerms;
@@ -27,11 +25,13 @@ impl Runtime for CpuRuntime {
         let models = self.models.clone();
         Box::pin(async move {
             let model = tokio::task::spawn_blocking(move || -> anyhow::Result<CpuModel> {
-                let model = load_model(&models)?;
+                let (model, asr) = load_model(&models)?;
                 let mut session = model.session()?;
                 let cancel = CancelToken::new();
                 session.set_cancel_token(&cancel);
                 Ok(CpuModel {
+                    models,
+                    asr,
                     session: Arc::new(Mutex::new(session)),
                     cancel,
                 })
@@ -43,7 +43,27 @@ impl Runtime for CpuRuntime {
 }
 
 /// The speech model the models folder names, loaded on the CPU. Blocking.
-pub(crate) fn load_model(models: &Path) -> anyhow::Result<Model> {
+pub(crate) fn load_model(models: &Path) -> anyhow::Result<(Model, Asr)> {
+    let asr = asr_in_use(models);
+    match open_model(models, asr) {
+        Ok(model) => Ok((model, asr)),
+        // A successful upgrade can retire the file between selection and open.
+        Err(_) if asr_in_use(models) != asr => {
+            let new = asr_in_use(models);
+            Ok((open_model(models, new)?, new))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Probe the new file before publishing its marker. The normal load would
+/// still open the previous recognizer at this point.
+pub(crate) fn prepare_current(models: &Path) -> anyhow::Result<()> {
+    open_model(models, Asr::Current)?.session()?;
+    Ok(())
+}
+
+fn open_model(models: &Path, asr: Asr) -> anyhow::Result<Model> {
     #[cfg(target_os = "windows")]
     load_cpu_modules()?;
     let options = ModelOptions {
@@ -54,18 +74,24 @@ pub(crate) fn load_model(models: &Path) -> anyhow::Result<Model> {
         no_mmap: false,
         metadata_only: false,
     };
-    let asr = crate::local_models::asr_in_use(models);
-    Ok(
-        match Model::load_with(models.join(asr.gguf_path()), &options) {
-            // The switch to the current model deleted the previous
-            // one between the choice and the open.
-            Err(_) if crate::local_models::asr_in_use(models) != asr => {
-                let asr = crate::local_models::asr_in_use(models);
-                Model::load_with(models.join(asr.gguf_path()), &options)?
-            }
-            loaded => loaded?,
-        },
-    )
+    Ok(Model::load_with(models.join(asr.gguf_path()), &options)?)
+}
+
+pub(crate) fn run_options(nano: bool, language: Option<&str>, meeting: bool) -> RunOptions {
+    let mut options = RunOptions::default();
+    if nano {
+        // Preserve spoken punctuation, line breaks and fillers for the text passes.
+        options.transcript_style = TranscriptStyle::Verbatim;
+        options.language = match language {
+            Some("zh-Hans" | "zh-Hant") => Some("zh".into()),
+            Some("auto") | None => None,
+            Some(code) => Some(code.into()),
+        };
+    }
+    if meeting || nano {
+        options.timestamps = TimestampKind::Word;
+    }
+    options
 }
 
 /// Windows ships the CPU code as one module per instruction set, beside the
@@ -81,6 +107,8 @@ pub(crate) fn load_cpu_modules() -> anyhow::Result<()> {
 }
 
 struct CpuModel {
+    models: PathBuf,
+    asr: Asr,
     /// Shared with the thread of a run, which may outlive an abandoned one.
     session: Arc<Mutex<Session>>,
     cancel: CancelToken,
@@ -173,17 +201,31 @@ impl CpuModel {
 }
 
 impl Loaded for CpuModel {
+    fn outdated(&self) -> bool {
+        // Session checks this between requests. A mapped old file may
+        // outlive the upgrade on Windows until the session releases it.
+        self.asr != Asr::Current && asr_in_use(&self.models) != self.asr
+    }
+
     fn transcribe<'a>(
         &'a mut self,
         samples: &'a [f32],
         _terms: &'a BoostTerms,
-        _language: Option<&'a str>,
+        language: Option<&'a str>,
     ) -> BoxFuture<'a, anyhow::Result<Heard>> {
+        let options = run_options(self.asr.is_nano(), language, false);
         let samples = samples.to_vec();
         self.run(false, move |session| {
+            let result = session.run(&samples, &options)?;
             Ok(Heard {
-                text: session.run(&samples, &RunOptions::default())?.text,
-                words: Vec::new(),
+                text: result.text,
+                // Gap detection needs seconds, not the live transcript's labels.
+                words: result
+                    .words
+                    .into_iter()
+                    .filter(|word| !word.text.trim().is_empty())
+                    .map(|w| w.t0_ms as f64 / 1000.0..w.t1_ms.max(w.t0_ms) as f64 / 1000.0)
+                    .collect(),
             })
         })
     }
@@ -193,11 +235,8 @@ impl Loaded for CpuModel {
         samples: &'a [f32],
     ) -> BoxFuture<'a, anyhow::Result<Vec<Word>>> {
         let samples = samples.to_vec();
+        let options = run_options(self.asr.is_nano(), None, true);
         self.run(true, move |session| {
-            let options = RunOptions {
-                timestamps: TimestampKind::Word,
-                ..RunOptions::default()
-            };
             let transcript = match session.run(&samples, &options) {
                 Ok(transcript) => transcript,
                 Err(error) => {
@@ -243,6 +282,27 @@ fn timed_words(words: impl IntoIterator<Item = (String, i64, i64)>) -> Vec<Word>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nano_uses_word_times_and_keeps_spoken_commands_in_every_language() {
+        for (code, expected) in [
+            (None, None),
+            (Some("auto"), None),
+            (Some("fr"), Some("fr")),
+            (Some("zh-Hant"), Some("zh")),
+            (Some("zh-Hans"), Some("zh")),
+        ] {
+            let options = run_options(true, code, false);
+            assert_eq!(options.language.as_deref(), expected);
+            assert_eq!(options.timestamps, TimestampKind::Word);
+            assert_eq!(options.transcript_style, TranscriptStyle::Verbatim);
+        }
+        assert_eq!(run_options(false, Some("fr"), false).language, None);
+        assert_eq!(
+            run_options(false, None, true).timestamps,
+            TimestampKind::Word
+        );
+    }
 
     #[test]
     fn live_words_are_trimmed_timed_in_seconds_and_never_end_before_they_start() {
@@ -300,8 +360,7 @@ mod tests {
                 .unwrap()
                 .text
                 .to_lowercase();
-            // transcribe.cpp drops the `<unk>` Parakeet Ultra writes
-            // (`keep_special_tags` is off), as `unknown` does on Apple silicon.
+            // Neither tokenizer should expose special tags in a dictation.
             assert!(!text.contains("<unk>"), "{text}");
             println!(
                 "{}: {:.1} s of audio in {:?}: {text}",

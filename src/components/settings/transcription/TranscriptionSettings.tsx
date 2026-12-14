@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { commands, type AnalysisSupport, type Engine } from "@/bindings";
 import { useCodexStatus } from "@/components/transcription/providerStatus";
-import { useLocalModel } from "@/hooks/useLocalModel";
+import { localLanguageCount, useLocalModel } from "@/hooks/useLocalModel";
 import { useSettings } from "@/hooks/useSettings";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { SettingsPage } from "../../ui/SettingsPage";
@@ -85,7 +85,9 @@ export const TranscriptionSettings: React.FC = () => {
             description={
               unsupported
                 ? t(`settings.transcription.engine.${unsupported}`)
-                : t("settings.transcription.engine.local.description")
+                : t("settings.transcription.engine.local.description", {
+                    languages: localLanguageCount(model),
+                  })
             }
             onSelect={(value) => void chooseEngine(value)}
           />

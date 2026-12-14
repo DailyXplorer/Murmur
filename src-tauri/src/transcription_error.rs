@@ -37,7 +37,7 @@ pub enum FailureKind {
     /// Local chosen with no ChatGPT account to take over: the local run failed.
     LocalFailed,
     /// Local chosen with no ChatGPT account to take over: the dictation
-    /// language is outside Parakeet's 25.
+    /// language is unsupported by the active model.
     LanguageNeedsCloud,
     Other,
 }

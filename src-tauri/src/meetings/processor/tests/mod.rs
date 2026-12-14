@@ -273,6 +273,7 @@ struct Harness {
     events: Arc<Events>,
     /// The language chosen in Settings.
     language: Option<&'static str>,
+    local_languages: crate::engine::languages::LocalLanguages,
     /// The custom words of Settings.
     vocabulary: Vec<String>,
     /// This Mac's model, when it is ready.
@@ -292,6 +293,7 @@ fn harness() -> Harness {
         root: dir.path().join("meetings"),
         events: Arc::default(),
         language: None,
+        local_languages: crate::engine::languages::LocalLanguages::Parakeet,
         vocabulary: Vec::new(),
         local: None,
         on_device: false,
@@ -357,6 +359,7 @@ impl Harness {
             },
             language: self.language.map(str::to_string),
             vocabulary: self.vocabulary.clone(),
+            local_languages: self.local_languages,
             calendar_allowed: Box::new(|| false),
             events: Arc::clone(&self.events) as Arc<dyn ProcessEvents>,
             compress_audio: self.compress_audio,

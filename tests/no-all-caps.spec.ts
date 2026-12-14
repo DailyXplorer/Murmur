@@ -48,6 +48,8 @@ const PROPER_PHRASES = [
   "MIT License",
   "ONNX Runtime",
   "Fluid Inference",
+  "Cohere Transcribe 2 Nano",
+  "Cohere Labs",
   "Parakeet Ultra",
   "Moondream",
   "Hugging Face",

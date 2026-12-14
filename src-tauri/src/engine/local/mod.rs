@@ -1,6 +1,6 @@
-//! Parakeet Ultra on this Mac. Apple silicon runs the Core ML models
-//! in the meetings helper (`fluid`), other Macs the GGUF model on the CPU in
-//! the app (`cpu`). Both get pieces short enough for one pass, cut at pauses.
+//! Apple silicon runs the Core ML models in the meetings helper (`fluid`).
+//! Windows and Intel Macs run a GGUF model in the app (`cpu`).
+//! Both get pieces short enough for one pass, cut at pauses.
 
 pub mod boost;
 #[cfg(target_arch = "x86_64")]

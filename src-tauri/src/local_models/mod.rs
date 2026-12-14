@@ -10,9 +10,8 @@
 //! the differing files are fetched again. An optional source (the CTC model
 //! that boosts custom words) is fetched once the others are ready, with a
 //! marker of its own, and never changes the state. Models ready with the
-//! previous speech model (`manifest::PREVIOUS`) stay ready and in use while
-//! the current one downloads beside them; once it is ready, the previous
-//! one's folder is deleted.
+//! previous speech model (v3 or Ultra) stay ready and in use until the
+//! replacement has been checked and prepared.
 
 mod app;
 pub mod download;
@@ -73,6 +72,8 @@ pub enum LocalModelState {
 #[derive(Serialize, Debug, Clone, PartialEq, Type, tauri_specta::Event)]
 pub struct LocalModelStatus {
     pub state: LocalModelState,
+    /// Which licence to show. During an upgrade the old marker wins.
+    pub cohere: bool,
     /// What the download takes on this Mac.
     pub size_bytes: u64,
     /// What a download that stopped, missing or failed, left on this Mac.
@@ -187,6 +188,7 @@ impl LocalModels {
             _ => 0,
         };
         LocalModelStatus {
+            cohere: manifest::uses_nano() && asr_in_use(&self.dir).is_nano(),
             state,
             size_bytes: manifest::total_bytes(self.sources),
             kept_bytes,
@@ -235,7 +237,7 @@ impl LocalModels {
     fn on_disk(&self) -> OnDisk {
         match std::fs::read_to_string(self.dir.join(READY_MARKER)) {
             Ok(id) if id == manifest::id(self.required()) => OnDisk::Current,
-            Ok(id) if id == manifest::PREVIOUS.ready_id => OnDisk::Previous,
+            Ok(id) if Asr::previous(&id, manifest::uses_nano()).is_some() => OnDisk::Previous,
             Ok(_) => OnDisk::Earlier,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => OnDisk::Absent,
             Err(_) => OnDisk::Earlier,
@@ -304,7 +306,15 @@ impl LocalModels {
     /// Deletes the previous speech model's folder, once the current one is
     /// ready. A model it loaded keeps running from the files it opened.
     fn remove_previous(&self) {
-        match std::fs::remove_dir_all(self.dir.join(manifest::PREVIOUS.folder)) {
+        self.remove_obsolete(manifest::PREVIOUS.folder);
+        // Ultra is still the active folder on Apple silicon and older Macs.
+        if manifest::uses_nano() {
+            self.remove_obsolete(manifest::ultra_folder());
+        }
+    }
+
+    fn remove_obsolete(&self, folder: &str) {
+        match std::fs::remove_dir_all(self.dir.join(folder)) {
             Ok(()) => log::info!("Deleted the previous speech model"),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => log::warn!("Cannot delete the previous speech model: {error}"),
@@ -728,9 +738,29 @@ impl LocalModels {
             show(LocalModelState::Preparing);
             self.prepare(operation).await?;
         }
-        std::fs::write(self.dir.join(READY_MARKER), manifest::id(self.required()))?;
+        if operation.is_cancelled() {
+            return Err(Stopped::Cancelled);
+        }
+        self.publish_ready()?;
         self.remove_previous();
         Ok(())
+    }
+
+    /// The download slot has one writer. Never truncate the active marker
+    /// under a reader, even if a crash or a full disk interrupts the write.
+    fn publish_ready(&self) -> std::io::Result<()> {
+        use std::{fs, io::Write};
+        let staged = self.dir.join(".murmur-ready.part");
+        match fs::remove_file(&staged) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+        let mut file = fs::File::create_new(&staged)?;
+        file.write_all(manifest::id(self.required()).as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(staged, self.dir.join(READY_MARKER))
     }
 
     /// Loads the models once, so Core ML compiles them, and records the
@@ -820,8 +850,8 @@ fn optional_in_place(dir: &Path, sources: &[Source]) -> bool {
 /// the current one is ready beside it.
 pub fn asr_in_use(dir: &Path) -> Asr {
     match std::fs::read_to_string(dir.join(READY_MARKER)) {
-        Ok(id) if id == manifest::PREVIOUS.ready_id => Asr::Previous,
-        _ => Asr::Current,
+        Ok(id) => Asr::previous(&id, manifest::uses_nano()).unwrap_or(Asr::Current),
+        Err(_) => Asr::Current,
     }
 }
 

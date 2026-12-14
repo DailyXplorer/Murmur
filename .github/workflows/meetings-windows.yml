@@ -4,7 +4,7 @@ name: "meetings windows"
 # needs a sound output.
 #   analysis  the analysis the app runs after a meeting, on two of Windows'
 #             own voices speaking: word times, and the speakers told apart
-#             (downloads the models, about 740 MB, cached).
+#             (downloads the models, about 561 MB, cached).
 #   loopback  the system audio capture against a real sound output.
 #   soak      three hours of meeting recorded and processed, killed while
 #             recording and while processing, in child processes.
@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/models
-          key: windows-parakeet-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
+          key: windows-speech-gguf-${{ hashFiles('src-tauri/src/local_models/pinned.rs') }}
 
       - name: Download the models
         working-directory: src-tauri

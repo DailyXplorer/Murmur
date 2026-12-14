@@ -73,6 +73,7 @@ pub struct Processor {
     pub transcriber: Arc<dyn Transcriber>,
     /// Takes the pieces Codex refuses for good; `None` without a ready model.
     pub local: Option<Arc<dyn Transcriber>>,
+    pub local_languages: crate::engine::languages::LocalLanguages,
     /// The setting that keeps meetings on this Mac: `local` transcribes
     /// them when it can, and their audio is not uploaded.
     pub on_device: bool,
@@ -368,12 +369,11 @@ impl Processor {
         let language = meeting.language.as_deref().or(self.language.as_deref());
         let runner = Runner {
             transcriber: Arc::clone(&self.transcriber),
-            // Parakeet would write wrong text in other languages; their
-            // pieces wait for Codex instead.
+            // Unsupported languages wait for Codex even during an offline retry.
             local: self
                 .local
                 .clone()
-                .filter(|_| language.is_none_or(crate::engine::parakeet_languages::supports)),
+                .filter(|_| language.is_none_or(|code| self.local_languages.supports(code))),
             on_device: self.on_device,
             source: Arc::clone(&source) as Arc<dyn ChunkSource>,
             observer: Arc::clone(&saver) as Arc<dyn RunObserver>,

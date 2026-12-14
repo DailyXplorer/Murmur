@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 type Source = {
-  set: "APPLE_SILICON" | "X86_64" | "WINDOWS";
+  set: "APPLE_SILICON" | "INTEL_13" | "X86_64" | "WINDOWS";
   repo: string;
   commit: string;
   folder: string;
@@ -78,7 +78,7 @@ const SOURCES: Source[] = [
     rootMetadata: false,
   },
   {
-    set: "X86_64",
+    set: "INTEL_13",
     repo: "handy-computer/parakeet-ultra-gguf",
     commit: "a1539be1b849ea7463b88343e5277b373d0c4ea9",
     folder: "parakeet-ultra",
@@ -87,18 +87,18 @@ const SOURCES: Source[] = [
     take: ["parakeet-ultra-Q8_0.gguf"],
     rootMetadata: false,
   },
-  {
-    // The Windows set is the Intel Mac set plus the speaker model, so its
-    // first source must stay the same as `X86_64`'s (a test checks it).
-    set: "WINDOWS",
-    repo: "handy-computer/parakeet-ultra-gguf",
-    commit: "a1539be1b849ea7463b88343e5277b373d0c4ea9",
-    folder: "parakeet-ultra",
+  // Keep the recognizer identical on both CPU platforms. Windows
+  // downloads its optional speaker weights separately.
+  ...(["X86_64", "WINDOWS"] as const).map((set) => ({
+    set,
+    repo: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+    commit: "e964315c3683c5c767418452ccce0819f455ac11",
+    folder: "cohere-transcribe-2.0-nano",
     fluidRevisionMarker: false,
     optional: false,
-    take: ["parakeet-ultra-Q8_0.gguf"],
+    take: ["cohere-transcribe-2.0-nano-Q8_0.gguf"],
     rootMetadata: false,
-  },
+  })),
   // pyannote Community-1 (CC-BY-4.0), the speaker model the Mac runs through
   // FluidAudio, as ONNX files for the CPU: tells the voices of a meeting
   // apart, any number of them. Not needed to dictate, so optional. The three

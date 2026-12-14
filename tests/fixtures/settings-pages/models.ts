@@ -13,7 +13,10 @@ export const UPDATE = {
   rid: 1,
   version: "1.9.0",
 };
-/** The download as the manifest gives it, on Intel (`unsupported`) or Apple silicon. */
+const cohere =
+  params.get("model") !== "ultra" &&
+  (params.get("platform") === "windows" || analysis === "unsupported");
+/** Stable sample sizes keep layout tests independent of model revisions. */
 export const MODEL_BYTES =
   analysis === "unsupported" ? 739_508_576 : 505_044_208;
 export const failed = (
@@ -21,12 +24,14 @@ export const failed = (
   kept_bytes = 0,
 ): LocalModelStatus => ({
   kept_bytes,
+  cohere,
   size_bytes: MODEL_BYTES,
   state: { reason, state: "failed" },
 });
 export const MODELS: Record<string, LocalModelStatus> = {
   downloading: {
     kept_bytes: 0,
+    cohere,
     size_bytes: MODEL_BYTES,
     state: {
       done_bytes: 212_000_000,
@@ -36,24 +41,33 @@ export const MODELS: Record<string, LocalModelStatus> = {
   },
   missing: {
     kept_bytes: 0,
+    cohere,
     size_bytes: MODEL_BYTES,
     state: { state: "missing" },
   },
   /** A cancelled download whose partial files stay to be resumed. */
   cancelled: {
     kept_bytes: 212_000_000,
+    cohere,
     size_bytes: MODEL_BYTES,
     state: { state: "missing" },
   },
   preparing: {
     kept_bytes: 0,
+    cohere,
     size_bytes: MODEL_BYTES,
     state: { state: "preparing" },
   },
-  ready: { kept_bytes: 0, size_bytes: MODEL_BYTES, state: { state: "ready" } },
+  ready: {
+    kept_bytes: 0,
+    cohere,
+    size_bytes: MODEL_BYTES,
+    state: { state: "ready" },
+  },
   /** Compiled again for a new macOS version, at launch. */
   optimizing: {
     kept_bytes: 0,
+    cohere,
     size_bytes: MODEL_BYTES,
     state: { state: "optimizing" },
   },
@@ -81,6 +95,7 @@ export const modelsStatus: LocalModelStatus =
     ? MODELS[params.get("models") ?? "ready"]
     : {
         kept_bytes: 0,
+        cohere,
         size_bytes: MODEL_BYTES,
         state: {
           state: "unsupported",

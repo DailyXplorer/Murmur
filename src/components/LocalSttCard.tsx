@@ -2,7 +2,11 @@ import React, { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { commands } from "@/bindings";
-import { downloadPercent, useLocalModel } from "@/hooks/useLocalModel";
+import {
+  downloadPercent,
+  localLanguageCount,
+  useLocalModel,
+} from "@/hooks/useLocalModel";
 import { useSettings } from "@/hooks/useSettings";
 import { formatSize } from "@/lib/meetings/format";
 import { Button } from "./ui/Button";
@@ -38,19 +42,22 @@ export const LocalSttCard: React.FC = () => {
   // A download started elsewhere, by Meetings, switches nothing yet.
   const switching = settings.switch_to_local_when_ready === true;
   const { state } = model;
+  const description = t("localSttCard.description", {
+    languages: localLanguageCount(model),
+  });
   const switchLabel = t("localSttCard.useLocal");
   const [text, button] = ((): [string, string | null] => {
     switch (state.state) {
       case "missing":
         return [
-          t("localSttCard.description"),
+          description,
           t("settings.transcription.localModel.download", {
             size: formatSize(model.size_bytes, i18n.language),
           }),
         ];
       case "ready":
       case "optimizing":
-        return [t("localSttCard.description"), switchLabel];
+        return [description, switchLabel];
       case "downloading":
         return switching
           ? [
@@ -59,11 +66,11 @@ export const LocalSttCard: React.FC = () => {
               }),
               null,
             ]
-          : [t("localSttCard.description"), switchLabel];
+          : [description, switchLabel];
       case "preparing":
         return switching
           ? [t("settings.transcription.localModel.preparing"), null]
-          : [t("localSttCard.description"), switchLabel];
+          : [description, switchLabel];
       case "failed":
         return [
           failureText(t, state.reason, i18n.language),

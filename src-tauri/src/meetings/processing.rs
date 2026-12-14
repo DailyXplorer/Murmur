@@ -112,6 +112,7 @@ pub(super) fn spawn_processing(
                     url: crate::codex_transcribe::TRANSCRIBE_URL.to_string(),
                     auth_path: None,
                 }),
+                local_languages: crate::engine::languages::LocalLanguages::from_models(&models),
                 // Its own engine, released with the run.
                 local: local_tried
                     .then(|| crate::engine::local::engine(&app, Box::new(|| false)))

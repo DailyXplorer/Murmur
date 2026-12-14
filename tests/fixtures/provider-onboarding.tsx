@@ -58,6 +58,7 @@ const MODELS = {
 type ModelName = keyof typeof MODELS;
 const modelStatus = (name: ModelName): LocalModelStatus => ({
   state: MODELS[name],
+  cohere: false,
   size_bytes: MODEL_BYTES,
   kept_bytes: 0,
 });

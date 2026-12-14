@@ -201,9 +201,23 @@ test.describe("Windows build", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("listitem")).toHaveCount(1);
-    await expect(dialog).toContainText("Parakeet TDT 0.6B v3 by NVIDIA");
+    await expect(dialog).toContainText("Cohere Transcribe 2 Nano");
+    await expect(dialog).not.toContainText("Parakeet");
     await expect(dialog).not.toContainText("Core ML");
     await expect(dialog).not.toContainText("pyannote");
+  });
+
+  test("keeps the active licence during the model upgrade", async ({
+    page,
+  }) => {
+    await page.goto(
+      "/tests/fixtures/settings-pages.html?platform=windows&model=ultra",
+    );
+    await nav(page, "About").click();
+    await page.getByRole("button", { name: "View licences" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Parakeet Ultra");
+    await expect(dialog).not.toContainText("Cohere");
   });
 
   test("credits the speaker model and its runtime once Meetings are on", async ({
@@ -215,7 +229,8 @@ test.describe("Windows build", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("listitem")).toHaveCount(3);
-    await expect(dialog).toContainText("Parakeet TDT 0.6B v3 by NVIDIA");
+    await expect(dialog).toContainText("Cohere Transcribe 2 Nano");
+    await expect(dialog).not.toContainText("Parakeet");
     await expect(dialog).toContainText("pyannote Community-1, CC BY 4.0");
     await expect(dialog).toContainText("converted to ONNX by altunenes");
     await expect(dialog).toContainText("ONNX Runtime: Microsoft, MIT License.");

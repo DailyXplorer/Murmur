@@ -191,7 +191,7 @@ const requiredPaths = [
   "src-tauri/capabilities/history-picker.json",
   "src-tauri/permissions/default.toml",
   "src-tauri/src/engine/mod.rs",
-  "src-tauri/src/engine/parakeet_languages.rs",
+  "src-tauri/src/engine/languages.rs",
   "src-tauri/src/engine/local/mod.rs",
   "src-tauri/src/engine/local/session.rs",
   "src-tauri/src/engine/local/fluid.rs",

@@ -406,6 +406,7 @@ impl TranscriptionManager {
     fn conditions<'a>(&self, settings: &'a AppSettings) -> Conditions<'a> {
         Conditions {
             model: self.local_readiness(),
+            languages: engine::languages::LocalLanguages::for_app(&self.app_handle),
             signed_in: crate::codex_auth::auth_status().signed_in,
             language: &settings.selected_language,
         }
@@ -414,13 +415,17 @@ impl TranscriptionManager {
     /// Whether a dictation starting now may reach a local model that boosts
     /// on-screen terms (Apple silicon with the local model ready or optimizing).
     pub fn local_can_boost(&self, settings: &AppSettings) -> bool {
-        cfg!(all(target_os = "macos", target_arch = "aarch64"))
-            && self.local_readiness() != LocalReadiness::NotReady
-            && (crate::engine::parakeet_languages::supports(&settings.selected_language)
-                || settings
-                    .category_languages
-                    .values()
-                    .any(|language| crate::engine::parakeet_languages::supports(language)))
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            || self.local_readiness() == LocalReadiness::NotReady
+        {
+            return false;
+        }
+        let languages = engine::languages::LocalLanguages::for_app(&self.app_handle);
+        languages.supports(&settings.selected_language)
+            || settings
+                .category_languages
+                .values()
+                .any(|language| languages.supports(language))
     }
 
     /// At the start of a recording: loads the local model when the dictation

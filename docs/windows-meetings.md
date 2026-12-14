@@ -136,7 +136,7 @@ said. The pipeline after the analysis is the Mac one: `Analysis::absorb`,
 **Where it runs.** In the app, in a background thread, with no helper
 process (`meetings/analysis_cpp.rs`). Two models run on the CPU:
 
-- **Parakeet Ultra**, the model dictation already uses, through
+- **Cohere Transcribe 2 Nano** (Parakeet while the new model downloads), through
   transcribe.cpp with word timestamps. Each track is cut at pauses into
   pieces of at most 20 s (`engine::local::MAX_PIECE`), the pieces without
   speech are skipped, and each word is placed at its time on the track.
