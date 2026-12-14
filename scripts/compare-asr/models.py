@@ -12,7 +12,9 @@ REVISIONS = {
     "gguf": {"nano": "e964315c3683c5c767418452ccce0819f455ac11",
              "2b": "c5ee570b152bafdede71a08da15a10526d889209"},
 }
-PACKAGES = {"cohere_encoder_v3.mlmodelc", "cohere_decoder_cache_external_v5.mlmodelc",
+# FluidAudio 0.18.7 selects decoder v4 for both 2.0 models and does
+# not implement the v5 interface present on the same repositories.
+PACKAGES = {"cohere_encoder_v3.mlmodelc", "cohere_decoder_cache_external_v4.mlmodelc",
             "cohere_cross_kv.mlmodelc", "cohere_alignment_head.mlmodelc",
             "vocab.json", "alignment_tokenizer.json"}
 CURL = ["curl", "-fsSL", "--retry", "4", "--retry-all-errors", "--max-time", "900"]
