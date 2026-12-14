@@ -290,8 +290,15 @@ The Windows jobs that compile the crate for tests share one cache,
 `windows-dev`, which only the `rust` job of `windows.yml` saves (on `main`);
 `cpu-model`, `meetings-audio` and the `meetings windows` jobs restore it.
 Clippy has its own, `windows-clippy` (check artifacts are not test artifacts),
-saved by the `clippy` job on `main`. The installer builds in the release profile with its own `windows-release` cache,
-which `release dry run` reads.
+saved by the `clippy` job on `main`. The installer has its own `windows-release`
+cache, which `release dry run` reads.
+
+Both CI installers use the release profile with `opt-level=1` for the
+`murmur` package only. This reduces the time spent optimizing the app while
+keeping the cached dependencies, link-time optimization and the Windows GUI
+subsystem. The override goes to Cargo after Tauri's `--` separator.
+`build-windows.yml` builds the installers for distribution from scratch
+with the unmodified release profile.
 
 On `main`, `windows.yml` and `test.yml` group pushes by commit. Two merges
 can run together and finish their cache saves. This can use more runners

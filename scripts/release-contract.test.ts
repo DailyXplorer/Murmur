@@ -188,4 +188,19 @@ assert.deepEqual(publicReads, [
   ["publish-release", stableWindows, true],
 ]);
 
+// Tauri consumes --config before the separator. Only Cargo should see the
+// CI optimization level, and the installer we publish must never use it.
+for (const workflow of ["windows", "release-dry-run"]) {
+  assert.match(
+    read(`.github/workflows/${workflow}.yml`),
+    /--\s+--config\s+profile\.release\.package\.murmur\.opt-level=1\b/,
+    `${workflow} passes the app-only override to Cargo`,
+  );
+}
+assert.doesNotMatch(
+  read(".github/workflows/build-windows.yml"),
+  /profile\.release\.|CARGO_PROFILE_RELEASE_|--debug\b/,
+  "distributed Windows installers keep the production release profile",
+);
+
 console.log("release contract tests passed");
