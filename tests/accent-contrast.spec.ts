@@ -153,6 +153,11 @@ test("focus rings stand out at 3:1 for every accent in both themes", async ({
 }) => {
   await page.goto(fixture);
 
+  // The fixture initializes i18n before React mounts. A Tab sent while the
+  // document is still empty goes to browser chrome and never reaches a button.
+  await expect(
+    page.getByRole("button", { name: "Focus me", exact: true }),
+  ).toBeVisible();
   for (const name of ["Focus me", "Pinned"]) {
     await page.keyboard.press("Tab");
     const focused = page.getByRole("button", { name, exact: true });
