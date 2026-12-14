@@ -55,6 +55,11 @@ export const useLocalModel = (): LocalModelStatus | null => {
   return status;
 };
 
+// Both Chinese scripts are options for the same spoken language. The
+// active model, including during an upgrade, determines the count.
+export const localLanguageCount = (model: LocalModelStatus | null) =>
+  model?.cohere ? 14 : 25;
+
 /** Whole percent of a download, 0 when nothing downloads. */
 export const downloadPercent = (status: LocalModelStatus | null): number => {
   const state = status?.state;

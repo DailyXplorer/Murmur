@@ -9,7 +9,8 @@ from urllib.parse import quote
 REVISIONS = {
     "coreml": {"nano": "79acae34e5ca9a7f6c21615788db8fd67305423e",
                "2b": "3f6bb6d6f043ce1b3f642a1e879f3aea01ece01c"},
-    "gguf": {"nano": "e964315c3683c5c767418452ccce0819f455ac11",
+    "gguf": {"ultra": "a1539be1b849ea7463b88343e5277b373d0c4ea9",
+             "nano": "e964315c3683c5c767418452ccce0819f455ac11",
              "2b": "c5ee570b152bafdede71a08da15a10526d889209"},
 }
 # FluidAudio 0.18.7 selects decoder v4 for both 2.0 models and does
@@ -25,6 +26,10 @@ def fetch(root, backend, name):
     org = "FluidInference" if backend == "coreml" else "handy-computer"
     suffix = "-nano" if name == "nano" else ""
     repo = f"{org}/cohere-transcribe-2.0{suffix}-{backend}"
+    if name == "ultra":
+        # The app downloads Nano on new CPU installations. Always obtain
+        # the historical baseline from the same revision as the first run.
+        repo = "handy-computer/parakeet-ultra-gguf"
     url = f"https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true"
     model = json.loads(subprocess.check_output([*CURL, url]))
     if model["sha"] != revision:
@@ -38,6 +43,9 @@ def fetch(root, backend, name):
                 continue
             found.add(path.split("/")[1])
             target = root / name / path.split("/", 1)[1]
+        elif name == "ultra" and path == "parakeet-ultra-Q8_0.gguf":
+            target = root / "parakeet-ultra" / path
+            found.add("gguf")
         elif path == f"cohere-transcribe-2.0{suffix}-Q8_0.gguf":
             target = root / (name + ".gguf")
             found.add("gguf")
@@ -66,5 +74,5 @@ def fetch(root, backend, name):
 
 
 if __name__ == "__main__":
-    for candidate in ("nano", "2b"):
+    for candidate in REVISIONS[sys.argv[2]]:
         fetch(Path(sys.argv[1]), sys.argv[2], candidate)

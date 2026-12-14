@@ -312,7 +312,7 @@ pub const APPLE_SILICON: &[Source] = &[
     },
 ];
 
-pub const X86_64: &[Source] = &[Source {
+pub const INTEL_13: &[Source] = &[Source {
     repo: "handy-computer/parakeet-ultra-gguf",
     commit: "a1539be1b849ea7463b88343e5277b373d0c4ea9",
     folder: "parakeet-ultra",
@@ -325,17 +325,30 @@ pub const X86_64: &[Source] = &[Source {
     }],
 }];
 
+pub const X86_64: &[Source] = &[Source {
+    repo: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+    commit: "e964315c3683c5c767418452ccce0819f455ac11",
+    folder: "cohere-transcribe-2.0-nano",
+    fluid_revision_marker: false,
+    optional: false,
+    files: &[ModelFile {
+        path: "cohere-transcribe-2.0-nano-Q8_0.gguf",
+        size: 527797280,
+        sha256: "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+    }],
+}];
+
 pub const WINDOWS: &[Source] = &[
     Source {
-        repo: "handy-computer/parakeet-ultra-gguf",
-        commit: "a1539be1b849ea7463b88343e5277b373d0c4ea9",
-        folder: "parakeet-ultra",
+        repo: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+        commit: "e964315c3683c5c767418452ccce0819f455ac11",
+        folder: "cohere-transcribe-2.0-nano",
         fluid_revision_marker: false,
         optional: false,
         files: &[ModelFile {
-            path: "parakeet-ultra-Q8_0.gguf",
-            size: 740363168,
-            sha256: "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59",
+            path: "cohere-transcribe-2.0-nano-Q8_0.gguf",
+            size: 527797280,
+            sha256: "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
         }],
     },
     Source {

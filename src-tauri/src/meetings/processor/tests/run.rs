@@ -420,3 +420,31 @@ fn an_unsupported_meeting_language_waits_for_codex_when_offline() {
     assert!(local.calls.lock().unwrap().is_empty());
     assert!(h.store.waiting_for_processing().unwrap().contains(&id));
 }
+
+#[test]
+fn nano_keeps_an_explicit_japanese_retry_local_and_routes_swedish_to_codex() {
+    let local = codex(|_| Ok("On device.".into()));
+    let h = Harness {
+        language: Some("sv"),
+        local_languages: crate::engine::languages::LocalLanguages::Nano,
+        local: Some(local.clone()),
+        on_device: true,
+        compress_audio: false,
+        ..harness()
+    };
+    let id = spoken_meeting(&h);
+    let cloud = codex(|_| Ok("Cloud.".into()));
+    h.process(id, cloud.clone());
+    assert!(local.calls.lock().unwrap().is_empty());
+    assert_eq!(
+        *cloud.languages.lock().unwrap(),
+        vec![Some("sv".to_string()); 2]
+    );
+
+    assert!(h.store.retranscribe(id, Some("ja")).unwrap());
+    h.process(id, codex(|_| panic!("Japanese audio must stay local")));
+    assert_eq!(
+        *local.languages.lock().unwrap(),
+        vec![Some("ja".to_string()); 2]
+    );
+}

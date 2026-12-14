@@ -122,9 +122,10 @@ and older have no updater, so install a newer build by hand once, as above.
 - Restore after a cancel: for 60 seconds, the overlay's Restore button (shown 5 seconds) or the tray's "Restore cancelled dictation" transcribes the cancelled dictation and pastes it where you are now
 - A shortcut (Control+Command+V by default) and tray item that paste the latest transcription again
 - Transcription on this Mac or in the cloud, chosen in Settings →
-  Transcription. On the Mac, Parakeet Ultra (Moondream's post-trained NVIDIA
-  Parakeet TDT 0.6B v3) covers 25 European
-  languages with no quota. When it can't serve a dictation (model not
+  Transcription. Apple silicon and macOS 13 use Parakeet Ultra for 25 European
+  languages. Windows and Intel Macs on macOS 14 or later use Cohere Transcribe 2
+  Nano for 14 languages. Existing downloads keep working during the upgrade.
+  When the local engine cannot serve a dictation (model not
   downloaded yet, failure, another language), Murmur uses the cloud if
   ChatGPT is connected; when ChatGPT refuses in cloud mode, a downloaded model
   takes over. History marks each such dictation. After a macOS update, the
@@ -466,7 +467,7 @@ Murmur uses Tauri 2 with a Rust backend and a React/TypeScript frontend. The
 runtime pipeline is:
 
 ```text
-microphone -> quiet-speech gain -> local (Parakeet) or Codex transcription -> dictionary -> text passes -> AI cleanup (Codex, 20 words or more) -> clipboard/paste
+microphone -> quiet-speech gain -> local or Codex transcription -> dictionary -> text passes -> AI cleanup (Codex, 20 words or more) -> clipboard/paste
 ```
 
 The backend owns audio capture, the Codex session and its refresh, transcription,
@@ -530,7 +531,7 @@ Murmur is a fork of [Handy](https://github.com/cjpais/Handy), created by CJ
 Pais. It keeps parts of Handy's Tauri foundation, but most of Handy's original
 transcription engine and local-model stack have been removed. Murmur
 transcribes in the cloud through your ChatGPT account, or on the computer with
-Parakeet: FluidAudio on Apple silicon, and transcribe.cpp, the engine Handy
+FluidAudio on Apple silicon and transcribe.cpp, the engine Handy
 uses, on Intel Macs and Windows.
 
 ## Support

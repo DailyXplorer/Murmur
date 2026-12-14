@@ -201,7 +201,7 @@
       "description": "O Murmur transforma sua voz em texto diretamente neste Mac. Seu áudio fica nele, e não há cota.",
       "download": "É preciso um download único de {{size}}.",
       "alreadyHere": "O modelo já está neste Mac.",
-      "languages": "Funciona em 25 idiomas europeus, incluindo português, inglês e francês.",
+      "languages": "Funciona em {{languages}} idiomas, incluindo português, inglês e francês.",
       "downloadAndContinue": "Baixar e continuar",
       "useCloud": "Usar a nuvem"
     },
@@ -502,8 +502,8 @@
       },
       "meetingOnDevice": {
         "label": "Transcrição das reuniões no dispositivo",
-        "description": "O modelo local escreve a transcrição da reunião, então o áudio dela fica neste Mac. Só o texto vai para o ChatGPT, para o título e o resumo. O ChatGPT ainda transcreve se o modelo local não estiver pronto ou se o seu idioma não for um dos 25 que ele cobre.",
-        "descriptionWindows": "O modelo local escreve a transcrição da reunião, então o áudio dela fica neste PC. Só o texto vai para o ChatGPT, para o título e o resumo. O ChatGPT ainda transcreve se o modelo local não estiver pronto ou se o seu idioma não for um dos 25 que ele cobre."
+        "description": "O modelo local escreve a transcrição da reunião, então o áudio dela fica neste Mac. Só o texto vai para o ChatGPT, para o título e o resumo. O ChatGPT ainda transcreve se o modelo local não estiver pronto ou se o seu idioma não for um dos {{languages}} que ele cobre.",
+        "descriptionWindows": "O modelo local escreve a transcrição da reunião, então o áudio dela fica neste PC. Só o texto vai para o ChatGPT, para o título e o resumo. O ChatGPT ainda transcreve se o modelo local não estiver pronto ou se o seu idioma não for um dos {{languages}} que ele cobre."
       },
       "meetingsAudio": {
         "title": "Apagar o áudio das reuniões",
@@ -778,7 +778,7 @@
       "engine": {
         "local": {
           "title": "Neste Mac",
-          "description": "25 idiomas europeus. Seu áudio fica neste Mac."
+          "description": "{{languages}} idiomas. Seu áudio fica neste Mac."
         },
         "cloud": {
           "title": "Na nuvem",
@@ -991,6 +991,7 @@
       "licences": "Licenças dos modelos",
       "licencesNote": "Os modelos são transferidos do Hugging Face na primeira utilização. O Murmur não os inclui.",
       "licence": {
+        "cohere": "Cohere Transcribe 2 Nano da Cohere Labs, licença Apache 2.0. Conversão para GGUF de 8 bits por handy-computer.",
         "parakeet": "Reconhecimento de fala: Parakeet Ultra da Moondream, baseado no Parakeet TDT 0.6B v3 da NVIDIA, CC BY 4.0. Convertido para Core ML pela Fluid Inference (Apple silicon) e para GGUF de 8 bits por handy-computer (Macs Intel).",
         "diarization": "Diarização Community-1: pyannote, CC BY 4.0, com WeSpeaker e BUT Speech@FIT. Conversão Core ML modificada da Fluid Inference.",
         "fluidaudio": "FluidAudio: Fluid Inference, Licença Apache 2.0.",
@@ -1183,7 +1184,7 @@
   },
   "localSttCard": {
     "title": "Novo: transcrição local, sem cota.",
-    "description": "Transcreva neste Mac em 25 idiomas europeus. Seu áudio fica neste Mac.",
+    "description": "Transcreva neste Mac em {{languages}} idiomas. Seu áudio fica neste Mac.",
     "useLocal": "Usar transcrição local",
     "downloading": "Baixando… {{percent}}%. O Murmur passa para este Mac quando terminar.",
     "dismiss": "Fechar",
@@ -1230,7 +1231,7 @@
         "engine": {
           "local": {
             "title": "Neste PC",
-            "description": "25 idiomas europeus. Seu áudio fica neste PC."
+            "description": "{{languages}} idiomas. Seu áudio fica neste PC."
           }
         },
         "localModel": {
@@ -1295,7 +1296,7 @@
       }
     },
     "localSttCard": {
-      "description": "Transcreva neste PC em 25 idiomas europeus. Seu áudio fica neste PC.",
+      "description": "Transcreva neste PC em {{languages}} idiomas. Seu áudio fica neste PC.",
       "downloading": "Baixando… {{percent}}%. O Murmur passa para este PC quando terminar.",
       "switched": "Agora a transcrição é feita neste PC."
     }

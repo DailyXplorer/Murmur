@@ -60,6 +60,9 @@ pub(super) struct Done {
 /// The stream of one dictation.
 pub struct LocalStream {
     state: State,
+    // Retain the recording's recognizer even after the last frame, until
+    // the final transcription has taken its own guard or the user cancels.
+    recognizer: Option<tokio::sync::OwnedRwLockReadGuard<()>>,
     /// Cancelled when the stream is dropped: the piece running stops.
     worker: ProcessingOperation,
 }
@@ -88,6 +91,7 @@ impl LocalStream {
         });
         let stream = Self {
             state: State::Waiting(frames),
+            recognizer: None,
             worker: ProcessingOperation::new(OperationId(0)),
         };
         (stream, tap)
@@ -265,8 +269,13 @@ pub fn listen(mut tap: FrameTap) -> FrameTap {
 }
 
 /// Starts the parked stream: this dictation goes to `engine`.
-pub fn open_parked(engine: Arc<LocalEngine>, key: KeySource) {
+pub fn open_parked(
+    engine: Arc<LocalEngine>,
+    key: KeySource,
+    recognizer: tokio::sync::OwnedRwLockReadGuard<()>,
+) {
     if let Some(stream) = parked().as_mut() {
+        stream.recognizer = Some(recognizer);
         stream.open(engine, key);
     }
 }

@@ -1,6 +1,5 @@
-//! The models that tell speakers apart (FluidAudio: Parakeet Ultra for word
-//! times, pyannote Community-1 for diarization) are the shared local models
-//! (`local_models`), one download with dictation. Meetings add one rule: a
+//! Meetings share the local speech model with dictation for word times.
+//! Pyannote Community-1 tells speakers apart. Meetings add one rule: a
 //! meeting start fetches them while it records, unless the user deleted
 //! them or cancelled their download (`download_unless_declined`).
 

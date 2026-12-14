@@ -55,7 +55,16 @@ test("the bubble says what stays on the Mac and what still goes to ChatGPT", asy
 test("the Windows text says this PC", async ({ page }) => {
   await openAdvanced(page, "?platform=windows");
 
-  await expect(await bubble(page)).toContainText("its audio stays on this PC");
+  const text = await bubble(page);
+  await expect(text).toContainText("its audio stays on this PC");
+  await expect(text).toContainText("not one of the 14 it covers");
+});
+
+test("the meeting explanation follows the active model during an upgrade", async ({
+  page,
+}) => {
+  await openAdvanced(page, "?platform=windows&model=ultra");
+  await expect(await bubble(page)).toContainText("not one of the 25 it covers");
 });
 
 test("the setting is hidden while meetings are off", async ({ page }) => {

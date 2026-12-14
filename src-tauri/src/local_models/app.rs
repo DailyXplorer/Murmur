@@ -59,7 +59,21 @@ impl Host for AppHost {
 
     fn prepare(&self, dir: PathBuf, operation: ProcessingOperation) -> PrepareFuture {
         Box::pin(async move {
-            // The CPU model loads in the app, with nothing to compile first.
+            #[cfg(target_arch = "x86_64")]
+            if manifest::uses_nano() {
+                let probe = tauri::async_runtime::spawn_blocking(move || {
+                    crate::engine::local::cpu::prepare_current(&dir)
+                })
+                .await;
+                return match probe {
+                    _ if operation.is_cancelled() => Prepared::Cancelled,
+                    Ok(Ok(())) => Prepared::Done,
+                    error => {
+                        log::warn!("Cannot prepare the CPU speech model: {error:?}");
+                        Prepared::Failed
+                    }
+                };
+            }
             if !cfg!(target_arch = "aarch64") {
                 return Prepared::Done;
             }

@@ -4,6 +4,7 @@ import { loadComponent } from "./fixtures/load-component";
 
 const preparing: LocalModelStatus = {
   state: { state: "preparing" },
+  cohere: false,
   size_bytes: 1,
   kept_bytes: 0,
 };

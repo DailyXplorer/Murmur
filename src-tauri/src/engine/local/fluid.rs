@@ -379,6 +379,7 @@ done"#,
     #[tokio::test]
     async fn warm_waits_for_optimizing_without_cloud() {
         let without_cloud = Conditions {
+            languages: crate::engine::languages::LocalLanguages::Parakeet,
             model: LocalReadiness::Optimizing,
             signed_in: false,
             language: "fr",

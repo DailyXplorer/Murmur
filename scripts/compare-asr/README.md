@@ -61,7 +61,6 @@ else
   paste="$scripts/paste.ps1"
   engine=src-tauri/target/debug/compare_asr.exe
 fi
-(cd src-tauri && cargo run --locked "${target[@]}" --example fetch_models -- "$scratch/models")
 (cd src-tauri && cargo build --locked "${target[@]}" --example compare_asr)
 if [[ "$engine" == *.exe ]]; then
   cp src-tauri/target/debug/examples/compare_asr.exe "$engine"

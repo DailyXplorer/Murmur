@@ -201,7 +201,7 @@
       "description": "Murmur transforme votre voix en texte directement sur ce Mac. Votre audio y reste, et il n'y a pas de quota.",
       "download": "Il faut un téléchargement unique de {{size}}.",
       "alreadyHere": "Le modèle est déjà sur ce Mac.",
-      "languages": "Fonctionne dans 25 langues européennes, dont le français et l'anglais.",
+      "languages": "Fonctionne dans {{languages}} langues, dont le français et l'anglais.",
       "downloadAndContinue": "Télécharger et continuer",
       "useCloud": "Utiliser le cloud à la place"
     },
@@ -502,8 +502,8 @@
       },
       "meetingOnDevice": {
         "label": "Transcription des réunions sur l’appareil",
-        "description": "Le modèle local écrit la transcription de la réunion, donc son audio reste sur ce Mac. Seul le texte va à ChatGPT, pour le titre et le résumé. ChatGPT transcrit quand même si le modèle local n’est pas prêt, ou si votre langue ne fait pas partie des 25 qu’il couvre.",
-        "descriptionWindows": "Le modèle local écrit la transcription de la réunion, donc son audio reste sur ce PC. Seul le texte va à ChatGPT, pour le titre et le résumé. ChatGPT transcrit quand même si le modèle local n’est pas prêt, ou si votre langue ne fait pas partie des 25 qu’il couvre."
+        "description": "Le modèle local écrit la transcription de la réunion, donc son audio reste sur ce Mac. Seul le texte va à ChatGPT, pour le titre et le résumé. ChatGPT transcrit quand même si le modèle local n’est pas prêt, ou si votre langue ne fait pas partie des {{languages}} qu’il couvre.",
+        "descriptionWindows": "Le modèle local écrit la transcription de la réunion, donc son audio reste sur ce PC. Seul le texte va à ChatGPT, pour le titre et le résumé. ChatGPT transcrit quand même si le modèle local n’est pas prêt, ou si votre langue ne fait pas partie des {{languages}} qu’il couvre."
       },
       "meetingsAudio": {
         "title": "Supprimer l’audio des réunions",
@@ -778,7 +778,7 @@
       "engine": {
         "local": {
           "title": "Sur ce Mac",
-          "description": "25 langues européennes. Votre audio reste sur ce Mac."
+          "description": "{{languages}} langues. Votre audio reste sur ce Mac."
         },
         "cloud": {
           "title": "Dans le cloud",
@@ -991,6 +991,7 @@
       "licences": "Licences des modèles",
       "licencesNote": "Les modèles sont téléchargés depuis Hugging Face à la première utilisation. Murmur ne les inclut pas.",
       "licence": {
+        "cohere": "Cohere Transcribe 2 Nano de Cohere Labs, licence Apache 2.0. Conversion en GGUF 8 bits par handy-computer.",
         "parakeet": "Reconnaissance vocale : Parakeet Ultra par Moondream, d’après Parakeet TDT 0.6B v3 par NVIDIA, CC BY 4.0. Converti en Core ML par Fluid Inference (puce Apple) et en GGUF 8 bits par handy-computer (Mac Intel).",
         "diarization": "Diarisation Community-1 : pyannote, CC BY 4.0, avec WeSpeaker et BUT Speech@FIT. Conversion Core ML modifiée par Fluid Inference.",
         "fluidaudio": "FluidAudio : Fluid Inference, licence Apache 2.0.",
@@ -1183,7 +1184,7 @@
   },
   "localSttCard": {
     "title": "Nouveau : transcription locale, sans quota.",
-    "description": "Transcrivez sur ce Mac dans 25 langues européennes. Votre audio reste sur ce Mac.",
+    "description": "Transcrivez sur ce Mac dans {{languages}} langues. Votre audio reste sur ce Mac.",
     "useLocal": "Utiliser la transcription locale",
     "downloading": "Téléchargement… {{percent}} %. Murmur passera sur ce Mac une fois terminé.",
     "dismiss": "Fermer",
@@ -1230,7 +1231,7 @@
         "engine": {
           "local": {
             "title": "Sur ce PC",
-            "description": "25 langues européennes. Votre audio reste sur ce PC."
+            "description": "{{languages}} langues. Votre audio reste sur ce PC."
           }
         },
         "localModel": {
@@ -1295,7 +1296,7 @@
       }
     },
     "localSttCard": {
-      "description": "Transcrivez sur ce PC dans 25 langues européennes. Votre audio reste sur ce PC.",
+      "description": "Transcrivez sur ce PC dans {{languages}} langues. Votre audio reste sur ce PC.",
       "downloading": "Téléchargement… {{percent}} %. Murmur passera sur ce PC une fois terminé.",
       "switched": "La transcription se fait maintenant sur ce PC."
     }

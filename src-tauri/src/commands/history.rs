@@ -1,6 +1,6 @@
 use crate::actions::process_transcription_output_in;
 use crate::cleanup::ProcessedText;
-use crate::engine::{parakeet_languages, Engine, EngineUsed};
+use crate::engine::{languages::LocalLanguages, Engine, EngineUsed};
 use crate::managers::{
     history::{
         HistoryEntry, HistoryHit, HistoryManager, HistoryVersion, PaginatedHistory,
@@ -148,10 +148,11 @@ pub(super) fn checked_language(language: Option<String>) -> Result<Option<String
 /// user chose, or `None` when every language Murmur knows can be asked for.
 /// "auto" is not listed; the menu always offers it. When the chosen engine is
 /// on this computer, only what its model transcribes is offered.
-fn languages_for(engine: Engine) -> Option<Vec<String>> {
+fn languages_for(engine: Engine, languages: LocalLanguages) -> Option<Vec<String>> {
     match engine {
         Engine::Local => Some(
-            parakeet_languages::all()
+            languages
+                .all()
                 .iter()
                 .map(|code| code.to_string())
                 .collect(),
@@ -163,7 +164,10 @@ fn languages_for(engine: Engine) -> Option<Vec<String>> {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_retranscribe_languages(app: AppHandle) -> Option<Vec<String>> {
-    languages_for(crate::settings::get_settings(&app).transcription_engine)
+    languages_for(
+        crate::settings::get_settings(&app).transcription_engine,
+        LocalLanguages::for_app(&app),
+    )
 }
 
 /// The earlier transcripts of a dictation, newest first.
@@ -444,12 +448,15 @@ mod tests {
 
     #[test]
     fn the_menu_offers_the_local_models_languages_or_all_of_them() {
-        let local = languages_for(Engine::Local).unwrap();
+        let local = languages_for(Engine::Local, LocalLanguages::Parakeet).unwrap();
         assert_eq!(local.len(), 25);
         assert!(local.contains(&"fr".to_string()));
         assert!(!local.contains(&"ja".to_string()));
         assert!(!local.contains(&"auto".to_string()));
-        assert_eq!(languages_for(Engine::Cloud), None);
+        let nano = languages_for(Engine::Local, LocalLanguages::Nano).unwrap();
+        assert!(nano.contains(&"zh-Hans".to_string()) && nano.contains(&"zh-Hant".to_string()));
+        assert!(!nano.contains(&"ru".to_string()));
+        assert_eq!(languages_for(Engine::Cloud, LocalLanguages::Nano), None);
     }
 
     #[test]

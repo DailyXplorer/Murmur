@@ -2,7 +2,14 @@
 
 ## Local transcription
 
-Murmur transcribes on this Mac with Parakeet Ultra by Moondream
+Windows and Intel Macs on macOS 14 and later use
+[Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+by Cohere Labs under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Murmur downloads the 8-bit GGUF conversion by
+[handy-computer](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf).
+The app checks the pinned SHA-256 digest before switching models.
+
+Apple silicon, Intel Macs on macOS 13 and machines still upgrading use Parakeet Ultra by Moondream
 (`moondream/parakeet-ultra`), a post-trained version of NVIDIA's Parakeet TDT
 0.6B v3 (`nvidia/parakeet-tdt-0.6b-v3`). Both are licensed under CC BY 4.0,
 <https://creativecommons.org/licenses/by/4.0/>. Murmur downloads a converted
@@ -18,7 +25,7 @@ place of characters its tokenizer cannot spell.
 
 ### transcribe.cpp
 
-transcribe.cpp 0.4.1 (Rust crates `transcribe-cpp` and `transcribe-cpp-sys`),
+transcribe.cpp 0.6.0 (Rust crates `transcribe-cpp` and `transcribe-cpp-sys`),
 <https://github.com/handy-computer/transcribe.cpp>, built into the Intel Mac
 and Windows apps. Licensed under the MIT License; copyright (c) 2026 The
 transcribe.cpp authors. It includes ggml (MIT, copyright (c) 2023-2026 The
@@ -34,7 +41,7 @@ folder. The models are not bundled with Murmur.
 
 ### FluidAudio
 
-FluidAudio 0.17.7, by Fluid Inference, <https://github.com/FluidInference/FluidAudio>.
+FluidAudio 0.18.7, by Fluid Inference, <https://github.com/FluidInference/FluidAudio>.
 Licensed under the Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>.
 
 ### Parakeet Ultra (word timing)
@@ -70,7 +77,7 @@ The Windows app tells the voices of a meeting apart with the same model as the
 Mac, pyannote Community-1, run on the CPU inside the app by ONNX Runtime. The
 pipeline around the networks (windowing, features, PLDA, agglomerative and VBx
 clustering, assignment, reconstruction) is Murmur's own Rust re-implementation
-of the offline pipeline of FluidAudio 0.17.7 (Apache License 2.0, see above),
+of the offline pipeline of FluidAudio 0.18.7 (Apache License 2.0, see above),
 with the same parameters. Murmur downloads the model files when Meetings are
 on, from Hugging Face at pinned commits and checked by SHA-256; they are not
 bundled with Murmur.

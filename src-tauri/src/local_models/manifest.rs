@@ -43,9 +43,29 @@ pub fn this_mac() -> &'static [Source] {
         pinned::WINDOWS
     } else if cfg!(target_arch = "aarch64") {
         pinned::APPLE_SILICON
-    } else {
+    } else if uses_nano() {
         pinned::X86_64
+    } else {
+        pinned::INTEL_13
     }
+}
+
+/// Keep macOS 13 (and an unrecognized version) on its known-working
+/// recognizer. Query the host once, never on every audio piece.
+pub fn uses_nano() -> bool {
+    static CPU_NANO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CPU_NANO.get_or_init(|| {
+        cfg!(target_os = "windows")
+            || (cfg!(target_arch = "x86_64")
+                && matches!(
+                    tauri_plugin_os::version(),
+                    tauri_plugin_os::Version::Semantic(14.., _, _)
+                ))
+    })
+}
+
+pub fn ultra_folder() -> &'static str {
+    pinned::INTEL_13[0].folder
 }
 
 /// Where the speaker model of Windows (pyannote Community-1 as ONNX files,
@@ -89,9 +109,8 @@ pub fn pyannote_entry(file: &str) -> Option<&'static ModelFile> {
 /// replaced.
 pub const RETIRED_FOLDERS: &[&str] = &["sortformer"];
 
-/// The speech model earlier versions downloaded, Parakeet TDT 0.6B v3. A
-/// folder it left ready stays in use while Parakeet Ultra downloads beside
-/// it, and is deleted once Ultra is ready.
+/// A user may update directly from v3, skipping Ultra. Both old models
+/// must stay usable until the new marker has been published.
 #[derive(Debug)]
 pub struct Previous {
     /// What `.murmur-ready` held once it was ready.
@@ -118,13 +137,28 @@ pub const PREVIOUS: Previous = if cfg!(target_arch = "aarch64") {
 pub enum Asr {
     Current,
     Previous,
+    LegacyUltra,
 }
 
 impl Asr {
+    pub fn previous(marker: &str, nano: bool) -> Option<Self> {
+        if marker == PREVIOUS.ready_id {
+            Some(Self::Previous)
+        } else if nano && marker == id(pinned::INTEL_13) {
+            Some(Self::LegacyUltra)
+        } else {
+            None
+        }
+    }
+
+    pub fn is_nano(self) -> bool {
+        self == Self::Current && uses_nano()
+    }
+
     /// The helper's `--asr` value.
     pub fn helper_name(self) -> &'static str {
         match self {
-            Asr::Current => "ultra",
+            Asr::Current | Asr::LegacyUltra => "ultra",
             Asr::Previous => "v3",
         }
     }
@@ -133,8 +167,12 @@ impl Asr {
     #[cfg(not(target_arch = "aarch64"))]
     pub fn gguf_path(self) -> std::path::PathBuf {
         match self {
-            Asr::Current => {
-                let source = &pinned::X86_64[0];
+            Asr::Current | Asr::LegacyUltra => {
+                let source = if self.is_nano() {
+                    &pinned::X86_64[0]
+                } else {
+                    &pinned::INTEL_13[0]
+                };
                 std::path::Path::new(source.folder).join(source.files[0].path)
             }
             Asr::Previous => {
@@ -176,6 +214,7 @@ mod tests {
     fn every_source_is_pinned_to_a_commit_and_every_file_to_a_sha256() {
         for source in pinned::APPLE_SILICON
             .iter()
+            .chain(pinned::INTEL_13)
             .chain(pinned::X86_64)
             .chain(pinned::WINDOWS)
         {
@@ -192,16 +231,16 @@ mod tests {
     #[test]
     fn the_download_sizes_are_the_ones_shown() {
         assert_eq!(total_bytes(pinned::APPLE_SILICON), 756_903_921);
-        assert_eq!(total_bytes(pinned::X86_64), 740_363_168);
-        assert_eq!(total_bytes(pinned::WINDOWS), 773_096_642);
+        assert_eq!(total_bytes(pinned::INTEL_13), 740_363_168);
+        assert_eq!(total_bytes(pinned::X86_64), 527_797_280);
+        assert_eq!(total_bytes(pinned::WINDOWS), 560_530_754);
         assert_eq!(
             total_bytes(pinned::WINDOWS.iter().filter(|s| s.optional)),
             32_733_474
         );
     }
 
-    /// Windows dictates with the Intel Mac model, so a models folder ready
-    /// before the speaker model came stays ready: same required sources.
+    /// The speaker weights never change the CPU recognizer's ready marker.
     #[test]
     fn windows_adds_the_optional_speaker_model_to_the_intel_set() {
         let required: Vec<_> = pinned::WINDOWS.iter().filter(|s| !s.optional).collect();
@@ -329,12 +368,22 @@ mod tests {
     }
 
     #[test]
+    fn an_ultra_install_only_upgrades_where_nano_is_available() {
+        let marker = id(pinned::INTEL_13);
+        assert_eq!(Asr::previous(&marker, true), Some(Asr::LegacyUltra));
+        assert_eq!(Asr::previous(&marker, false), None);
+        assert_eq!(Asr::previous(PREVIOUS.ready_id, true), Some(Asr::Previous));
+        assert_eq!(Asr::previous(&id(pinned::X86_64), true), None);
+        assert_ne!(ultra_folder(), pinned::X86_64[0].folder);
+    }
+
+    #[test]
     fn urls_resolve_the_pinned_commit() {
         let source = &pinned::X86_64[0];
         assert_eq!(
             source.url(HUGGING_FACE, &source.files[0]),
-            "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/\
-             a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf"
+            "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/\
+             e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf"
         );
     }
 

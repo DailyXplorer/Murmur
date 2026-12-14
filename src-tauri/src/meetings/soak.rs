@@ -670,6 +670,7 @@ fn echoes_without_the_models() {
             policy: RetryPolicy::default(),
             language: Some("fr".to_string()),
             vocabulary: Vec::new(),
+            local_languages: crate::engine::languages::LocalLanguages::Parakeet,
             calendar_allowed: Box::new(|| false),
             events: Arc::new(NoEvents),
             compress_audio: true,

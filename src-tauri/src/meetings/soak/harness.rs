@@ -332,6 +332,7 @@ pub(super) fn process(data: &Path, codex: Option<(String, PathBuf)>, models: Opt
             policy: RetryPolicy::default(),
             language: Some("fr".to_string()),
             vocabulary: Vec::new(),
+            local_languages: crate::engine::languages::LocalLanguages::Parakeet,
             calendar_allowed: Box::new(|| false),
             events: Arc::new(NoEvents),
             compress_audio: true,

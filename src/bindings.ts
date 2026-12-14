@@ -1785,7 +1785,7 @@ export type DownloadFailure = { kind: "no_internet" } |
 { kind: "prepare_failed" }
 export type Engine = 
 /**
- * Parakeet Ultra on this Mac, what a new install starts with.
+ * The on-device speech model, used by default on a new install.
  */
 "local" | 
 /**
@@ -1809,7 +1809,7 @@ export type FallbackReason =
  */
 "local_failed" | 
 /**
- * Local chosen: the dictation language is outside Parakeet's 25.
+ * Local chosen: the dictation language is unsupported by the active model.
  */
 "language_not_supported" | 
 /**
@@ -1990,6 +1990,10 @@ export type LocalModelState =
  */
 { state: "optimizing" } | { state: "failed"; reason: DownloadFailure }
 export type LocalModelStatus = { state: LocalModelState; 
+/**
+ * Which licence to show. During an upgrade the old marker wins.
+ */
+cohere: boolean; 
 /**
  * What the download takes on this Mac.
  */

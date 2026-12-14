@@ -10,9 +10,8 @@
 //! the differing files are fetched again. An optional source (the CTC model
 //! that boosts custom words) is fetched once the others are ready, with a
 //! marker of its own, and never changes the state. Models ready with the
-//! previous speech model (`manifest::PREVIOUS`) stay ready and in use while
-//! the current one downloads beside them; once it is ready, the previous
-//! one's folder is deleted.
+//! previous speech model (v3 or Ultra) stay ready and in use until the
+//! replacement has been checked and prepared.
 
 mod app;
 pub mod download;
@@ -73,6 +72,8 @@ pub enum LocalModelState {
 #[derive(Serialize, Debug, Clone, PartialEq, Type, tauri_specta::Event)]
 pub struct LocalModelStatus {
     pub state: LocalModelState,
+    /// Which licence to show. During an upgrade the old marker wins.
+    pub cohere: bool,
     /// What the download takes on this Mac.
     pub size_bytes: u64,
     /// What a download that stopped, missing or failed, left on this Mac.
@@ -142,6 +143,7 @@ pub struct LocalModels {
     /// The download slot's operation is `start_upgrade`'s, which a delete
     /// cancels instead of being refused.
     upgrading: AtomicBool,
+    recognizer: Arc<tokio::sync::RwLock<()>>,
 }
 
 impl LocalModels {
@@ -162,6 +164,7 @@ impl LocalModels {
             download: Mutex::new(None),
             optional: Mutex::new(None),
             upgrading: AtomicBool::new(false),
+            recognizer: Arc::default(),
         };
         let state = if support != AnalysisSupport::Available {
             LocalModelState::Unsupported { support }
@@ -187,6 +190,7 @@ impl LocalModels {
             _ => 0,
         };
         LocalModelStatus {
+            cohere: manifest::uses_nano() && asr_in_use(&self.dir).is_nano(),
             state,
             size_bytes: manifest::total_bytes(self.sources),
             kept_bytes,
@@ -235,7 +239,7 @@ impl LocalModels {
     fn on_disk(&self) -> OnDisk {
         match std::fs::read_to_string(self.dir.join(READY_MARKER)) {
             Ok(id) if id == manifest::id(self.required()) => OnDisk::Current,
-            Ok(id) if id == manifest::PREVIOUS.ready_id => OnDisk::Previous,
+            Ok(id) if Asr::previous(&id, manifest::uses_nano()).is_some() => OnDisk::Previous,
             Ok(_) => OnDisk::Earlier,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => OnDisk::Absent,
             Err(_) => OnDisk::Earlier,
@@ -304,7 +308,15 @@ impl LocalModels {
     /// Deletes the previous speech model's folder, once the current one is
     /// ready. A model it loaded keeps running from the files it opened.
     fn remove_previous(&self) {
-        match std::fs::remove_dir_all(self.dir.join(manifest::PREVIOUS.folder)) {
+        self.remove_obsolete(manifest::PREVIOUS.folder);
+        // Ultra is still the active folder on Apple silicon and older Macs.
+        if manifest::uses_nano() {
+            self.remove_obsolete(manifest::ultra_folder());
+        }
+    }
+
+    fn remove_obsolete(&self, folder: &str) {
+        match std::fs::remove_dir_all(self.dir.join(folder)) {
             Ok(()) => log::info!("Deleted the previous speech model"),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => log::warn!("Cannot delete the previous speech model: {error}"),
@@ -415,8 +427,12 @@ impl LocalModels {
 
     /// `wait_optional` without a way to cancel it.
     pub async fn optional_fetched(&self) -> bool {
-        while self.optional_slot().is_some()
-            || (self.download_slot().is_some() && !self.upgrading.load(Ordering::SeqCst))
+        // Ready wakes readers while the writer still owns the download
+        // slot. Check it first, then the optional slot it hands off to.
+        // Reading them in reverse could observe both slots empty across
+        // that handoff and skip speaker analysis on a fresh install.
+        while (self.download_slot().is_some() && !self.upgrading.load(Ordering::SeqCst))
+            || self.optional_slot().is_some()
         {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -728,9 +744,58 @@ impl LocalModels {
             show(LocalModelState::Preparing);
             self.prepare(operation).await?;
         }
-        std::fs::write(self.dir.join(READY_MARKER), manifest::id(self.required()))?;
+        if operation.is_cancelled() {
+            return Err(Stopped::Cancelled);
+        }
+        let publish = if self.upgrading.load(Ordering::SeqCst) {
+            Some(self.wait_to_switch(operation).await?)
+        } else {
+            None
+        };
+        self.publish_ready()?;
+        drop(publish);
         self.remove_previous();
         Ok(())
+    }
+
+    /// One route and all the pieces it admits must use the same language
+    /// table. An upgrade may fetch and probe its new weights meanwhile.
+    pub(crate) async fn pin_recognizer(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        self.recognizer.clone().read_owned().await
+    }
+
+    /// Recording startup cannot wait for a disk write. If publication is
+    /// already in progress, the complete clip can still run at release.
+    pub(crate) fn try_pin_recognizer(&self) -> Option<tokio::sync::OwnedRwLockReadGuard<()>> {
+        self.recognizer.clone().try_read_owned().ok()
+    }
+
+    async fn wait_to_switch(
+        &self,
+        operation: &ProcessingOperation,
+    ) -> Result<tokio::sync::RwLockWriteGuard<'_, ()>, Stopped> {
+        // Never queue a writer ahead of readers. A recording takes another
+        // read guard at release, and a long meeting must not stall dictation.
+        loop {
+            if operation.is_cancelled() {
+                return Err(Stopped::Cancelled);
+            }
+            if let Ok(guard) = self.recognizer.try_write() {
+                return Ok(guard);
+            }
+            tokio::select! {
+                () = operation.cancelled() => return Err(Stopped::Cancelled),
+                () = tokio::time::sleep(Duration::from_millis(250)) => {}
+            }
+        }
+    }
+
+    fn publish_ready(&self) -> std::io::Result<()> {
+        // Commit the directory entry too, before retiring any older files.
+        crate::durable::write(
+            &self.dir.join(READY_MARKER),
+            manifest::id(self.required()).as_bytes(),
+        )
     }
 
     /// Loads the models once, so Core ML compiles them, and records the
@@ -820,8 +885,8 @@ fn optional_in_place(dir: &Path, sources: &[Source]) -> bool {
 /// the current one is ready beside it.
 pub fn asr_in_use(dir: &Path) -> Asr {
     match std::fs::read_to_string(dir.join(READY_MARKER)) {
-        Ok(id) if id == manifest::PREVIOUS.ready_id => Asr::Previous,
-        _ => Asr::Current,
+        Ok(id) => Asr::previous(&id, manifest::uses_nano()).unwrap_or(Asr::Current),
+        Err(_) => Asr::Current,
     }
 }
 

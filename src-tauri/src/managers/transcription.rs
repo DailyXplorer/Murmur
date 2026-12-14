@@ -334,6 +334,12 @@ impl TranscriptionManager {
         }
 
         let settings = with_language(get_settings(&self.app_handle), language);
+        // Take this before routing, including for retries without a stream.
+        // An upgrade must not invalidate a language between pieces.
+        let _recognizer = match crate::commands::local_models::models(&self.app_handle) {
+            Ok(models) => Some(models.pin_recognizer().await),
+            Err(_) => None,
+        };
         let conditions = self.conditions(&settings);
         // The saved WAV keeps the original level; only the engine's input is
         // raised.
@@ -406,6 +412,7 @@ impl TranscriptionManager {
     fn conditions<'a>(&self, settings: &'a AppSettings) -> Conditions<'a> {
         Conditions {
             model: self.local_readiness(),
+            languages: engine::languages::LocalLanguages::for_app(&self.app_handle),
             signed_in: crate::codex_auth::auth_status().signed_in,
             language: &settings.selected_language,
         }
@@ -414,13 +421,17 @@ impl TranscriptionManager {
     /// Whether a dictation starting now may reach a local model that boosts
     /// on-screen terms (Apple silicon with the local model ready or optimizing).
     pub fn local_can_boost(&self, settings: &AppSettings) -> bool {
-        cfg!(all(target_os = "macos", target_arch = "aarch64"))
-            && self.local_readiness() != LocalReadiness::NotReady
-            && (crate::engine::parakeet_languages::supports(&settings.selected_language)
-                || settings
-                    .category_languages
-                    .values()
-                    .any(|language| crate::engine::parakeet_languages::supports(language)))
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            || self.local_readiness() == LocalReadiness::NotReady
+        {
+            return false;
+        }
+        let languages = engine::languages::LocalLanguages::for_app(&self.app_handle);
+        languages.supports(&settings.selected_language)
+            || settings
+                .category_languages
+                .values()
+                .any(|language| languages.supports(language))
     }
 
     /// At the start of a recording: loads the local model when the dictation
@@ -429,6 +440,9 @@ impl TranscriptionManager {
     /// the frames kept for that are dropped.
     pub fn warm_if_local(&self, mode: ProcessingMode) {
         let settings = get_settings(&self.app_handle);
+        let recognizer = crate::commands::local_models::models(&self.app_handle)
+            .ok()
+            .and_then(|models| models.try_pin_recognizer());
         let route = engine::route(settings.transcription_engine, self.conditions(&settings));
         if matches!(
             route,
@@ -437,9 +451,11 @@ impl TranscriptionManager {
                 ..
             })
         ) {
-            if let Some(local) = self.app_handle.try_state::<Arc<LocalEngine>>() {
+            if let (Some(local), Some(guard)) =
+                (self.app_handle.try_state::<Arc<LocalEngine>>(), recognizer)
+            {
                 local.warm();
-                local_stream::open_parked(Arc::clone(&local), self.stream_key(mode));
+                local_stream::open_parked(Arc::clone(&local), self.stream_key(mode), guard);
                 return;
             }
         }
