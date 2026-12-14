@@ -4,7 +4,6 @@ mod macos {
     use image::codecs::png::PngEncoder;
     use image::imageops::{self, FilterType};
     use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Rgba, RgbaImage};
-    use std::env;
     use std::fs;
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
@@ -111,19 +110,12 @@ mod macos {
         temporary: Option<tempfile::NamedTempFile>,
     }
 
-    impl GenerationMode {
-        fn from_args() -> Result<Self> {
-            let args = env::args().skip(1).collect::<Vec<_>>();
-            match args.as_slice() {
-                [] => Ok(Self::Write),
-                [flag] if flag == "--check" => Ok(Self::Check),
-                _ => bail!("usage: generate_macos_icons [--check]"),
-            }
-        }
-    }
-
-    pub fn run() -> Result<()> {
-        let mode = GenerationMode::from_args()?;
+    pub fn run(args: &[String]) -> Result<()> {
+        let mode = match args {
+            [] => GenerationMode::Write,
+            [flag] if flag == "--check" => GenerationMode::Check,
+            _ => bail!("usage: generate_macos_icons [--check]"),
+        };
         let repository_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .context("src-tauri manifest must have a repository parent")?;
@@ -532,6 +524,13 @@ mod macos {
         use super::*;
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
+        // Exercise the same argument handling and byte comparison as the CLI
+        // so CI can check all six outputs in the generator's test binary.
+        #[test]
+        fn generated_icons_are_current() -> Result<()> {
+            run(&["--check".into()])
+        }
+
         fn visible_bounds(image: &RgbaImage, minimum_alpha: u8) -> Option<(u32, u32, u32, u32)> {
             let mut min_x = image.width();
             let mut min_y = image.height();
@@ -720,7 +719,8 @@ mod macos {
 
 #[cfg(target_os = "macos")]
 fn main() {
-    if let Err(error) = macos::run() {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if let Err(error) = macos::run(&args) {
         eprintln!("{error:#}");
         std::process::exit(1);
     }

@@ -68,6 +68,17 @@ jobs:
             exit 1
           fi
 
+      # Check the public URL before spending time on the three builds.
+      # Reading it just before replacing the asset can keep the old redirect
+      # in a cache during the final check.
+      - name: Check that the public windows-beta feed is reachable
+        if: inputs.channel == 'stable' && inputs.windows
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            --output /dev/null \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/windows-beta/latest.json"
+
   create-release:
     needs: validate-release-source
     permissions:
@@ -239,8 +250,8 @@ jobs:
           INCLUDE_WINDOWS: ${{ inputs.windows }}
         run: node .github/scripts/publish-updater-manifest.mjs --verify-signatures assets
 
-      # Read before anything is public: the feed the old Windows betas read
-      # must exist, and its current file is kept for a rollback.
+      # Back up the current asset by ID through the API. This leaves the
+      # public download URL untouched until we verify the replacement.
       - name: Keep the previous windows-beta feed and prepare the new one
         if: inputs.channel == 'stable' && inputs.windows
         env:
@@ -249,11 +260,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release view windows-beta > /dev/null
           mkdir previous-feed legacy-feed
-          curl --fail --silent --show-error --location \
-            --output previous-feed/latest.json \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/windows-beta/latest.json"
+          gh release download windows-beta --pattern latest.json --dir previous-feed
+          test -s previous-feed/latest.json
           node .github/scripts/publish-updater-manifest.mjs --emit-legacy-feed legacy-feed/latest.json
 
       - name: Keep the previous windows-beta feed as an artifact
