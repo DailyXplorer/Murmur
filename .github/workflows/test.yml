@@ -1,6 +1,11 @@
 name: "test"
 on:
   workflow_dispatch:
+    inputs:
+      meetings_soak:
+        description: "Also process three hours of synthetic meeting audio on macOS"
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -24,7 +29,8 @@ on:
 concurrency:
   # Let distinct main commits finish independently, including cache saves.
   # A newer revision of the same PR still replaces the old run.
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  # Each soak must reach the shared job queue, even on the same ref.
+  group: ${{ github.workflow }}-${{ inputs.meetings_soak && github.run_id || github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -52,7 +58,12 @@ jobs:
 
   rust-tests:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: ${{ inputs.meetings_soak && 120 || 30 }}
+    # A burst of manual soaks across branches used four Macs for nearly
+    # an hour. Queue them before runner allocation and keep PRs independent.
+    concurrency:
+      group: ${{ inputs.meetings_soak && 'macos-meetings-soak' || format('macos-tests-{0}', github.run_id) }}
+      queue: max
     permissions:
       contents: read
     steps:
@@ -98,11 +109,11 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked --doc
 
-      # After the tests, not before: `cargo nextest run` already built the
-      # crate and the examples (cargo test builds examples), so these two reuse
-      # that build. Run first they were a 200 s compile of the same crate.
+      # nextest already built the examples with the locked test dependencies.
+      # Switching back to cargo run recompiles Murmur in the dev profile.
       - name: Check generated macOS icons
-        run: cargo run --locked --manifest-path src-tauri/Cargo.toml --example generate_macos_icons -- --check
+        working-directory: src-tauri
+        run: target/debug/examples/generate_macos_icons --check
 
       - name: Test macOS icon generator
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --example generate_macos_icons
@@ -137,3 +148,26 @@ jobs:
           grep -q '"code":"model_missing"' <<<"$out"
           test ! -e "$RUNNER_TEMP/no-models/parakeet-ultra"
           test ! -e "$RUNNER_TEMP/no-models/speaker-diarization"
+
+      - name: Process three hours of synthetic meeting audio
+        if: inputs.meetings_soak
+        working-directory: src-tauri
+        shell: bash
+        env:
+          MURMUR_SOAK_MODELS: ${{ runner.temp }}/models
+          MURMUR_SOAK_REPORT: ${{ runner.temp }}/soak-report.md
+        run: |
+          set -euo pipefail
+          target/debug/examples/fetch_models "$MURMUR_SOAK_MODELS"
+          cargo test --locked --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
+          # Cargo exits successfully even when a renamed test no longer matches.
+          grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/soak.txt"
+          test -s "$MURMUR_SOAK_REPORT"
+
+      - name: Keep the soak report even when a threshold failed
+        if: always() && inputs.meetings_soak
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-meetings-soak
+          path: ${{ runner.temp }}/soak-report.md
+          if-no-files-found: warn

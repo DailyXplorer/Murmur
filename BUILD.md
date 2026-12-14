@@ -361,11 +361,20 @@ In `test.yml`, the Linux `audit` job checks `src-tauri/Cargo.lock` with
 the checksum of the pinned binary. Both jobs must pass for the workflow
 to succeed.
 
-In `test.yml` the icon check and the icon generator's test run after
-`cargo nextest run`, not before: `cargo test` builds the examples too, so they
-reuse that build instead of compiling the crate a second time (a 200 s step).
+The macOS job checks the icons with the `generate_macos_icons` executable
+built by `cargo nextest run`. Running `cargo run` here would recompile Murmur
+in the dev profile. The generator's unit tests still run separately.
 The meetings helper's SwiftPM `.build` directory is cached with the Rust
 cache (`cache-directories`, as in `build.yml`), so only `main` saves it.
+
+For the three-hour meeting test, run
+`gh workflow run test.yml --ref <branch> -f meetings_soak=true` on a branch
+with the input. This adds the soak after the usual checks and uploads
+`macos-meetings-soak` when the test writes its report, even if a threshold
+fails. One soak at a time gets a Mac across all branches. Further requests
+wait in the `macos-meetings-soak` concurrency group (`queue: max`). Ordinary
+tests and releases can use the other Macs. A custom workflow that runs the
+same soak should use that group and queue too.
 
 `main-build.yml` (Main Branch Build) is no longer started by a push to `main`:
 it runs nightly (03:47 UTC) and by hand, and still makes the unsigned

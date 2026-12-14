@@ -49,19 +49,31 @@ assert.deepEqual(clippy.args, [
 ]);
 
 // A dependency advisory must be visible even when the native build fails.
-type AuditStep = {
+type TestStep = {
   run?: string;
   "working-directory"?: string;
   if?: string;
   "continue-on-error"?: boolean;
 };
-const { jobs } = Bun.YAML.parse(
+const { jobs, on, concurrency } = Bun.YAML.parse(
   readFileSync(
     new URL("../.github/workflows/test.yml", import.meta.url),
     "utf8",
   ),
 ) as {
-  jobs: { audit?: AuditStep & { needs?: unknown; steps: AuditStep[] } };
+  on: {
+    workflow_dispatch: {
+      inputs: { meetings_soak: { type: string; default: boolean } };
+    };
+  };
+  concurrency: { group: string };
+  jobs: {
+    audit?: TestStep & { needs?: unknown; steps: TestStep[] };
+    "rust-tests": {
+      concurrency: { group: string; queue: string };
+      steps: TestStep[];
+    };
+  };
 };
 const audit = jobs.audit;
 assert.ok(audit && !audit.needs && !audit.if && !audit["continue-on-error"]);
@@ -75,5 +87,23 @@ assert.ok(
   ),
   "audit the application lockfile on every test run",
 );
+
+// GitHub normally replaces the pending run when a third request arrives.
+// Soaks must queue across branches without serializing normal PRs.
+const mac = jobs["rust-tests"];
+assert.match(concurrency.group, /inputs\.meetings_soak && github\.run_id/);
+assert.match(
+  mac.concurrency.group,
+  /inputs\.meetings_soak && 'macos-meetings-soak' \|\| format\('[^']+\{0\}', github\.run_id\)/,
+);
+assert.equal(mac.concurrency.queue, "max");
+const input = on.workflow_dispatch.inputs.meetings_soak;
+assert.equal(input.type, "boolean");
+assert.equal(input.default, false);
+const soak = mac.steps.find((step) =>
+  step.run?.includes("meetings::soak::meetings_soak"),
+);
+assert.equal(soak?.if, "inputs.meetings_soak");
+assert.ok(!soak?.["continue-on-error"]);
 
 console.log("check contract passed");
