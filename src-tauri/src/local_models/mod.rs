@@ -425,8 +425,12 @@ impl LocalModels {
 
     /// `wait_optional` without a way to cancel it.
     pub async fn optional_fetched(&self) -> bool {
-        while self.optional_slot().is_some()
-            || (self.download_slot().is_some() && !self.upgrading.load(Ordering::SeqCst))
+        // Ready wakes readers while the writer still owns the download
+        // slot. Check it first, then the optional slot it hands off to.
+        // Reading them in reverse could observe both slots empty across
+        // that handoff and skip speaker analysis on a fresh install.
+        while (self.download_slot().is_some() && !self.upgrading.load(Ordering::SeqCst))
+            || self.optional_slot().is_some()
         {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }

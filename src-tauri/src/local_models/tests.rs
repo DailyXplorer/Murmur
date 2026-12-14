@@ -656,8 +656,9 @@ fn a_new_download_is_ready_before_the_optional_source_and_then_fetches_it() {
         let models = models(&path, &fixture, &base, &host);
         assert_eq!(models.status().size_bytes, 11_009);
         models.download();
-        assert_eq!(settled(&models).await, LocalModelState::Ready);
-        models.fetched().await;
+        assert_eq!(models.settled().await, LocalModelState::Ready);
+        // Follow the public wait used by the downloader and meeting analysis.
+        assert!(models.optional_fetched().await);
         assert!(models.is_ready());
         assert_eq!(paths(&seen).last().map(String::as_str), Some(CTC_URL));
         assert_eq!(seen.lock().unwrap().len(), 4);
