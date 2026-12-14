@@ -170,6 +170,12 @@ and older have no updater, so install a newer build by hand once, as above.
   copied or restored, and only the current text is searched. Settings → History →
   Clear all history… deletes every dictation and its recording after a
   confirmation, except starred ones (meetings are not part of it)
+- **Paste from history** opens your 50 most recent dictations over the app
+  you're using. Press Control+Shift+Command+V on Mac. On Windows, assign the
+  shortcut in Settings under General first. Type to search, use the arrow
+  keys to pick a dictation and press Enter to paste. Tab switches between the
+  original and edited text when both are available. Command+C (Ctrl+C on
+  Windows) copies the selection. Escape closes the list.
 - Insights: total words, words per minute over the last 30 days, current and
   longest streak with a 20-week heatmap, and usage by app category. Share
   turns the numbers into one square image card (light, numbers only) that you
@@ -261,6 +267,17 @@ warning 5 minutes before.
   only. When another app played sound during a meeting but its system audio
   holds nothing but silence while you spoke, the meeting says so and links
   to the privacy settings.
+- **System audio** on the Meetings page defaults to **All apps**. Choose
+  **Call app only** to keep music from another app out of the system track.
+  A browser call includes **every tab in that browser**. A second call app
+  that joins during recording is included too. If Murmur cannot find or
+  capture a call app at the start, it records all apps. A silent call later
+  on keeps the same selection.
+- On Mac, **Use my calendar** is off by default. Turn it on in Meetings
+  and allow calendar access to use a matching event's title. Your own title
+  edits take priority. Murmur saves the title and invitee names with the
+  meeting. With access enabled, it sends the names to Codex to help spell
+  them in the summary. It never edits your calendar.
 - Your microphone track follows the call. With the microphone on "Default",
   Murmur records the input the call app (Teams, Zoom, Meet in a browser,
   Discord and the others it detects) actually uses, such as a headset or
@@ -273,7 +290,7 @@ warning 5 minutes before.
   default as before.
 - While a meeting records, open it in Meetings to read a live transcript, a
   few seconds behind speech, with "You" for the microphone and "Others" for
-  system audio. It is made on the Mac by the local model, never in the cloud,
+  system audio. The live text comes from the local model,
   and a dictation always goes first. Without the local model, the meeting
   view says so and the transcript is made after Stop as usual. The "Paste new
   meeting text" shortcut, unbound until you pick keys under Meetings, pastes
@@ -281,8 +298,15 @@ warning 5 minutes before.
   transcript made after Stop replaces it. Turn it off in Settings → Advanced.
 - After you stop, Codex transcribes the tracks in pieces of up to 10 minutes,
   at most 3 at a time. Processing resumes after a quit, without sending a
-  transcribed piece again. Pieces Codex refuses are transcribed on the Mac
-  when the local model is downloaded, and the meeting says so.
+  transcribed piece again. When a piece falls back to the local model,
+  the meeting says so.
+- To correct a meeting's language, open the menu next to **Transcribe again**
+  while the recording is still available. Pick a language or **Auto**.
+  Murmur replaces the transcript and summary, remembers the choice for that
+  meeting and keeps your dictation language and speaker edits.
+- For meetings of eight minutes or more, the summary can include chapters.
+  Click a chapter to jump to the first passage on that topic. Copying or
+  exporting the notes includes the chapter times and titles.
 - On Apple silicon with macOS 15 or later, speaker detection runs on the Mac
   with [FluidAudio](https://github.com/FluidInference/FluidAudio). Its models
   are the local transcription download, fetched during the first meeting if
@@ -329,8 +353,9 @@ warning 5 minutes before.
   [docs/windows-meetings.md](docs/windows-meetings.md). Murmur reads which app
   holds the microphone from the Windows privacy records, and the address bar of
   a browser through UI Automation; nothing is recorded without your answer.
-- On Windows, system audio is everything the PC plays except Murmur's own
-  sounds, and it follows the default output when you plug in a headset.
+- On Windows, **All apps** follows the default output when you plug in a
+  headset. Windows builds before 20348 can only record all apps, including
+  Murmur's sounds.
   Speaker detection (any number of speakers, in any language) and the live
   transcript run on the PC's processor with the local model, and the
   models are fetched during the first meeting if they aren't there yet.
@@ -357,6 +382,10 @@ claude mcp add murmur -- /Applications/Murmur.app/Contents/MacOS/murmur mcp
   `recent_dictations`. The last exists only when you also turn on "Include
   dictation history", which is off by default because dictations are more
   personal than meetings.
+- `get_summary` includes the meeting's chapters. To read from a chapter,
+  pass its `seq` as `from_seq` to `get_transcript`. MCP does not expose
+  the stored calendar title or invitee list. Names used in a transcript or
+  summary are visible in that text.
 - Whatever the assistant reads goes to the assistant's own servers, not only
   to your Mac. Turn the switch off to stop it; this takes effect on the next
   request, without restarting the assistant.

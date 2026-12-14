@@ -44,6 +44,16 @@ Run `cargo test --lib wasapi_ -- --ignored --nocapture` from `src-tauri` first o
 - [ ] Microphone access off for desktop apps in Windows Settings: starting a meeting says so in Windows words (no "System Settings", no "Mac"), and "Open Windows Settings" opens Privacy & security, Microphone.
 - [ ] Less than 1.5 GB free on the drive: the warning says "this PC".
 
+## Call app only
+
+Use headphones so the microphone cannot pick up the test music. Select **Call app only** under **System audio**, then check the recording's system channel separately.
+
+- [ ] On Windows 11, accept a Zoom call prompt with music playing in another app. The recording includes the remote voice and excludes the music.
+- [ ] Repeat with Google Meet in a browser. Sound from a second tab in that browser is audible. Music in a separate app stays out.
+- [ ] Record a silent call while speaking into the microphone with music playing elsewhere. The system channel stays quiet and the meeting shows no missing-audio warning.
+- [ ] Start a call in a second app while recording. Both calls are audible. Leaving and returning to the first call keeps its audio in the recording.
+- [ ] Start a meeting by hand with no call on the microphone. The log explains the fallback and the recording includes the music. Repeat on Windows before build 20348 with a call active.
+
 ## Recording a real call (Teams, Zoom, Google Meet in Chrome and Edge)
 
 - [ ] With a headset, record 10 minutes: both voices are in the transcript, "Me" and "Others" are the right way round and the timing matches what was said.
