@@ -76,6 +76,7 @@ enum Command {
     /// Paste the latest transcription again. Admitted only while idle, so it
     /// never interleaves with a dictation's own paste.
     PasteLast,
+    PasteHistory,
     PasteMeeting,
     /// Run the last cancelled dictation through the pipeline. Admitted only
     /// while idle, like `PasteLast`.
@@ -373,6 +374,20 @@ fn request_cancel(stage: &Stage) -> bool {
     }
 }
 
+fn begin_history_pick(stage: &mut Stage, operation: ProcessingOperation) -> bool {
+    if !matches!(stage, Stage::Idle) {
+        return false;
+    }
+    // Reserve the operation while choosing too. A recording may neither
+    // replace its destination nor race the paste on Return.
+    *stage = Stage::Processing {
+        operation,
+        confirm_cancel: false,
+        cancel_confirm: None,
+    };
+    true
+}
+
 /// Restore starts a pipeline of its own, so it waits for the stage that no
 /// dictation records, transcribes or pastes in.
 fn admits_restore(stage: &Stage) -> bool {
@@ -517,6 +532,12 @@ impl Worker {
                     CancelShortcutDecision::IgnoreBounce => {
                         debug!("Debounced cancel shortcut press");
                     }
+                }
+            }
+            Command::PasteHistory => {
+                let operation = self.next_operation();
+                if begin_history_pick(&mut self.stage, operation.clone()) {
+                    crate::paste_history::spawn(&self.app, operation);
                 }
             }
             Command::PasteLast => {
@@ -779,6 +800,10 @@ impl TranscriptionCoordinator {
         if self.tx.send(Command::RemoteCancel).is_err() {
             warn!("Transcription coordinator channel closed");
         }
+    }
+
+    pub fn send_paste_history(&self) {
+        self.send(Command::PasteHistory);
     }
 
     pub fn send_paste_last(&self) {

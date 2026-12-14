@@ -495,8 +495,11 @@ pub(super) fn run(
     auto_submit_key: AutoSubmitKey,
     clipboard_handling: ClipboardHandling,
     operation: ProcessingOperation,
+    destination: Option<&crate::clipboard::FrontmostTarget>,
 ) -> ReliablePasteOutcome {
-    let Some(target) = frontmost_target() else {
+    let Some(target) =
+        frontmost_target().filter(|target| destination.is_none_or(|wanted| wanted == target))
+    else {
         return ReliablePasteOutcome::Skipped;
     };
 

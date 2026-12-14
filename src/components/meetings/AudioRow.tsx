@@ -4,10 +4,12 @@ import { toast } from "sonner";
 import { WaveformIcon } from "@phosphor-icons/react/dist/csr/Waveform";
 import { commands, type MeetingDetail } from "@/bindings";
 import { formatSize } from "@/lib/meetings/format";
+import { RetranscribeMenu } from "../settings/history/RetranscribeMenu";
+import { useLanguageName } from "@/hooks/useLanguageName";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
-type Pending = "delete" | "retranscribe" | null;
+type Pending = "delete" | { language: string | null } | null;
 
 /** Where the meeting's audio stands, with Transcribe Again and Delete Audio. */
 export const AudioRow: React.FC<{
@@ -16,15 +18,21 @@ export const AudioRow: React.FC<{
 }> = ({ meeting, onChanged }) => {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState<Pending>(null);
+  const languageName = useLanguageName();
+  const choice =
+    pending && pending !== "delete"
+      ? (pending.language ?? meeting.language)
+      : null;
   const finished = meeting.status === "ready" || meeting.status === "failed";
 
   const confirm = async () => {
+    if (!pending) return;
     const action = pending;
     setPending(null);
     const result =
       action === "delete"
         ? await commands.deleteMeetingAudio(meeting.id)
-        : await commands.retranscribeMeeting(meeting.id);
+        : await commands.retranscribeMeeting(meeting.id, action.language);
     if (result.status === "error") {
       toast.error(
         t(
@@ -57,9 +65,19 @@ export const AudioRow: React.FC<{
           {/* The same pink button side by side: Delete audio opens a
               deletion, which keeps the accent (AGENTS.md, "UI rules"), and
               its neighbour matches it (tests/meeting-view.spec.ts). */}
-          <Button variant="default" onClick={() => setPending("retranscribe")}>
-            {t("meetings.audio.retranscribe")}
-          </Button>
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="default"
+              onClick={() => setPending({ language: null })}
+            >
+              {t("meetings.audio.retranscribe")}
+            </Button>
+            <RetranscribeMenu
+              meeting
+              disabled={pending !== null}
+              onPick={(language) => setPending({ language })}
+            />
+          </div>
           <Button variant="default" onClick={() => setPending("delete")}>
             {t("meetings.audio.delete")}
           </Button>
@@ -94,6 +112,12 @@ export const AudioRow: React.FC<{
             ? t("meetings.audio.deleteDialog.description")
             : t("meetings.audio.retranscribeDialog.description")}
         </p>
+        {choice && (
+          <p className="mt-2 text-sm text-text/80">
+            <strong>{languageName(choice)}</strong>{" "}
+            {t("meetings.audio.languageInfo")}
+          </p>
+        )}
       </Dialog>
     </div>
   );

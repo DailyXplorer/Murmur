@@ -342,7 +342,7 @@ fn past_the_rate_limit_a_ready_model_fills_the_meeting_and_counts_its_time() {
     assert_eq!(verdict, CodexVerdict::RateLimited);
 
     // Transcribing again with Codex leaves nothing done on this Mac.
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     let h = Harness { local: None, ..h };
     h.process(id, codex(|_| Ok("Par Codex.".into())));
     let meeting = h.store.get(id).unwrap().unwrap();
@@ -457,7 +457,7 @@ fn transcribing_again_while_the_summary_is_written_drops_that_summary() {
     ]);
     let store = Arc::clone(&h.store);
     *summarizer.meanwhile.lock().unwrap() = Some(Box::new(move || {
-        assert!(store.retranscribe(id).unwrap());
+        assert!(store.retranscribe(id, None).unwrap());
     }));
     h.process_all(
         id,
@@ -520,7 +520,7 @@ fn a_meeting_is_transcribed_again_from_its_compressed_audio() {
     let dir = paths::meeting_dir(&h.root, id);
     assert!(!dir.join(paths::MIC_TRACK).exists());
 
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     let summarizer = FakeSummarizer::answering(vec![Ok("# Nouveau\nNotes.".into())]);
     let again = codex(|seconds| Ok(format!("Version de {seconds} secondes.")));
     h.process_all(

@@ -229,7 +229,7 @@ fn transcribing_again_forgets_the_pieces_and_the_summary_goes_with_the_words() {
         .save_summary(id, Some("Ignored"), "Notes.", &[], &[])
         .unwrap();
 
-    assert!(store.retranscribe(id).unwrap());
+    assert!(store.retranscribe(id, None).unwrap());
     let meeting = store.get(id).unwrap().unwrap();
     assert_eq!(meeting.status, MeetingStatus::Processing);
     // The audio may turn out unreadable: the summary waits for the
@@ -237,7 +237,7 @@ fn transcribing_again_forgets_the_pieces_and_the_summary_goes_with_the_words() {
     assert_eq!(meeting.summary.as_deref(), Some("Notes."));
     assert!(store.chunks(id).unwrap().is_empty());
     // Already waiting: a second request changes nothing.
-    assert!(!store.retranscribe(id).unwrap());
+    assert!(!store.retranscribe(id, None).unwrap());
 
     // The same words keep their summary; other words get a new one.
     transcript("Bonjour.");

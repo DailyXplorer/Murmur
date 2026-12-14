@@ -224,6 +224,17 @@
       "description": "La pulizia scriverà le tue dettature in questo stile, che puoi cambiare quando vuoi."
     }
   },
+  "historyPicker": {
+    "title": "Incolla dalla cronologia",
+    "search": "Cerca nei dettati",
+    "saved": "Salvato",
+    "raw": "Tab per mostrare l’originale",
+    "cleaned": "Tab per mostrare il testo corretto",
+    "copy": "Copia",
+    "paste": "Incolla",
+    "empty": "Nessun dettato trovato",
+    "error": "Impossibile caricare i dettati."
+  },
   "settings": {
     "general": {
       "title": "Generale",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Scorciatoia annulla",
             "description": "La scorciatoia da tastiera per annullare la registrazione in corso."
+          },
+          "paste_history": {
+            "name": "Incolla dalla cronologia",
+            "description": "Cerca un dettato recente da incollare o copiare."
           },
           "paste_last": {
             "name": "Incolla l'ultima trascrizione",
@@ -1136,9 +1151,11 @@
         "description": "La registrazione va nel Cestino, dove puoi ancora aprirla. Trascrizione e riepilogo restano in Murmur, ma la riunione non potrà più essere trascritta di nuovo.",
         "confirm": "Sposta nel Cestino"
       },
+      "language": "Lingua della riunione",
+      "languageInfo": "Murmur ricorda la scelta solo per questa riunione. Se il modello locale non supporta la lingua, Murmur invia l’audio a Codex.",
       "retranscribeDialog": {
         "title": "Trascrivere di nuovo questa riunione?",
-        "description": "Codex trascrive di nuovo la registrazione, e trascrizione e riepilogo vengono sostituiti. Un titolo che hai scelto resta."
+        "description": "Murmur sostituisce la trascrizione e il riepilogo. Il titolo scelto resta invariato."
       }
     },
     "localFallback": "Codex non è stato disponibile per {{duration}} di questa riunione, quindi quella parte è stata trascritta su questo Mac.",

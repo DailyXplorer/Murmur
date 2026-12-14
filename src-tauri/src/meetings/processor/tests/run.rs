@@ -352,3 +352,71 @@ fn a_language_the_local_model_does_not_cover_still_goes_to_codex() {
     assert!(local.calls.lock().unwrap().is_empty());
     assert!(!cloud.calls.lock().unwrap().is_empty());
 }
+
+#[test]
+fn the_meeting_language_survives_relaunch_and_a_plain_retry() {
+    let mut h = Harness {
+        language: Some("fr"),
+        compress_audio: false,
+        ..harness()
+    };
+    let id = spoken_meeting(&h);
+    h.process(id, codex(|_| Ok("Bonjour.".into())));
+    assert!(h.store.retranscribe(id, Some("en")).unwrap());
+    // Another request while the first is queued must not change its language.
+    assert!(!h.store.retranscribe(id, Some("ja")).unwrap());
+    let (store, _) = MeetingsStore::open(h._dir.path().join("meetings.db"), chrono::Utc::now());
+    h.store = Arc::new(store);
+    assert!(h.store.waiting_for_processing().unwrap().contains(&id));
+    for choice in [None, Some("auto")] {
+        let cloud = codex(|_| Ok("Hello.".into()));
+        h.process(id, Arc::clone(&cloud));
+        assert_eq!(
+            *cloud.languages.lock().unwrap(),
+            vec![Some("en".to_string()); 2]
+        );
+        assert!(h.store.retranscribe(id, choice).unwrap());
+    }
+    let cloud = codex(|_| Ok("Hello.".into()));
+    h.process(id, Arc::clone(&cloud));
+    assert_eq!(
+        *cloud.languages.lock().unwrap(),
+        vec![Some("auto".to_string()); 2]
+    );
+    let other = spoken_meeting(&h);
+    let cloud = codex(|_| Ok("Bonjour.".into()));
+    h.process(other, Arc::clone(&cloud));
+    assert_eq!(
+        *cloud.languages.lock().unwrap(),
+        vec![Some("fr".to_string()); 2]
+    );
+}
+
+#[test]
+fn an_unsupported_meeting_language_waits_for_codex_when_offline() {
+    let local = codex(|_| Ok("Unexpected local answer.".into()));
+    let h = Harness {
+        language: Some("fr"),
+        local: Some(local.clone()),
+        on_device: true,
+        compress_audio: false,
+        ..harness()
+    };
+    let id = spoken_meeting(&h);
+    h.process(id, codex(|_| panic!("the initial meeting stays local")));
+    assert!(!local.calls.lock().unwrap().is_empty());
+    assert!(h.store.retranscribe(id, Some("en")).unwrap());
+    local.languages.lock().unwrap().clear();
+    h.process(id, codex(|_| panic!("English is supported locally")));
+    assert_eq!(
+        *local.languages.lock().unwrap(),
+        vec![Some("en".to_string()); 2]
+    );
+    local.calls.lock().unwrap().clear();
+    assert!(h.store.retranscribe(id, Some("ja")).unwrap());
+    let cloud = codex(|_| Err(FailureKind::Network));
+    let verdict = h.process_with(id, cloud, Arc::new(FakeAnalyzer::without_models()));
+    assert_eq!(verdict, CodexVerdict::Unreachable);
+    assert!(local.calls.lock().unwrap().is_empty());
+    assert!(h.store.waiting_for_processing().unwrap().contains(&id));
+}

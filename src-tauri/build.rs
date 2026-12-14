@@ -103,6 +103,7 @@ const APP_COMMANDS: &[&str] = &[
     "change_cloud_stream_enabled_setting",
     "change_dictation_live_text_setting",
     "change_voice_commands_enabled_setting",
+    "finish_history_pick",
     "get_history_entries",
     "search_history",
     "get_insights",

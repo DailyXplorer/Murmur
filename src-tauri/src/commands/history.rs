@@ -120,7 +120,7 @@ where
     save(text, source)
 }
 
-/// The language of a one-off re-transcription as the engine takes it: "auto"
+/// The language of a re-transcription as the engine takes it: "auto"
 /// or a code such as `fr`, `yue` or `zh-Hans`. Anything else is refused before
 /// any audio is read, so a bad value never reaches an engine.
 pub(super) fn checked_language(language: Option<String>) -> Result<Option<String>, String> {

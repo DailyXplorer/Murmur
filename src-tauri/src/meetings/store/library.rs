@@ -195,7 +195,7 @@ impl MeetingsStore {
             .query_row(
                 &format!("SELECT {}, started_at_ms, duration_ms, status, capture_mode, stage, error_kind,
                         speaker_analysis, summary_md, summary_status, summary_error,
-                        audio_file, audio_bytes, audio_deleted, system_audio_silent
+                        audio_file, audio_bytes, audio_deleted, system_audio_silent, language
                  FROM meetings WHERE id = ?1",super::calendar::DISPLAY_TITLE),
                 params![id],
                 |row| {
@@ -218,6 +218,7 @@ impl MeetingsStore {
                             row.get::<_, i64>(12)?,
                             row.get::<_, bool>(13)?,
                             row.get::<_, bool>(14)?,
+                            row.get::<_, Option<String>>(15)?,
                         ),
                     ))
                 },
@@ -233,6 +234,7 @@ impl MeetingsStore {
                 audio_bytes,
                 audio_deleted,
                 system_audio_silent,
+                language,
             ),
         )) = row
         else {
@@ -275,6 +277,7 @@ impl MeetingsStore {
         )?;
         Ok(Some(MeetingDetail {
             id,
+            language,
             title,
             started_at_ms,
             duration_ms,

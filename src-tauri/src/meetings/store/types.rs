@@ -304,6 +304,8 @@ pub struct MeetingChapter {
 #[derive(Serialize, Debug, Clone, PartialEq, Type)]
 pub struct MeetingDetail {
     pub id: i64,
+    /// A saved choice for this meeting. None follows the dictation setting.
+    pub language: Option<String>,
     pub title: Option<String>,
     pub started_at_ms: i64,
     pub duration_ms: i64,

@@ -43,6 +43,7 @@ mod meetings;
 mod operation;
 mod overlay;
 mod panic_log;
+mod paste_history;
 mod paste_last;
 mod paste_tx;
 mod recently_cancelled;
@@ -427,6 +428,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::transcription::change_cloud_stream_enabled_setting,
             commands::transcription::change_dictation_live_text_setting,
             commands::transcription::change_voice_commands_enabled_setting,
+            paste_history::finish_history_pick,
             commands::history::get_history_entries,
             commands::history::search_history,
             commands::history::toggle_history_entry_saved,
@@ -613,6 +615,7 @@ pub fn run(cli_args: CliArgs) {
             MacosLauncher::LaunchAgent,
             Some(vec![]),
         ))
+        .manage(paste_history::Picker::default())
         .manage(cli_args.clone())
         .setup(move |app| {
             specta_builder.mount_events(app);
