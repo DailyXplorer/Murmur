@@ -11,7 +11,15 @@ const LIMIT: usize = 12;
 /// Remove the optional metadata before parsing speaker names or merging notes.
 /// A cut-off block must neither produce chapters nor leak into the notes.
 pub(super) fn split(output: &str) -> (&str, Option<&str>) {
-    let output = output.trim_end();
+    // A model sometimes wraps the entire reply, including its metadata,
+    // in a Markdown fence. Leave fences inside the actual notes alone.
+    let output = output.trim();
+    let output = output
+        .split_once('\n')
+        .filter(|(first, _)| first.starts_with("```"))
+        .and_then(|(_, rest)| rest.rsplit_once('\n'))
+        .filter(|(_, last)| last.trim() == "```")
+        .map_or(output, |(inside, _)| inside.trim_end());
     let Some((notes, rest)) = output.rsplit_once("\n<chapters>") else {
         return (output, None);
     };
@@ -44,12 +52,14 @@ pub(super) fn resolve(
                 .or_insert((seq, turn.start_ms));
         }
     }
+    let separator = |c: char| !c.is_alphanumeric();
     let names = speakers
         .iter()
         .filter(|s| s.name != s.default_name)
         .map(|s| &s.name)
         .chain(named.iter().map(|s| &s.name))
-        .flat_map(|name| name.split_whitespace())
+        .flat_map(|name| name.split(separator))
+        .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect::<std::collections::HashSet<_>>();
     let mut candidates: Vec<_> = blocks
@@ -64,7 +74,7 @@ pub(super) fn resolve(
                 || title.contains(['[', ']', '<', '>', '`', '*'])
                 || title.chars().any(char::is_control)
                 || title
-                    .split(|c: char| !c.is_alphanumeric())
+                    .split(separator)
                     .any(|word| names.contains(&word.to_lowercase()))
             {
                 return None;
@@ -107,6 +117,28 @@ mod tests {
         let (body, block) = split("Notes.\r\n<chapters>\r\n[00:00] Start\r\n</chapters>\r\n");
         assert_eq!(body, "Notes.");
         assert_eq!(block.unwrap().trim(), "[00:00] Start");
+    }
+
+    #[test]
+    fn enclosing_fence_does_not_hide_section_or_final_metadata() {
+        let (notes, topics) =
+            split("```markdown\n# Notes\nSummary.\n<chapters>\n[00:00] Start\n</chapters>\n```");
+        assert_eq!(notes, "# Notes\nSummary.");
+        assert_eq!(topics.unwrap().trim(), "[00:00] Start");
+    }
+
+    #[test]
+    fn punctuation_splits_names_and_topics_the_same_way() {
+        let turns = [turn("s1", 0, "Intro")];
+        for name in ["Jane-Doe", "Jane O'Doe", "J.D."] {
+            let topic = format!("[00:00] {name} explains\n[00:00] Budget, costs & risks");
+            let people = [Named {
+                key: "s1".into(),
+                name: name.into(),
+            }];
+            let chapters = resolve(&[topic], &turns, &[], &people);
+            assert_eq!(chapters[0].title, "Budget, costs & risks");
+        }
     }
 
     #[test]

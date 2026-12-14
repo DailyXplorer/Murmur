@@ -340,3 +340,34 @@ fn chapter_writes_are_atomic_and_follow_the_meeting() {
         .unwrap();
     assert!(chapters(&conn, id).unwrap().is_empty());
 }
+
+#[test]
+fn unchanged_words_at_new_times_invalidate_chapters() {
+    let (_dir, store) = store();
+    let id = recorded(&store);
+    let mut turns = said(&["Budget"]);
+    let save = |turns: &[MeetingTurn]| {
+        store
+            .save_transcript(id, &[me()], turns, SpeakerAnalysis::Separated, None, None)
+            .unwrap();
+    };
+    save(&turns);
+    store.finish_processing(id, None).unwrap();
+    let topic = MeetingChapter {
+        seq: 0,
+        start_ms: 0,
+        title: "Budget".into(),
+    };
+    assert!(store
+        .save_summary(id, None, "Notes.", &[], &[topic])
+        .unwrap());
+    assert!(store.reopen(id).unwrap());
+    turns[0].start_ms += 500;
+    turns[0].end_ms += 500;
+    save(&turns);
+    let detail = store.get(id).unwrap().unwrap();
+    assert_eq!(detail.turns[0].start_ms, 500);
+    assert!(detail.chapters.is_empty());
+    assert_eq!(detail.summary_status, SummaryStatus::Pending);
+    assert_eq!(detail.summary, None);
+}

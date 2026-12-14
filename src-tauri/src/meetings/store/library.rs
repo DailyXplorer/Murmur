@@ -176,7 +176,9 @@ impl MeetingsStore {
     }
 
     pub fn get(&self, id: i64) -> Result<Option<MeetingDetail>> {
-        let conn = self.connection()?;
+        // Read one snapshot even if a new summary or transcript commits between queries.
+        let mut db = self.connection()?;
+        let conn = db.transaction()?;
         let row = conn
             .query_row(
                 "SELECT title, started_at_ms, duration_ms, status, capture_mode, stage, error_kind,

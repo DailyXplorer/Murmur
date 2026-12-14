@@ -373,7 +373,9 @@ fn get_transcript(dir: &Path, args: &Args) -> Result<Value, String> {
 
 fn get_summary(dir: &Path, args: &Args) -> Result<Value, String> {
     let id = args.required_id()?;
-    let conn = meetings_db(dir)?.ok_or_else(|| not_found(id))?;
+    let mut db = meetings_db(dir)?.ok_or_else(|| not_found(id))?;
+    // The title, names and chapters must belong to this version of the summary.
+    let conn = db.transaction().map_err(failed)?;
     let (title, summary, status): (Option<String>, Option<String>, String) = conn
         .query_row(
             "SELECT title, summary_md, summary_status FROM meetings WHERE id = ?1",
