@@ -224,6 +224,17 @@
       "description": "La limpieza escribirá tus dictados en este estilo, que puedes cambiar cuando quieras."
     }
   },
+  "historyPicker": {
+    "title": "Pegar desde el historial",
+    "search": "Buscar dictados",
+    "saved": "Guardado",
+    "raw": "Tab para ver el original",
+    "cleaned": "Tab para ver el texto corregido",
+    "copy": "Copiar",
+    "paste": "Pegar",
+    "empty": "No se encontraron dictados",
+    "error": "No se pudieron cargar los dictados."
+  },
   "settings": {
     "general": {
       "title": "General",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Atajo de cancelar",
             "description": "El atajo de teclado para cancelar la grabación actual."
+          },
+          "paste_history": {
+            "name": "Pegar desde el historial",
+            "description": "Busca un dictado reciente para pegarlo o copiarlo."
           },
           "paste_last": {
             "name": "Pegar la última transcripción",

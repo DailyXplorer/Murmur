@@ -32,6 +32,21 @@ pub fn window() -> Option<ForegroundWindow> {
     })
 }
 
+pub fn restore_window(window: isize, pid: u32, started: Option<u64>) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    let hwnd = HWND(window as *mut _);
+    let mut owner = 0;
+    // SAFETY: the OS validates the HWND and writes only the local PID.
+    // The guarded paste verifies the foreground again after activation.
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut owner));
+        if owner == pid && started == process_start_time(pid) {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+}
+
 /// A process handle that closes itself. Limited query access is granted for
 /// any process, elevated ones included.
 struct Process(HANDLE);

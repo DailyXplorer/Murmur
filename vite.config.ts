@@ -62,10 +62,19 @@ export default defineConfig(async ({ mode }) => ({
     // 0.58 MB; an older WebKit loads the lowered copy legacyWebKitCss writes.
     cssTarget: ["safari17.5"],
     rolldownOptions: {
+      // Settings and the picker import the same theme. Without an explicit
+      // name Rolldown names it after an arbitrary shared module, so neither
+      // window can find its main-*.css link for the older WebKit fallback.
+      output: {
+        codeSplitting: {
+          groups: [{ name: "main-theme", test: /[/\\]src[/\\]App\.css$/ }],
+        },
+      },
       input: {
         main: resolve(__dirname, "index.html"),
         overlay: resolve(__dirname, "src/overlay/index.html"),
         callPrompt: resolve(__dirname, "src/overlay/call.html"),
+        historyPicker: resolve(__dirname, "src/history-picker/index.html"),
         ...(mode === "test"
           ? {
               settingsInitialization: resolve(

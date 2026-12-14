@@ -224,6 +224,17 @@
       "description": "A limpeza vai escrever os seus ditados neste estilo, que pode mudar quando quiser."
     }
   },
+  "historyPicker": {
+    "title": "Colar do histórico",
+    "search": "Pesquisar ditados",
+    "saved": "Salvo",
+    "raw": "Tab para ver o original",
+    "cleaned": "Tab para ver o texto corrigido",
+    "copy": "Copiar",
+    "paste": "Colar",
+    "empty": "Nenhum ditado encontrado",
+    "error": "Não foi possível carregar os ditados."
+  },
   "settings": {
     "general": {
       "title": "Geral",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Atalho de cancelar",
             "description": "O atalho de teclado para cancelar a gravação atual."
+          },
+          "paste_history": {
+            "name": "Colar do histórico",
+            "description": "Pesquise um ditado recente para colar ou copiar."
           },
           "paste_last": {
             "name": "Colar a última transcrição",

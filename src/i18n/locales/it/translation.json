@@ -224,6 +224,17 @@
       "description": "La pulizia scriverà le tue dettature in questo stile, che puoi cambiare quando vuoi."
     }
   },
+  "historyPicker": {
+    "title": "Incolla dalla cronologia",
+    "search": "Cerca nei dettati",
+    "saved": "Salvato",
+    "raw": "Tab per mostrare l’originale",
+    "cleaned": "Tab per mostrare il testo corretto",
+    "copy": "Copia",
+    "paste": "Incolla",
+    "empty": "Nessun dettato trovato",
+    "error": "Impossibile caricare i dettati."
+  },
   "settings": {
     "general": {
       "title": "Generale",
@@ -247,6 +258,10 @@
           "cancel": {
             "name": "Scorciatoia annulla",
             "description": "La scorciatoia da tastiera per annullare la registrazione in corso."
+          },
+          "paste_history": {
+            "name": "Incolla dalla cronologia",
+            "description": "Cerca un dettato recente da incollare o copiare."
           },
           "paste_last": {
             "name": "Incolla l'ultima trascrizione",

@@ -94,6 +94,13 @@ export const SETTINGS: AppSettings = {
       id: "meeting_paste_new",
       name: "Paste new meeting text",
     },
+    paste_history: {
+      current_binding: windows ? "" : "ctrl+shift+command+v",
+      default_binding: windows ? "" : "ctrl+shift+command+v",
+      description: "Search and paste a past dictation",
+      id: "paste_history",
+      name: "Paste from history",
+    },
     paste_last: {
       current_binding: "option+shift+v",
       default_binding: "option+shift+v",

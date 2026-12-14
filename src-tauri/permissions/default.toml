@@ -107,6 +107,7 @@ permissions = [
   "allow-change-cloud-stream-enabled-setting",
   "allow-change-dictation-live-text-setting",
   "allow-change-voice-commands-enabled-setting",
+  "allow-finish-history-pick",
   "allow-get-history-entries",
   "allow-search-history",
   "allow-get-insights",
