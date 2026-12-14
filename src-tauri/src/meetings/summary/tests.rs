@@ -71,6 +71,7 @@ fn the_title_line_and_the_body_are_read_apart() {
             body: "Réunion de suivi entre [[me]] et [[s1]].\n\n**Budget**\n- Validé par [[s1]]"
                 .into(),
             named: vec![],
+            chapters: vec![],
         })
     );
 }
@@ -85,6 +86,7 @@ fn code_fences_are_removed_and_a_missing_title_stays_missing() {
             title: None,
             body: "Weekly sync between [[me]] and [[s2]].\n\n**Hiring**\n- Two offers out".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
 }
@@ -222,6 +224,7 @@ fn brief_rate_limits_and_dropped_streams_are_retried() {
             title: Some("Budget".into()),
             body: "Contexte.".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
     assert_eq!(script.requests.lock().unwrap().len(), 6);
@@ -370,6 +373,7 @@ fn a_meeting_that_fits_is_summarised_in_one_request() {
             title: Some("Budget".into()),
             body: "Contexte.".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
     assert_eq!(script.requests.lock().unwrap().len(), 1);
@@ -387,6 +391,7 @@ fn a_marker_in_the_title_becomes_the_speaker_s_name() {
             title: Some("Entretien avec Camille".into()),
             body: "Point entre [[me]] et [[s1]].".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
     // Named before the title is cut, so a marker at the limit is not split.
@@ -396,6 +401,25 @@ fn a_marker_in_the_title_becomes_the_speaker_s_name() {
         panic!("no summary");
     };
     assert_eq!(summary.title, Some(format!("{start} Cam")));
+}
+
+#[test]
+fn chapter_times_are_absolute_and_the_merge_only_sees_notes() {
+    let script = Script::new(vec![
+        Ok("# A\nPartie un.\n<chapters>\n[00:02] Budget\n</chapters>".into()),
+        Ok("# B\nPartie deux.\n<chapters>\n[1:02:05] Suivi\n</chapters>".into()),
+        Ok("# Budget et relances\nTout.".into()),
+    ]);
+    let SummaryEnd::Written(summary) = run(&script, 100) else {
+        panic!("no summary");
+    };
+    assert_eq!(summary.body, "Tout.");
+    assert_eq!(summary.chapters.len(), 2);
+    assert_eq!(summary.chapters[1].seq, 3);
+    assert_eq!(summary.chapters[1].start_ms, 3_725_000);
+    let requests = script.requests.lock().unwrap();
+    assert!(!requests[2].0.contains("<chapters>"));
+    assert!(!requests[2].1.contains("<chapters>"));
 }
 
 #[test]
@@ -412,6 +436,7 @@ fn a_long_meeting_is_summarised_by_section_then_merged() {
             title: Some("Budget et relances".into()),
             body: "Tout.".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
     let requests = script.requests.lock().unwrap();
@@ -573,6 +598,7 @@ fn codex_is_asked_with_the_standard_model_and_a_retry_succeeds() {
             title: Some("Budget".into()),
             body: "Réunion entre [[me]] et [[s1]].".into(),
             named: vec![],
+            chapters: vec![],
         })
     );
     let request: serde_json::Value = serde_json::from_str(&bodies.lock().unwrap()[3]).unwrap();

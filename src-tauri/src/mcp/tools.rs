@@ -88,7 +88,7 @@ pub fn list(access: Access) -> Value {
         ));
         tools.push(tool(
             "get_summary",
-            "Read a meeting's title and summary (Markdown, with people's names).",
+            "Read a meeting's title, Markdown summary and chapters. Pass a chapter's seq as from_seq to get_transcript.",
             json!({"id": {"type": "integer", "description": "The meeting id."}}),
             &["id"],
         ));
@@ -373,7 +373,9 @@ fn get_transcript(dir: &Path, args: &Args) -> Result<Value, String> {
 
 fn get_summary(dir: &Path, args: &Args) -> Result<Value, String> {
     let id = args.required_id()?;
-    let conn = meetings_db(dir)?.ok_or_else(|| not_found(id))?;
+    let mut db = meetings_db(dir)?.ok_or_else(|| not_found(id))?;
+    // The title, names and chapters must belong to this version of the summary.
+    let conn = db.transaction().map_err(failed)?;
     let (title, summary, status): (Option<String>, Option<String>, String) = conn
         .query_row(
             "SELECT title, summary_md, summary_status FROM meetings WHERE id = ?1",
@@ -389,6 +391,7 @@ fn get_summary(dir: &Path, args: &Args) -> Result<Value, String> {
         "title": title.as_deref().map(|title| with_speaker_names(title, &names)),
         "summary": summary.as_deref().map(|summary| with_speaker_names(summary, &names)),
         "summary_status": status,
+        "chapters": store::chapters(&conn, id).map_err(failed)?,
     }))
 }
 

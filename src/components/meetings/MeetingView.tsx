@@ -290,6 +290,7 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
   const [progress, setProgress] = useState<MeetingProgress | null>(null);
   // Until the user picks a tab: the summary once the meeting is ready.
   const [chosenTab, setTab] = useState<Tab | null>(null);
+  const [chapter, setChapter] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<{ focus: string | null } | null>(
     null,
   );
@@ -461,7 +462,10 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
         idPrefix={TABS_ID}
         label={t("meetings.view.tabs.label")}
         selected={tab}
-        onSelect={setTab}
+        onSelect={(next) => {
+          setChapter(null);
+          setTab(next);
+        }}
         tabs={[
           { id: "summary", label: t("meetings.view.tabs.summary") },
           { id: "transcript", label: t("meetings.view.tabs.transcript") },
@@ -475,6 +479,10 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
         {tab === "summary" ? (
           <SummaryTab
             meeting={meeting}
+            onChapter={(seq) => {
+              setChapter(seq);
+              setTab("transcript");
+            }}
             onRetry={() => void startOnce(retrySummary)}
             retrying={starting}
           />
@@ -493,7 +501,8 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
                 </div>
               ) : undefined
             }
-            initialSearch={initialSearch}
+            initialSearch={chapter === null ? initialSearch : undefined}
+            chapter={chapter}
           />
         )}
       </div>

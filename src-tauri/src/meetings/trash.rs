@@ -69,7 +69,11 @@ impl Notes {
         };
         Some(Self {
             file_name: export::file_name(&started_at, meeting.title.as_deref()),
-            markdown: export::notes_markdown(&transcript, meeting.summary.as_deref()),
+            markdown: export::notes_markdown(
+                &transcript,
+                meeting.summary.as_deref(),
+                &meeting.chapters,
+            ),
         })
     }
 

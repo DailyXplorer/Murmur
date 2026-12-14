@@ -293,6 +293,14 @@ pub struct MeetingTurn {
     pub low_confidence: bool,
 }
 
+/// A chapter points at the same zero-based turn as MCP's from_seq.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct MeetingChapter {
+    pub start_ms: i64,
+    pub seq: i64,
+    pub title: String,
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq, Type)]
 pub struct MeetingDetail {
     pub id: i64,
@@ -311,6 +319,7 @@ pub struct MeetingDetail {
     pub turns: Vec<MeetingTurn>,
     /// Markdown with `[[key]]` markers where people are named.
     pub summary: Option<String>,
+    pub chapters: Vec<MeetingChapter>,
     pub summary_status: SummaryStatus,
     pub summary_error: Option<SummaryError>,
     pub audio: AudioState,

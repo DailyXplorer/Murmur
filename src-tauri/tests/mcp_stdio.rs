@@ -168,6 +168,13 @@ fn every_tool_answers_over_stdio() {
         .unwrap()
         .contains("Product lead owns the launch checklist."));
 
+    let chapter = &summary["chapters"][0];
+    assert_eq!(
+        chapter,
+        &json!({"start_ms":12000, "seq":2, "title":"Budget approval"})
+    );
+    let part = session.call("get_transcript", json!({"id":1, "from_seq":chapter["seq"]}));
+    assert_eq!(part["turns"][0]["text"], "The budget is approved.");
     let found = session.call("search", json!({"query": "plumber"}));
     assert_eq!(
         found["dictations"][0]["text"],

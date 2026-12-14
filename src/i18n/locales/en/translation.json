@@ -1113,6 +1113,7 @@
       "failed": "Failed"
     },
     "summary": {
+      "chapters": "Chapters",
       "header": "{{count}} min read",
       "search": "Search summary",
       "copy": "Copy summary",

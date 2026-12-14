@@ -2018,6 +2018,10 @@ mute_with_alerts: boolean }
  * stored choice is kept for when it becomes available.
  */
 export type MeetingCaptureMode = "both" | "system_only" | "mic_only"
+/**
+ * A chapter points at the same zero-based turn as MCP's from_seq.
+ */
+export type MeetingChapter = { start_ms: number; seq: number; title: string }
 export type MeetingDetail = { id: number; 
 /**
  * A saved choice for this meeting. None follows the dictation setting.
@@ -2030,7 +2034,7 @@ speaker_analysis: SpeakerAnalysis | null; speakers: MeetingSpeaker[]; turns: Mee
 /**
  * Markdown with `[[key]]` markers where people are named.
  */
-summary: string | null; summary_status: SummaryStatus; summary_error: SummaryError | null; audio: AudioState; 
+summary: string | null; chapters: MeetingChapter[]; summary_status: SummaryStatus; summary_error: SummaryError | null; audio: AudioState; 
 /**
  * The size of `audio.m4a`, once compressed.
  */

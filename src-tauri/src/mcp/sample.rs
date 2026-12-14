@@ -43,7 +43,9 @@ pub fn seed_sample_data_dir(dir: &Path, mcp_enabled: bool, include_dictations: b
          VALUES (1, 0, 'me', 0, 6000, 'Let us review the roadmap for next quarter.', 0),
                 (1, 1, 's1', 6000, 12000, 'The launch checklist is nearly done.', 1),
                 (1, 2, 'me', 12000, 15000, 'The budget is approved.', 0),
-                (2, 0, 'me', 0, 8000, 'Nous avons parlé du budget et des recrutements.', 0);"
+                (2, 0, 'me', 0, 8000, 'Nous avons parlé du budget et des recrutements.', 0);
+         INSERT INTO meeting_chapters (meeting_id, start_ms, seq, title)
+         VALUES (1, 12000, 2, 'Budget approval');"
     ))?;
 
     let history_path = dir.join("history.db");

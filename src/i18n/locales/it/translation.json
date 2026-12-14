@@ -1113,6 +1113,7 @@
       "failed": "Non riuscita"
     },
     "summary": {
+      "chapters": "Capitoli",
       "header": "{{count}} min di lettura",
       "search": "Cerca nel riepilogo",
       "copy": "Copia riepilogo",

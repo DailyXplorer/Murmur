@@ -9,7 +9,7 @@ fn the_summary_names_the_meeting_unless_the_user_did() {
     assert_eq!(fresh.summary, None);
 
     assert!(store
-        .save_summary(id, Some("Budget review"), "Notes about [[me]].", &[])
+        .save_summary(id, Some("Budget review"), "Notes about [[me]].", &[], &[])
         .unwrap());
     let meeting = store.get(id).unwrap().unwrap();
     assert_eq!(meeting.title.as_deref(), Some("Budget review"));
@@ -17,7 +17,7 @@ fn the_summary_names_the_meeting_unless_the_user_did() {
     assert_eq!(meeting.summary_status, SummaryStatus::Ready);
     // Written once: a second summary is not waited for.
     assert!(!store
-        .save_summary(id, Some("Other"), "Other.", &[])
+        .save_summary(id, Some("Other"), "Other.", &[], &[])
         .unwrap());
     assert_eq!(
         store.get(id).unwrap().unwrap().summary.as_deref(),
@@ -27,14 +27,16 @@ fn the_summary_names_the_meeting_unless_the_user_did() {
     let named = ready(&store);
     store.rename(named, Some("My title")).unwrap();
     assert!(store
-        .save_summary(named, Some("Other"), "New notes.", &[])
+        .save_summary(named, Some("Other"), "New notes.", &[], &[])
         .unwrap());
     let meeting = store.get(named).unwrap().unwrap();
     assert_eq!(meeting.title.as_deref(), Some("My title"));
     assert_eq!(meeting.summary.as_deref(), Some("New notes."));
 
     let untitled = ready(&store);
-    assert!(store.save_summary(untitled, None, "Notes.", &[]).unwrap());
+    assert!(store
+        .save_summary(untitled, None, "Notes.", &[], &[])
+        .unwrap());
     assert_eq!(store.get(untitled).unwrap().unwrap().title, None);
 }
 
@@ -78,7 +80,7 @@ fn a_summary_of_the_old_transcript_is_dropped_after_transcribing_again() {
     // Codex is still writing the summary when the user transcribes again.
     assert!(store.retranscribe(id, None).unwrap());
     assert!(!store
-        .save_summary(id, Some("Old title"), "Old notes.", &[])
+        .save_summary(id, Some("Old title"), "Old notes.", &[], &[])
         .unwrap());
     assert!(!store.summary_failed(id, SummaryError::Timeout).unwrap());
     let meeting = store.get(id).unwrap().unwrap();
@@ -90,7 +92,7 @@ fn a_summary_of_the_old_transcript_is_dropped_after_transcribing_again() {
     // The new transcript gets its own summary.
     store.finish_processing(id, None).unwrap();
     assert!(store
-        .save_summary(id, Some("New title"), "New notes.", &[])
+        .save_summary(id, Some("New title"), "New notes.", &[], &[])
         .unwrap());
     let meeting = store.get(id).unwrap().unwrap();
     assert_eq!(meeting.summary.as_deref(), Some("New notes."));
@@ -122,7 +124,7 @@ fn new_speaker_keys_make_the_summary_be_written_again() {
     save(None);
     store.finish_processing(id, None).unwrap();
     store
-        .save_summary(id, None, "Notes by [[s1]].", &[])
+        .save_summary(id, None, "Notes by [[s1]].", &[], &[])
         .unwrap();
     // The same keys keep the summary.
     assert!(store.reopen(id).unwrap());
@@ -196,7 +198,7 @@ fn speakers_take_the_names_said_in_the_meeting_unless_the_user_named_them() {
         named("s2", "Paul"),
         named("s9", "Nobody"),
     ];
-    assert!(store.save_summary(id, None, "Notes.", &names).unwrap());
+    assert!(store.save_summary(id, None, "Notes.", &names, &[]).unwrap());
 
     assert_eq!(
         shown(&store, id),
@@ -222,7 +224,7 @@ fn a_name_another_speaker_shows_by_then_is_not_given() {
         // The default name of another speaker.
         named("s3", "Speaker 2"),
     ];
-    assert!(store.save_summary(id, None, "Notes.", &names).unwrap());
+    assert!(store.save_summary(id, None, "Notes.", &names, &[]).unwrap());
 
     assert_eq!(
         shown(&store, id),
@@ -237,7 +239,9 @@ fn a_name_another_speaker_shows_by_then_is_not_given() {
     // Within one summary too: the second speaker given a name keeps its own.
     let other = waiting_with_speakers(&store, 2);
     let names = [named("s1", "Paul"), named("s2", "PAUL")];
-    assert!(store.save_summary(other, None, "Notes.", &names).unwrap());
+    assert!(store
+        .save_summary(other, None, "Notes.", &names, &[])
+        .unwrap());
     assert_eq!(
         shown(&store, other),
         [
@@ -251,7 +255,7 @@ fn a_name_another_speaker_shows_by_then_is_not_given() {
     let accented = waiting_with_speakers(&store, 2);
     store.rename_speaker(accented, "s2", "Élodie").unwrap();
     assert!(store
-        .save_summary(accented, None, "Notes.", &[named("s1", "élodie")])
+        .save_summary(accented, None, "Notes.", &[named("s1", "élodie")], &[])
         .unwrap());
     assert_eq!(
         shown(&store, accented),
@@ -267,10 +271,10 @@ fn a_name_another_speaker_shows_by_then_is_not_given() {
 fn a_summary_no_longer_waited_for_names_nobody() {
     let (_dir, store) = store();
     let id = waiting_with_speakers(&store, 1);
-    assert!(store.save_summary(id, None, "Notes.", &[]).unwrap());
+    assert!(store.save_summary(id, None, "Notes.", &[], &[]).unwrap());
 
     assert!(!store
-        .save_summary(id, None, "Other notes.", &[named("s1", "Marie")])
+        .save_summary(id, None, "Other notes.", &[named("s1", "Marie")], &[])
         .unwrap());
 
     assert_eq!(
@@ -293,7 +297,7 @@ fn the_summary_and_its_names_are_saved_together_or_not_at_all() {
         .unwrap();
 
     assert!(store
-        .save_summary(id, Some("Budget"), "Notes.", &[named("s1", "Marie")])
+        .save_summary(id, Some("Budget"), "Notes.", &[named("s1", "Marie")], &[])
         .is_err());
     // Still waited for: the next attempt writes the summary and the names.
     let meeting = store.get(id).unwrap().unwrap();
@@ -307,7 +311,63 @@ fn the_summary_and_its_names_are_saved_together_or_not_at_all() {
         .execute_batch("DROP TRIGGER refuse_names;")
         .unwrap();
     assert!(store
-        .save_summary(id, Some("Budget"), "Notes.", &[named("s1", "Marie")])
+        .save_summary(id, Some("Budget"), "Notes.", &[named("s1", "Marie")], &[])
         .unwrap());
     assert_eq!(shown(&store, id), [pair("me", "Me"), pair("s1", "Marie")]);
+}
+
+#[test]
+fn chapter_writes_are_atomic_and_follow_the_meeting() {
+    let (_dir, store) = store();
+    let id = ready(&store);
+    let chapter = MeetingChapter {
+        seq: 0,
+        start_ms: 0,
+        title: "Budget".into(),
+    };
+    assert!(store
+        .save_summary(id, None, "Notes.", &[], &[chapter.clone(), chapter.clone()])
+        .is_err());
+    let before = store.get(id).unwrap().unwrap();
+    assert!(before.chapters.is_empty());
+    assert_eq!(before.summary, None);
+    assert!(store
+        .save_summary(id, None, "Notes.", &[], std::slice::from_ref(&chapter))
+        .unwrap());
+    assert_eq!(store.get(id).unwrap().unwrap().chapters, vec![chapter]);
+    let conn = store.connection().unwrap();
+    conn.execute("DELETE FROM meetings WHERE id = ?1", [id])
+        .unwrap();
+    assert!(chapters(&conn, id).unwrap().is_empty());
+}
+
+#[test]
+fn unchanged_words_at_new_times_invalidate_chapters() {
+    let (_dir, store) = store();
+    let id = recorded(&store);
+    let mut turns = said(&["Budget"]);
+    let save = |turns: &[MeetingTurn]| {
+        store
+            .save_transcript(id, &[me()], turns, SpeakerAnalysis::Separated, None, None)
+            .unwrap();
+    };
+    save(&turns);
+    store.finish_processing(id, None).unwrap();
+    let topic = MeetingChapter {
+        seq: 0,
+        start_ms: 0,
+        title: "Budget".into(),
+    };
+    assert!(store
+        .save_summary(id, None, "Notes.", &[], &[topic])
+        .unwrap());
+    assert!(store.reopen(id).unwrap());
+    turns[0].start_ms += 500;
+    turns[0].end_ms += 500;
+    save(&turns);
+    let detail = store.get(id).unwrap().unwrap();
+    assert_eq!(detail.turns[0].start_ms, 500);
+    assert!(detail.chapters.is_empty());
+    assert_eq!(detail.summary_status, SummaryStatus::Pending);
+    assert_eq!(detail.summary, None);
 }

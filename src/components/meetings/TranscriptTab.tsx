@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
@@ -29,6 +29,7 @@ interface TranscriptTabProps {
   draft?: React.ReactNode;
   /** The search the tab opens with, its items being the turns. */
   initialSearch?: InitialTextSearch;
+  chapter?: number | null;
 }
 
 export const TranscriptTab: React.FC<TranscriptTabProps> = ({
@@ -37,7 +38,15 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
   onRetry,
   draft,
   initialSearch,
+  chapter,
 }) => {
+  const target = useRef<HTMLParagraphElement>(null);
+  // Wait until this tab has mounted. Later meeting updates must not steal focus.
+  useLayoutEffect(() => {
+    if (chapter == null) return;
+    target.current?.focus({ preventScroll: true });
+    target.current?.scrollIntoView({ block: "center" });
+  }, [chapter]);
   const { t } = useTranslation();
   const { copy, exportTranscript } = useMeetingMarkdown(
     meeting.id,
@@ -159,7 +168,11 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
                     {name}
                   </button>
                 )}
-                <p className="mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]">
+                <p
+                  ref={index === chapter ? target : undefined}
+                  tabIndex={index === chapter ? -1 : undefined}
+                  className="focus-visible:ring-2 focus-visible:ring-accent-text mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]"
+                >
                   {search.highlight(turn.text, index)}
                 </p>
               </li>

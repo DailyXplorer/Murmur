@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use super::merge::PLACEHOLDER;
-use super::store::{MeetingSpeaker, MeetingTurn};
+use super::store::{MeetingChapter, MeetingSpeaker, MeetingTurn};
 use super::summary::resolve_markers;
 
 /// File names stay short enough for every file system and dialog.
@@ -86,11 +86,32 @@ fn summary_section(transcript: &Transcript, summary: &str) -> String {
     )
 }
 
-pub fn summary_markdown(transcript: &Transcript, summary: &str) -> String {
+fn chapter_section(chapters: &[MeetingChapter]) -> String {
+    if chapters.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\n## Chapters\n\n");
+    for chapter in chapters {
+        let _ = writeln!(
+            out,
+            "- {} {}",
+            clock(chapter.start_ms),
+            escape(&chapter.title)
+        );
+    }
+    out
+}
+
+pub fn summary_markdown(
+    transcript: &Transcript,
+    summary: &str,
+    chapters: &[MeetingChapter],
+) -> String {
     format!(
-        "{}\n{}",
+        "{}\n{}{}",
         header(transcript),
-        summary_section(transcript, summary)
+        summary_section(transcript, summary),
+        chapter_section(chapters)
     )
 }
 
@@ -100,11 +121,16 @@ pub fn transcript_markdown(transcript: &Transcript) -> String {
 
 /// The summary, when there is one, then the transcript: the sections Copy and
 /// Export write, under one header, for the file the Trash receives.
-pub fn notes_markdown(transcript: &Transcript, summary: Option<&str>) -> String {
+pub fn notes_markdown(
+    transcript: &Transcript,
+    summary: Option<&str>,
+    chapters: &[MeetingChapter],
+) -> String {
     let mut out = header(transcript);
     if let Some(summary) = summary.filter(|summary| !summary.trim().is_empty()) {
         out.push('\n');
         out.push_str(&summary_section(transcript, summary));
+        out.push_str(&chapter_section(chapters));
     }
     out.push('\n');
     out.push_str(&transcript_section(transcript));
@@ -450,6 +476,7 @@ Oui, il est validé.
                 turns: &turns,
             },
             "Suivi entre [[me]] et [[s1]].\n\n**Budget**\n- Validé par [[s1]]\n  - Sans réserve\n\n**Actions**\n- [[me]] — relancer [[s7]] — jeudi\n",
+            &[],
         );
         assert_eq!(
             markdown,
@@ -480,17 +507,28 @@ Suivi entre Me et Camille\\_R.
             speakers: &speakers,
             turns: &turns,
         };
-        let summary = summary_markdown(&transcript, "Suivi entre [[me]] et [[s1]].");
+        let summary = summary_markdown(&transcript, "Suivi entre [[me]] et [[s1]].", &[]);
+        let chapters = [MeetingChapter {
+            seq: 1,
+            start_ms: 3_720_100,
+            title: "Budget".into(),
+        }];
+        let notes = notes_markdown(&transcript, Some("Context"), &chapters);
+        assert!(notes.contains("\n## Chapters\n\n- 1:02:00 Budget\n\n## Transcript"));
+        assert!(notes.starts_with(&summary_markdown(&transcript, "Context", &chapters)));
         let only_transcript = transcript_markdown(&transcript);
         let (header, summary_section) = summary.split_once("\n## Summary").unwrap();
         let (_, transcript_section) = only_transcript.split_once("\n## Transcript").unwrap();
 
         assert_eq!(
-            notes_markdown(&transcript, Some("Suivi entre [[me]] et [[s1]].")),
+            notes_markdown(&transcript, Some("Suivi entre [[me]] et [[s1]]."), &[]),
             format!("{header}\n## Summary{summary_section}\n## Transcript{transcript_section}")
         );
-        assert_eq!(notes_markdown(&transcript, None), only_transcript);
-        assert_eq!(notes_markdown(&transcript, Some("  \n")), only_transcript);
+        assert_eq!(notes_markdown(&transcript, None, &[]), only_transcript);
+        assert_eq!(
+            notes_markdown(&transcript, Some("  \n"), &[]),
+            only_transcript
+        );
     }
 
     #[test]

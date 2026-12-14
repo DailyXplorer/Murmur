@@ -4,6 +4,8 @@
 //! markers, so renaming a speaker changes the summary without rewriting it.
 //! The title is plain text about the topic and names no one.
 
+mod chapters;
+
 use serde::Serialize;
 use specta::Type;
 use std::collections::HashMap;
@@ -15,7 +17,7 @@ use std::time::Duration;
 use super::export::clock;
 use super::merge::{ME, PLACEHOLDER};
 use super::rename::{self, MAX_TITLE_CHARS};
-use super::store::{MeetingSpeaker, MeetingTurn, MeetingsStore, SummaryStatus};
+use super::store::{MeetingChapter, MeetingSpeaker, MeetingTurn, MeetingsStore, SummaryStatus};
 use super::transcribe::{unreachable, CodexVerdict, RetryPolicy};
 use crate::chinese_script::in_chosen_script;
 use crate::cleanup::responses::{self, CompletionError, Request};
@@ -57,15 +59,17 @@ const TRANSCRIPT_FORMAT: &str = "Each line of the transcript is one passage: \"[
 /// the transcript; the merge of a long meeting reads notes, not the transcript.
 const NAMES: &str = "After the notes, on lines of their own, give the name of each speaker, [[me]] included, whose own name the transcript makes certain, as `[[key]] = Name`. A name is certain when the speaker says who they are, or when someone calls them by it and they are the one who answers. A name said to someone, as in \"thanks Louis\" or \"Sarah, can you start?\", belongs to the person spoken to, never to the speaker who says it. A person who is only talked about is not a speaker. Write the name as that person would sign it. Leave out every speaker whose name is not said or would be a guess; when no name is certain, write no such line. These lines are the only place where a name is written.";
 
+const CHAPTERS: &str = "After the notes and any speaker lines, end with an optional <chapters> block. For substantial topic changes give up to 12 short topic titles in the language of the notes, at least three minutes apart. No names, markers or Markdown. Copy the exact absolute timestamp of the first passage of each topic. Use this format on separate lines:\n<chapters>\n[00:00] Budget review\n[12:40] Next steps\n</chapters>";
+
 fn instructions() -> String {
     format!(
-        "You write the notes of a meeting from its transcript.\n\n{TRANSCRIPT_FORMAT}\n\n{SHAPE}\n\n{NAMES}"
+        "You write the notes of a meeting from its transcript.\n\n{TRANSCRIPT_FORMAT}\n\n{SHAPE}\n\n{NAMES}\n\n{CHAPTERS}"
     )
 }
 
 fn section_instructions() -> String {
     format!(
-        "You write the notes of one part of a long meeting from its transcript. Other parts are summarised separately and merged later.\n\n{TRANSCRIPT_FORMAT}\n\n{SHAPE}\n\n{NAMES}"
+        "You write the notes of one part of a long meeting from its transcript. Other parts are summarised separately and merged later.\n\n{TRANSCRIPT_FORMAT}\n\n{SHAPE}\n\n{NAMES}\n\n{CHAPTERS}"
     )
 }
 
@@ -192,6 +196,7 @@ pub struct Summary {
     pub body: String,
     /// The speakers whose names were said in the meeting.
     pub named: Vec<Named>,
+    pub chapters: Vec<MeetingChapter>,
 }
 
 /// A speaker and the name the conversation gave them.
@@ -382,7 +387,12 @@ pub fn parse(
     if body.is_empty() {
         return Err(SummaryError::Empty);
     }
-    Ok(Summary { title, body, named })
+    Ok(Summary {
+        title,
+        body,
+        named,
+        chapters: Vec::new(),
+    })
 }
 
 /// `- point` at the top level, `  - detail` below it; deeper levels join
@@ -598,7 +608,9 @@ pub async fn summarize(
     // The names the parts of a long meeting gave: the merge reads their notes
     // only.
     let mut said = Vec::new();
-    let result = if transcript.chars().count() <= max_chars {
+    let mut topics = Vec::new();
+    let single = transcript.chars().count() <= max_chars;
+    let result = if single {
         ask(
             summarizer,
             policy,
@@ -622,7 +634,11 @@ pub async fn summarize(
             .await
             {
                 Ok(output) => {
-                    let (part, names) = split_names(&output);
+                    let (notes_only, block) = chapters::split(&output);
+                    if let Some(block) = block {
+                        topics.push(in_chosen_script(hints.language, block));
+                    }
+                    let (part, names) = split_names(notes_only);
                     said.extend(names);
                     notes.push(format!(
                         "Notes of part {} of {count}:\n\n{}",
@@ -646,8 +662,19 @@ pub async fn summarize(
         .into_iter()
         .map(|(key, name)| (key, in_chosen_script(hints.language, &name)))
         .collect();
-    match result.map(|output| parse(&in_chosen_script(hints.language, &output), speakers, said)) {
-        Ok(Ok(summary)) => SummaryEnd::Written(summary),
+    match result.map(|output| {
+        let output = in_chosen_script(hints.language, &output);
+        let (notes, block) = chapters::split(&output);
+        // Only requests that saw the transcript can supply anchors.
+        if let (true, Some(block)) = (single, block) {
+            topics.push(block.to_owned());
+        }
+        parse(notes, speakers, said)
+    }) {
+        Ok(Ok(mut summary)) => {
+            summary.chapters = chapters::resolve(&topics, turns, speakers, &summary.named);
+            SummaryEnd::Written(summary)
+        }
         Ok(Err(error)) => SummaryEnd::Failed(error),
         Err(end) => end,
     }
@@ -725,6 +752,11 @@ pub async fn write(
                     summary.title.as_deref(),
                     &summary.body,
                     &summary.named,
+                    if meeting.duration_ms >= chapters::MIN_DURATION_MS {
+                        &summary.chapters
+                    } else {
+                        &[]
+                    },
                 )?,
                 codex: CodexVerdict::Answered,
             })

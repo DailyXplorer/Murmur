@@ -130,6 +130,13 @@ const queuedForSummary = (item: MeetingListItem) =>
 const detailOf = (item: MeetingListItem): MeetingDetail => ({
   ...item,
   ...summaryOf(item),
+  chapters:
+    item.id === 3 && params.has("chapters")
+      ? [
+          { start_ms: 4000, seq: 0, title: "Lancement du produit" },
+          { start_ms: 1262000, seq: 5, title: "Accompagnement du support" },
+        ]
+      : [],
   language: null,
   audio: item.id === 3 ? "compressed" : "tracks",
   audio_bytes: item.id === 3 ? audioBytes : 0,

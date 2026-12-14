@@ -1113,6 +1113,7 @@
       "failed": "Fehlgeschlagen"
     },
     "summary": {
+      "chapters": "Kapitel",
       "header": "{{count}} Min. Lesezeit",
       "search": "Zusammenfassung durchsuchen",
       "copy": "Zusammenfassung kopieren",

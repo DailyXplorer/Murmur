@@ -1,7 +1,22 @@
 use anyhow::Result;
 use rusqlite::{params, TransactionBehavior};
 
-use super::MeetingsStore;
+use super::{MeetingChapter, MeetingsStore};
+
+/// Shared by the library and the read-only MCP connection.
+pub fn chapters(conn: &rusqlite::Connection, id: i64) -> Result<Vec<MeetingChapter>> {
+    let mut statement = conn.prepare(
+        "SELECT start_ms, seq, title FROM meeting_chapters WHERE meeting_id = ?1 ORDER BY start_ms",
+    )?;
+    let rows = statement.query_map([id], |row| {
+        Ok(MeetingChapter {
+            start_ms: row.get(0)?,
+            seq: row.get(1)?,
+            title: row.get(2)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
 use crate::meetings::merge::ME;
 use crate::meetings::summary::{same_name, Named, SummaryError};
 
@@ -22,6 +37,7 @@ impl MeetingsStore {
         title: Option<&str>,
         body: &str,
         named: &[Named],
+        chapters: &[MeetingChapter],
     ) -> Result<bool> {
         let mut connection = self.connection()?;
         // The names are read, then written: the write lock is taken first, so
@@ -35,6 +51,13 @@ impl MeetingsStore {
         )?;
         if updated == 0 {
             return Ok(false);
+        }
+        tx.execute("DELETE FROM meeting_chapters WHERE meeting_id = ?1", [id])?;
+        for chapter in chapters {
+            tx.execute(
+                "INSERT INTO meeting_chapters (meeting_id, start_ms, seq, title) VALUES (?1, ?2, ?3, ?4)",
+                params![id, chapter.start_ms, chapter.seq, chapter.title],
+            )?;
         }
         let mut taken = 0;
         for Named { key, name } in named {
