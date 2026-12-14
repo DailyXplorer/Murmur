@@ -151,7 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo run --locked --example fetch_models -- "$MURMUR_SOAK_MODELS"
-          cargo test --locked --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
+          cargo test --locked --config soak.toml --lib -- \
+            --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
           # Cargo exits successfully even when a renamed test no longer matches.
           grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/soak.txt"
           test -s "$MURMUR_SOAK_REPORT"

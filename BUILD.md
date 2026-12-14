@@ -378,6 +378,16 @@ wait in the `macos-meetings-soak` concurrency group (`queue: max`). Ordinary
 tests and releases can use the other Macs. A custom workflow that runs the
 same soak should use that group and queue too.
 
+To match CI on an Apple silicon Mac with the models installed, run this from
+`src-tauri`. The test generates synthetic speech and uses a local transcription
+server. `soak.toml` optimizes Murmur and the FLAC codecs for this command
+only. This keeps audio processing from starving the speech models on a small
+runner. Test assertions and overflow checks stay enabled.
+
+```sh
+cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak
+```
+
 `main-build.yml` (Main Branch Build) is no longer started by a push to `main`:
 it runs nightly (03:47 UTC) and by hand, and still makes the unsigned
 release-profile Mac build and its 30-day artifacts. `build.yml` saves its Rust
