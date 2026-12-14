@@ -180,7 +180,7 @@ fn transcribing_again_unreadable_audio_keeps_the_summary() {
         let _ = std::fs::remove_file(dir.join(file));
     }
 
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     h.process(id, codex(|_| Ok("never".into())));
     let meeting = h.store.get(id).unwrap().unwrap();
     assert_eq!(meeting.error, Some(ProcessingError::NoAudio));
@@ -203,7 +203,7 @@ fn transcribing_again_with_one_unreadable_track_keeps_the_transcript() {
     track(&dir.join(paths::MIC_TRACK), 20, &[(8, 14)]);
     std::fs::write(dir.join(paths::SYSTEM_TRACK), b"damaged").unwrap();
 
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     h.process(id, codex(|_| Ok("Autre chose.".into())));
     let meeting = h.store.get(id).unwrap().unwrap();
     assert_eq!(meeting.error, Some(ProcessingError::NoAudio));
@@ -224,7 +224,7 @@ fn transcribing_again_while_codex_fails(failure: FailureKind, error: ProcessingE
     let before = h.store.get(id).unwrap().unwrap();
     assert_eq!(before.summary_status, SummaryStatus::Ready);
 
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     h.process(id, codex(move |_| Err(failure)));
     let meeting = h.store.get(id).unwrap().unwrap();
     assert_eq!(meeting.status, MeetingStatus::Failed);
@@ -274,7 +274,7 @@ fn transcribing_again_keeps_a_partial_transcript_that_holds_more() {
     assert_eq!(before.error, Some(ProcessingError::PartsFailed));
     assert!(turns(&before).contains(&("me", "Oui.")));
 
-    assert!(h.store.retranscribe(id).unwrap());
+    assert!(h.store.retranscribe(id, None).unwrap());
     h.process(id, codex(|_| Err(FailureKind::Rejected)));
     let meeting = h.store.get(id).unwrap().unwrap();
     assert_eq!(meeting.error, Some(ProcessingError::PartsFailed));

@@ -130,6 +130,7 @@ const queuedForSummary = (item: MeetingListItem) =>
 const detailOf = (item: MeetingListItem): MeetingDetail => ({
   ...item,
   ...summaryOf(item),
+  language: null,
   audio: item.id === 3 ? "compressed" : "tracks",
   audio_bytes: item.id === 3 ? audioBytes : 0,
   system_audio_silent: item.id === 3 && systemAudioSilent,

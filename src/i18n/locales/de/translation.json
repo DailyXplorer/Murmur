@@ -1143,9 +1143,11 @@
         "description": "Die Aufnahme kommt in den Papierkorb, wo du sie weiterhin öffnen kannst. Transkript und Zusammenfassung bleiben in Murmur erhalten, aber das Meeting kann nicht erneut transkribiert werden.",
         "confirm": "In den Papierkorb legen"
       },
+      "language": "Sprache des Meetings",
+      "languageInfo": "Murmur merkt sich diese Auswahl nur für dieses Meeting. Wenn das lokale Modell die Sprache nicht unterstützt, sendet Murmur die Aufnahme an Codex.",
       "retranscribeDialog": {
         "title": "Dieses Meeting erneut transkribieren?",
-        "description": "Codex transkribiert die Aufnahme erneut, und Transkript und Zusammenfassung werden ersetzt. Ein von dir gewählter Titel bleibt erhalten."
+        "description": "Murmur ersetzt das Transkript und die Zusammenfassung. Ein selbst gewählter Titel bleibt erhalten."
       }
     },
     "localFallback": "Codex war {{duration}} dieses Meetings nicht verfügbar, daher wurde dieser Teil auf diesem Mac transkribiert.",

@@ -1143,9 +1143,11 @@
         "description": "A gravação vai para a Lixeira, onde você ainda pode abri-la. A transcrição e o resumo continuam no Murmur, mas a reunião não poderá ser transcrita de novo.",
         "confirm": "Mover para a Lixeira"
       },
+      "language": "Idioma da reunião",
+      "languageInfo": "O Murmur guarda esta escolha apenas para esta reunião. Se o modelo local não suportar o idioma, o Murmur envia o áudio ao Codex.",
       "retranscribeDialog": {
         "title": "Transcrever esta reunião de novo?",
-        "description": "O Codex transcreve a gravação de novo, e a transcrição e o resumo são substituídos. Um título que você definiu é mantido."
+        "description": "O Murmur substitui a transcrição e o resumo. O título escolhido é mantido."
       }
     },
     "localFallback": "O Codex ficou indisponível por {{duration}} desta reunião, então essa parte foi transcrita neste Mac.",
