@@ -349,6 +349,13 @@ test.describe("the one-time local transcription card", () => {
     await expect(card(page)).toContainText("14 languages");
     await open(
       page,
+      "card=1&models=ready&analysis=unsupported&lang=es",
+      "General",
+    );
+    await expect(page.getByText(/14 idiomas/)).toBeVisible();
+    await expect(page.getByText(/idiomas europeos/)).toHaveCount(0);
+    await open(
+      page,
       "card=1&models=ready&analysis=unsupported&model=ultra",
       "General",
     );

@@ -201,7 +201,7 @@
       "description": "Murmur convierte tu voz en texto directamente en este Mac. Tu audio se queda en él y no hay cuota.",
       "download": "Necesita una descarga única de {{size}}.",
       "alreadyHere": "El modelo ya está en este Mac.",
-      "languages": "Funciona en {{languages}} idiomas europeos, entre ellos el español, el inglés y el francés.",
+      "languages": "Funciona en {{languages}} idiomas, entre ellos el español, el inglés y el francés.",
       "downloadAndContinue": "Descargar y continuar",
       "useCloud": "Usar la nube en su lugar"
     },
@@ -778,7 +778,7 @@
       "engine": {
         "local": {
           "title": "En este Mac",
-          "description": "{{languages}} idiomas europeos. Tu audio se queda en este Mac."
+          "description": "{{languages}} idiomas. Tu audio se queda en este Mac."
         },
         "cloud": {
           "title": "En la nube",
@@ -1184,7 +1184,7 @@
   },
   "localSttCard": {
     "title": "Nuevo: transcripción local, sin cuota.",
-    "description": "Transcribe en este Mac en {{languages}} idiomas europeos. Tu audio se queda en este Mac.",
+    "description": "Transcribe en este Mac en {{languages}} idiomas. Tu audio se queda en este Mac.",
     "useLocal": "Usar transcripción local",
     "downloading": "Descargando… {{percent}} %. Murmur pasará a este Mac cuando termine.",
     "dismiss": "Cerrar",
@@ -1231,7 +1231,7 @@
         "engine": {
           "local": {
             "title": "En este PC",
-            "description": "{{languages}} idiomas europeos. Tu audio se queda en este PC."
+            "description": "{{languages}} idiomas. Tu audio se queda en este PC."
           }
         },
         "localModel": {
@@ -1296,7 +1296,7 @@
       }
     },
     "localSttCard": {
-      "description": "Transcribe en este PC en {{languages}} idiomas europeos. Tu audio se queda en este PC.",
+      "description": "Transcribe en este PC en {{languages}} idiomas. Tu audio se queda en este PC.",
       "downloading": "Descargando… {{percent}} %. Murmur pasará a este PC cuando termine.",
       "switched": "Ahora se transcribe en este PC."
     }

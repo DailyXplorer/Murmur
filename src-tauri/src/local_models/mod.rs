@@ -143,6 +143,7 @@ pub struct LocalModels {
     /// The download slot's operation is `start_upgrade`'s, which a delete
     /// cancels instead of being refused.
     upgrading: AtomicBool,
+    recognizer: Arc<tokio::sync::RwLock<()>>,
 }
 
 impl LocalModels {
@@ -163,6 +164,7 @@ impl LocalModels {
             download: Mutex::new(None),
             optional: Mutex::new(None),
             upgrading: AtomicBool::new(false),
+            recognizer: Arc::default(),
         };
         let state = if support != AnalysisSupport::Available {
             LocalModelState::Unsupported { support }
@@ -745,26 +747,55 @@ impl LocalModels {
         if operation.is_cancelled() {
             return Err(Stopped::Cancelled);
         }
+        let publish = if self.upgrading.load(Ordering::SeqCst) {
+            Some(self.wait_to_switch(operation).await?)
+        } else {
+            None
+        };
         self.publish_ready()?;
+        drop(publish);
         self.remove_previous();
         Ok(())
     }
 
-    /// The download slot has one writer. Never truncate the active marker
-    /// under a reader, even if a crash or a full disk interrupts the write.
-    fn publish_ready(&self) -> std::io::Result<()> {
-        use std::{fs, io::Write};
-        let staged = self.dir.join(".murmur-ready.part");
-        match fs::remove_file(&staged) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+    /// One route and all the pieces it admits must use the same language
+    /// table. An upgrade may fetch and probe its new weights meanwhile.
+    pub(crate) async fn pin_recognizer(&self) -> tokio::sync::OwnedRwLockReadGuard<()> {
+        self.recognizer.clone().read_owned().await
+    }
+
+    /// Recording startup cannot wait for a disk write. If publication is
+    /// already in progress, the complete clip can still run at release.
+    pub(crate) fn try_pin_recognizer(&self) -> Option<tokio::sync::OwnedRwLockReadGuard<()>> {
+        self.recognizer.clone().try_read_owned().ok()
+    }
+
+    async fn wait_to_switch(
+        &self,
+        operation: &ProcessingOperation,
+    ) -> Result<tokio::sync::RwLockWriteGuard<'_, ()>, Stopped> {
+        // Never queue a writer ahead of readers. A recording takes another
+        // read guard at release, and a long meeting must not stall dictation.
+        loop {
+            if operation.is_cancelled() {
+                return Err(Stopped::Cancelled);
+            }
+            if let Ok(guard) = self.recognizer.try_write() {
+                return Ok(guard);
+            }
+            tokio::select! {
+                () = operation.cancelled() => return Err(Stopped::Cancelled),
+                () = tokio::time::sleep(Duration::from_millis(250)) => {}
+            }
         }
-        let mut file = fs::File::create_new(&staged)?;
-        file.write_all(manifest::id(self.required()).as_bytes())?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(staged, self.dir.join(READY_MARKER))
+    }
+
+    fn publish_ready(&self) -> std::io::Result<()> {
+        // Commit the directory entry too, before retiring any older files.
+        crate::durable::write(
+            &self.dir.join(READY_MARKER),
+            manifest::id(self.required()).as_bytes(),
+        )
     }
 
     /// Loads the models once, so Core ML compiles them, and records the

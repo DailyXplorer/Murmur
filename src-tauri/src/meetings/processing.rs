@@ -104,6 +104,8 @@ pub(super) fn spawn_processing(
             AppEvents(app.clone()).updated(id);
             let settings = get_settings(&app);
             let (language, vocabulary) = (settings.selected_language, settings.custom_words);
+            // The local fallback and all of its retries share one language table.
+            let _recognizer = models.pin_recognizer().await;
             let local_tried = models.is_ready();
             let processor = Processor {
                 store: Arc::clone(&store),
