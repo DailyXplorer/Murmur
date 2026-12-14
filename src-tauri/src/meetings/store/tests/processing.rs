@@ -226,7 +226,7 @@ fn transcribing_again_forgets_the_pieces_and_the_summary_goes_with_the_words() {
     store.finish_processing(id, None).unwrap();
     store.rename(id, Some("Kept")).unwrap();
     store
-        .save_summary(id, Some("Ignored"), "Notes.", &[])
+        .save_summary(id, Some("Ignored"), "Notes.", &[], &[])
         .unwrap();
 
     assert!(store.retranscribe(id).unwrap());

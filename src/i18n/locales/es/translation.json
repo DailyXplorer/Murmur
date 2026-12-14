@@ -1092,6 +1092,7 @@
       "failed": "Fallida"
     },
     "summary": {
+      "chapters": "Capítulos",
       "header": "{{count}} min de lectura",
       "search": "Buscar en el resumen",
       "copy": "Copiar resumen",

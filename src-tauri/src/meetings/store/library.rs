@@ -273,6 +273,7 @@ impl MeetingsStore {
             speakers,
             turns,
             summary,
+            chapters: super::chapters(&conn, id)?,
             summary_status: SummaryStatus::from_db(&summary_status),
             summary_error: summary_error.as_deref().and_then(SummaryError::from_db),
             audio: match (audio_deleted, audio_file) {

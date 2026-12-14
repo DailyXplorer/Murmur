@@ -88,7 +88,7 @@ pub fn list(access: Access) -> Value {
         ));
         tools.push(tool(
             "get_summary",
-            "Read a meeting's title and summary (Markdown, with people's names).",
+            "Read a meeting's title, Markdown summary and chapters. Pass a chapter's seq as from_seq to get_transcript.",
             json!({"id": {"type": "integer", "description": "The meeting id."}}),
             &["id"],
         ));
@@ -389,6 +389,7 @@ fn get_summary(dir: &Path, args: &Args) -> Result<Value, String> {
         "title": title.as_deref().map(|title| with_speaker_names(title, &names)),
         "summary": summary.as_deref().map(|summary| with_speaker_names(summary, &names)),
         "summary_status": status,
+        "chapters": store::chapters(&conn, id).map_err(failed)?,
     }))
 }
 

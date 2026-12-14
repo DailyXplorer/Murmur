@@ -167,12 +167,18 @@ impl MeetingsStore {
         )?;
         // The summary names people by key: with new keys or other words, it
         // is written anew.
-        tx.execute(
+        let invalidated = tx.execute(
             "UPDATE meetings SET summary_md = NULL, summary_status = 'pending',
                  summary_error = NULL
-             WHERE id = ?1 AND (?3 OR speaker_identity IS NOT ?2)",
+             WHERE id = ?1 AND (?3 OR speaker_identity IS NOT ?2 OR EXISTS
+                (SELECT 1 FROM meeting_chapters WHERE meeting_id = ?1))",
             params![id, identity, reworded],
         )?;
+        // Even identical words may have moved. Old chapter times no longer
+        // identify this transcript, but stay usable until this transaction.
+        if invalidated != 0 {
+            tx.execute("DELETE FROM meeting_chapters WHERE meeting_id = ?1", [id])?;
+        }
         tx.execute(
             "UPDATE meetings SET speaker_identity = ?2 WHERE id = ?1",
             params![id, identity],

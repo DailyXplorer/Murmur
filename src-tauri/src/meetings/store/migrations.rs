@@ -133,6 +133,15 @@ pub(crate) fn migrations() -> Migrations<'static> {
     INSERT INTO meeting_turns_fts(meeting_turns_fts) VALUES ('rebuild');
     INSERT INTO meetings_fts(meetings_fts) VALUES ('rebuild');",
         ),
+        M::up(
+            "CREATE TABLE meeting_chapters (
+                meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+                start_ms INTEGER NOT NULL,
+                seq INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                PRIMARY KEY (meeting_id, seq)
+            );",
+        ),
     ])
 }
 

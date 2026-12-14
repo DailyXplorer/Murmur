@@ -516,6 +516,7 @@ impl MeetingsManager {
                     .summary
                     .as_deref()
                     .ok_or_else(|| format!("Meeting {id} has no summary"))?,
+                &meeting.chapters,
             ),
         };
         Ok((

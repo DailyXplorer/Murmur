@@ -41,7 +41,9 @@ fn titles_saved_with_speaker_markers_get_the_speakers_names() {
             .unwrap();
         store.finish_processing(id, None).unwrap();
         store.rename_speaker(id, "s1", "Camille").unwrap();
-        store.save_summary(id, Some(title), "Notes.", &[]).unwrap();
+        store
+            .save_summary(id, Some(title), "Notes.", &[], &[])
+            .unwrap();
         id
     };
     let written = titled("Point avec [[s1]] et [[me]], [[s9]]");
@@ -59,6 +61,7 @@ fn titles_saved_with_speaker_markers_get_the_speakers_names() {
          DROP TABLE meeting_turns_fts;
          DROP TABLE meetings_fts;
          DROP TABLE meeting_last_id;
+         DROP TABLE meeting_chapters;
          ALTER TABLE meetings DROP COLUMN dropped_ms;
          ALTER TABLE meetings DROP COLUMN compress_failures;
          ALTER TABLE meetings DROP COLUMN slept_ms;

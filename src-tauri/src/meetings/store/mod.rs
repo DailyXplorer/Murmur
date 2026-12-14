@@ -18,10 +18,11 @@ mod types;
 pub use library::list_page;
 pub(crate) use migrations::migrations;
 pub use search::{search, with_speaker_names};
+pub use summary::chapters;
 pub use types::{
-    AudioState, ChunkRow, ChunkStatus, MeetingDetail, MeetingHit, MeetingSpeaker, MeetingStage,
-    MeetingStatus, MeetingTracks, MeetingTurn, MeetingsPage, ProcessingError, SpeakerAnalysis,
-    SummaryStatus,
+    AudioState, ChunkRow, ChunkStatus, MeetingChapter, MeetingDetail, MeetingHit, MeetingSpeaker,
+    MeetingStage, MeetingStatus, MeetingTracks, MeetingTurn, MeetingsPage, ProcessingError,
+    SpeakerAnalysis, SummaryStatus,
 };
 
 use anyhow::Result;

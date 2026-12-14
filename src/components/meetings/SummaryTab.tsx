@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { BookOpenTextIcon } from "@phosphor-icons/react/dist/csr/BookOpenText";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/csr/DownloadSimple";
+import { formatDuration } from "@/lib/meetings/format";
 import { type MeetingDetail } from "@/bindings";
 import {
   parseSummary,
@@ -17,6 +18,7 @@ import { TabHeaderBar, useTextSearch } from "./TabHeaderBar";
 import { useMeetingMarkdown } from "./useMeetingMarkdown";
 
 interface SummaryTabProps {
+  onChapter: (seq: number) => void;
   meeting: MeetingDetail;
   onRetry: () => void;
   retrying: boolean;
@@ -91,6 +93,7 @@ const SummaryState: React.FC<{
 export const SummaryTab: React.FC<SummaryTabProps> = ({
   meeting,
   onRetry,
+  onChapter,
   retrying,
 }) => {
   const { t } = useTranslation();
@@ -197,6 +200,32 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
           <DownloadSimpleIcon size={15} aria-hidden="true" />
         </IconButton>
       </TabHeaderBar>
+      {hasText && meeting.chapters.length > 0 && (
+        <section
+          aria-label={t("meetings.summary.chapters")}
+          className="space-y-1 border-b border-mid-gray/20 pb-3"
+        >
+          <h3 className="px-1 text-sm font-semibold">
+            {t("meetings.summary.chapters")}
+          </h3>
+          <ol>
+            {meeting.chapters.map(({ seq, start_ms, title }) => (
+              <li key={seq}>
+                <button
+                  type="button"
+                  className="ax-menu-item flex w-full items-baseline gap-3 text-start"
+                  onClick={() => onChapter(seq)}
+                >
+                  <span className="shrink-0 text-xs tabular-nums text-accent-text">
+                    {formatDuration(start_ms)}
+                  </span>
+                  <span className="truncate">{title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {hasText ? (
         <section
           aria-label={t("meetings.view.tabs.summary")}

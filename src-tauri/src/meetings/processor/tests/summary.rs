@@ -5,7 +5,7 @@ fn a_transcribed_meeting_gets_its_summary_title_and_small_audio() {
     let h = harness();
     let id = spoken_meeting(&h);
     let summarizer = FakeSummarizer::answering(vec![Ok(
-        "# Point budget\n\n[[s1]] et [[me]] valident le budget.".into(),
+        "# Point budget\n\n[[s1]] et [[me]] valident le budget.\n<chapters>\n[00:01] Budget\n</chapters>".into(),
     )]);
     h.process_all(
         id,
@@ -21,6 +21,10 @@ fn a_transcribed_meeting_gets_its_summary_title_and_small_audio() {
     assert_eq!(
         meeting.summary.as_deref(),
         Some("[[s1]] et [[me]] valident le budget.")
+    );
+    assert!(
+        meeting.chapters.is_empty(),
+        "short meetings have no chapters"
     );
     // Codex read the speaker-labelled transcript.
     let input = summarizer.inputs.lock().unwrap()[0].clone();
