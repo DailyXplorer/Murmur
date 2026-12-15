@@ -151,7 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo run --locked --example fetch_models -- "$MURMUR_SOAK_MODELS"
-          cargo test --locked --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
+          cargo test --locked --config soak.toml --lib -- \
+            --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
           # Cargo exits successfully even when a renamed test no longer matches.
           grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/soak.txt"
           test -s "$MURMUR_SOAK_REPORT"
@@ -164,7 +165,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Alternate codec profiles on copies of the same 15-minute recording
+      - name: Alternate test profiles on copies of the same 15-minute recording
         if: ${{ !cancelled() && inputs.meetings_soak }}
         working-directory: src-tauri
         shell: bash
@@ -175,10 +176,8 @@ jobs:
           uptime
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
           df -h .
-          cp Cargo.toml "$RUNNER_TEMP/optimized.toml"
           cp src/meetings/soak.rs "$RUNNER_TEMP/original.rs"
           restore() {
-            cp "$RUNNER_TEMP/optimized.toml" Cargo.toml
             cp "$RUNNER_TEMP/original.rs" src/meetings/soak.rs
           }
           trap restore EXIT
@@ -187,7 +186,7 @@ jobs:
           cat >>src/meetings/soak.rs <<'RUST'
 
           // Disposable runner probe. Use a single recording and fresh databases for
-          // each attempt. Only the three dependencies' opt-level differs.
+          // each attempt. Only the opt-level of Murmur and the three codecs differs.
           #[test]
           #[ignore = "native measurement, synthetic speech and preinstalled models"]
           fn paired_analysis() {
@@ -274,7 +273,11 @@ jobs:
           RUST
           build_meeting_test() {
             local json="$RUNNER_TEMP/build.json"
-            cargo test --locked --lib --message-format json-render-diagnostics --no-run > "$json"
+            if [[ "$1" == "$FAST_EXE" ]]; then
+              cargo test --locked --lib --config soak.toml --message-format json-render-diagnostics --no-run > "$json"
+            else
+              cargo test --locked --lib --message-format json-render-diagnostics --no-run > "$json"
+            fi
             python3 - "$json" "$1" <<'PY'
           import json,shutil,sys
           entries = [json.loads(row) for row in open(sys.argv[1])]
@@ -282,21 +285,11 @@ jobs:
           assert len(tests) == 1, tests
           shutil.copy2(tests[0],sys.argv[2])
           for row in entries:
-              if row.get('target',{}).get('name') in ('flacenc','symphonia_core','symphonia_bundle_flac') and row.get('profile'):
+              if row.get('target',{}).get('name') in ('murmur','flacenc','symphonia_core','symphonia_bundle_flac') and row.get('profile'):
                   print('CODEC',row['target']['name'],row['profile']['opt_level'],row['profile']['debug_assertions'],flush=True)
           PY
           }
           build_meeting_test "$FAST_EXE"
-          # Strip only the development overrides. Verify the complete manifest against main.
-          python3 - <<'PY'
-          from pathlib import Path
-          import hashlib
-          manifest=Path('Cargo.toml')
-          s=manifest.read_text()
-          original=s[:s.index('# The meeting soak encodes')]+s[s.index('[[bin]]'):]
-          assert hashlib.sha256(original.encode()).hexdigest()=='a1eb7545e46f206c5575f7af46e26bb5a86d5d5b78bb2caade7f758b08af9ee5'
-          manifest.write_text(original)
-          PY
           build_meeting_test "$BASE_EXE"
           cp binaries/murmur-meetings-helper-aarch64-apple-darwin "$RUNNER_TEMP/murmur-meetings-helper"
           shasum -a 256 "$BASE_EXE" "$FAST_EXE" "$RUNNER_TEMP/murmur-meetings-helper"
