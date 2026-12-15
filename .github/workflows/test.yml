@@ -178,7 +178,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Time the helper alone and both processing profiles on identical three-hour tracks
+      - name: Compare allocation strategies on identical three-hour meeting uploads
         if: inputs.compare_profiles && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -187,16 +187,11 @@ jobs:
         run: |
           set -euo pipefail
           uptime
-          cargo run --locked --example fetch_models -- "$MURMUR_SOAK_MODELS"
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-          df -h .
-          cp src/meetings/soak.rs "$RUNNER_TEMP/original.rs"
-          restore() {
-            cp "$RUNNER_TEMP/original.rs" src/meetings/soak.rs
-          }
-          trap restore EXIT
-          export BASE_EXE="$RUNNER_TEMP/before"
-          export FAST_EXE="$RUNNER_TEMP/after"
+          # Measurements use one temporary test executable. The same 40 audio pieces
+          # go through the real uploader. Omit the models and final archive to isolate it.
+          trap 'git restore -- src/meetings/soak.rs src/meetings/soak/harness.rs src/meetings/track_audio.rs src/meetings/transcribe.rs src/codex_transcribe.rs' EXIT
+          export FAST_EXE="$RUNNER_TEMP/measure"
           cat >>src/meetings/soak.rs <<'RUST'
 
           // The record, optimized and baseline phases each use their own test binary,
@@ -206,7 +201,6 @@ jobs:
           fn paired_full() {
               use sha2::{Digest, Sha256};
               let root = PathBuf::from(std::env::var_os("RUNNER_TEMP").unwrap());
-              let models = PathBuf::from(std::env::var_os("MURMUR_SOAK_MODELS").unwrap());
               let label = std::env::var("SIDE").unwrap();
               let exe = std::env::current_exe().unwrap();
               let recording = root.join("raw");
@@ -239,8 +233,8 @@ jobs:
               let operation = Child::Process {
                   data: path.clone(),
                   codex: Some((codex.url.clone(), auth.clone())),
-                  models: Some(models.clone()),
-                  release_freed: false,
+                  models: None,
+                  release_freed: label.starts_with("held"),
               };
               let parent = cpu(libc::RUSAGE_SELF);
               let children = cpu(libc::RUSAGE_CHILDREN);
@@ -252,35 +246,66 @@ jobs:
               let (store, _) = MeetingsStore::open(path.join("meetings.db"), chrono::Utc::now());
               let out = outcome(&store, id);
               assert_eq!(out.status, MeetingStatus::Ready);
-              assert_eq!(out.analysis, Some(SpeakerAnalysis::Separated));
+
               assert!(out.both_speakers());
               assert_eq!(store.dropped_ms(id).unwrap(), 0);
               let detail = store.get(id).unwrap().unwrap();
-              assert!(detail.audio_bytes > 0);
-              let analysis = super::analysis::Analysis::load(&dir).unwrap();
-              assert_eq!(analysis.words.len(), 2);
-              assert!(analysis.words.values().all(|words| !words.is_empty()));
-              let words: usize = analysis.words.values().map(Vec::len).sum();
+
               let transcript = serde_json::to_vec(&(detail.speakers, detail.turns)).unwrap();
-              let local = std::fs::read(result).unwrap();
               assert!(!hashes.is_empty());
               let f = |stage| stage_seconds(&p, stage).unwrap();
               let record = serde_json::json!({
                   "side":label, "wall":p.seconds,
-                  "analysis":f("analysis"), "transcription":f("transcription"),
-                  "read":f("reading"), "align":f("aligning"), "compression":f("compression"),
-                  "server_cpu":server, "worker_cpu":workers, "peak":p.footprint, "helper":p.helper_rss,
-                  "words":words, "echoes":echo_removals(&p), "speakers":out.turns,
-                  "samples":hashes, "transcript":format!("{:x}", Sha256::digest(&transcript)),
-                  "local":format!("{:x}", Sha256::digest(&local))
+                  "transcription":f("transcription"), "read":f("reading"),
+                  "server_cpu":server, "worker_cpu":workers, "peak":p.footprint,
+                  "echoes":echo_removals(&p), "speakers":out.turns,
+                  "samples":hashes.len(), "digest":format!("{:x}", Sha256::digest(serde_json::to_vec(&hashes).unwrap())),
+                  "transcript":format!("{:x}", Sha256::digest(&transcript))
               });
-
-              println!("MATCHED {record}");
+              println!("MEMORY {record}");
               std::fs::write(root.join(format!("{label}-samples")),serde_json::to_vec(&hashes).unwrap()).unwrap();
-              std::fs::write(root.join(format!("{label}-analysis")),local).unwrap();
               std::fs::write(root.join(format!("{label}-transcript")),transcript).unwrap();
           }
           RUST
+          python3 - <<'PY'
+          from pathlib import Path
+          def edit(target,src,dst):
+              p=Path('src/'+target+'.rs')
+              s=p.read_text()
+              assert s.count(src)==1,(target,src)
+              p.write_text(s.replace(src,dst))
+          edit('meetings/soak/harness','compress_audio: true','compress_audio: false')
+          edit('meetings/soak/harness','fn progress(&self, _: MeetingProgress) {}','''fn progress(&self, p: MeetingProgress) {
+              if p.chunks_done % 5 == 0 {
+                  eprintln!("PHASE {} {:?} {} {}", std::env::var("SIDE").unwrap(), p.stage, p.chunks_done, peak_footprint());
+              }
+          }''')
+          edit('meetings/track_audio','    reader.seek(start as u32)?;','''    reader.seek(start as u32)?;
+              let policy = std::env::var("SIDE").unwrap();
+              if policy.starts_with("fixed") || policy.starts_with("reused") || policy.starts_with("both") {
+                  let n = (end - start) as usize;
+                  let mut v = if policy.starts_with("fixed") { Vec::new() } else { SPARE.lock().unwrap().pop().unwrap_or_default() };
+                  v.clear();
+                  v.reserve_exact(n);
+                  for x in reader.samples::<i16>().take(n) { v.push(to_f32(x?)); }
+                  return Ok(v);
+              }''')
+          edit('meetings/track_audio','const BLOCK: usize = FRAME * 500;','''const BLOCK: usize = FRAME * 500;
+          // The instrumented child processes a single meeting and ends immediately.
+          pub static SPARE: std::sync::Mutex<Vec<Vec<f32>>> = std::sync::Mutex::new(Vec::new());''')
+          edit('meetings/transcribe','Ok(text) => return Attempt::Outcome(Outcome::Done(text.trim().to_string())),','''Ok(text) => {
+              let policy = std::env::var("SIDE").unwrap();
+              eprintln!("BUFFER {} {} {}",policy,samples.len(),samples.capacity());
+              if policy.starts_with("reused") || policy.starts_with("both") {
+                  crate::meetings::track_audio::SPARE.lock().unwrap().push(samples);
+              }
+              return Attempt::Outcome(Outcome::Done(text.trim().to_string()))
+          },''')
+          edit('codex_transcribe','    let mut sink = flacenc::bitsink::ByteSink::new();','''    let policy = std::env::var("SIDE").unwrap();
+              let mut sink = if policy.starts_with("sink") || policy.starts_with("both") {
+                  flacenc::bitsink::ByteSink::with_capacity(stream.count_bits())
+              } else { flacenc::bitsink::ByteSink::new() };''')
+          PY
           build_meeting_test() {
             local json="$RUNNER_TEMP/build.json"
             if [[ "$1" == "$FAST_EXE" ]]; then
@@ -300,44 +325,13 @@ jobs:
           PY
           }
           build_meeting_test "$FAST_EXE"
-          build_meeting_test "$BASE_EXE"
-          cp binaries/murmur-meetings-helper-aarch64-apple-darwin "$RUNNER_TEMP/murmur-meetings-helper"
-          shasum -a 256 "$BASE_EXE" "$FAST_EXE" "$RUNNER_TEMP/murmur-meetings-helper"
-          uptime
-          python3 -u - <<'PY'
-          import json, os, resource, subprocess, time
-          from pathlib import Path
-          base=Path(os.environ['RUNNER_TEMP'])
-          models=Path(os.environ['MURMUR_SOAK_MODELS'])
-          probe=['--ignored','--nocapture','--exact','meetings::soak::paired_full']
-          seed=os.environ['FAST_EXE']
-          subprocess.run([seed,*probe],env={**os.environ,'SIDE':'record'},check=True)
-          raw=base/'raw'/'meetings'/(base/'meeting_id').read_text()
-          reader,writer=os.pipe()
-          def cpu():
-              usage=resource.getrusage(resource.RUSAGE_CHILDREN)
-              return usage.ru_stime+usage.ru_utime
-          def run_helper(command):
-              args=[base/'murmur-meetings-helper',command,'--asr','ultra','--models-dir',models,'--system',raw/'system.wav']
-              if command=='analyze':args+=['--mic',raw/'mic.wav']
-              start=cpu()
-              begin=time.monotonic()
-              p=subprocess.run(args,stdin=reader,capture_output=True,check=True,timeout=1800)
-              wall=time.monotonic()-begin
-              messages=[json.loads(line) for line in p.stdout.splitlines()]
-              assert messages[-1]['type']=='done' and not any(m['type']=='error' for m in messages)
-              sizes=[len(m.get('words',m.get('segments'))) for m in messages if m['type'] in ('words','diarization')]
-              assert len(sizes)==(2 if command=='analyze' else 1) and min(sizes)>0
-              print('ALONE',command,round(wall,3),round(cpu()-start,3),sizes,flush=True)
-          # Time the cold helper first. Both end-to-end passes then share a warm model cache.
-          run_helper('analyze')
-          run_helper('diarize')
-          for side,key in [('after','FAST_EXE'),('before','BASE_EXE')]:
-              subprocess.run([os.environ[key],*probe],env={**os.environ,'SIDE':side},check=True)
-          for component in ('samples','transcript','analysis'):
-              a=(base/('after-'+component)).read_bytes()
-              b=(base/('before-'+component)).read_bytes()
-              print('IDENTICAL',component,len(a),len(b),a==b,flush=True)
-              assert a==b
-          PY
+
+          SIDE=record "$FAST_EXE" --ignored --nocapture --exact meetings::soak::paired_full
+          test -s "$RUNNER_TEMP/meeting_id"
+          for mode in stock1 fixed1 sink1 reused1 both1 held1 both2 reused2 sink2 fixed2 stock2 held2 stock3 fixed3 sink3 reused3 both3; do
+            SIDE=$mode "$FAST_EXE" --ignored --nocapture --exact meetings::soak::paired_full
+            for component in samples transcript; do
+              cmp "$RUNNER_TEMP/$mode-$component" "$RUNNER_TEMP/stock1-$component"
+            done
+          done
           uptime
