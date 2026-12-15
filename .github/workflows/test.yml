@@ -178,7 +178,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Compare allocation strategies on identical three-hour meeting uploads
+      - name: Check the benefit of reusing PCM after sizing both buffers
         if: inputs.compare_profiles && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -234,7 +234,7 @@ jobs:
                   data: path.clone(),
                   codex: Some((codex.url.clone(), auth.clone())),
                   models: None,
-                  release_freed: label.starts_with("held"),
+                  release_freed: label.contains("held"),
               };
               let parent = cpu(libc::RUSAGE_SELF);
               let children = cpu(libc::RUSAGE_CHILDREN);
@@ -302,7 +302,7 @@ jobs:
               return Attempt::Outcome(Outcome::Done(text.trim().to_string()))
           },''')
           edit('codex_transcribe','    let mut sink = flacenc::bitsink::ByteSink::new();','''    let policy = std::env::var("SIDE").unwrap();
-              let mut sink = if policy.starts_with("sink") || policy.starts_with("both") {
+              let mut sink = if policy.starts_with("fixed") || policy.starts_with("both") {
                   flacenc::bitsink::ByteSink::with_capacity(stream.count_bits())
               } else { flacenc::bitsink::ByteSink::new() };''')
           PY
@@ -328,7 +328,7 @@ jobs:
 
           SIDE=record "$FAST_EXE" --ignored --nocapture --exact meetings::soak::paired_full
           test -s "$RUNNER_TEMP/meeting_id"
-          for mode in stock1 fixed1 sink1 reused1 both1 held1 both2 reused2 sink2 fixed2 stock2 held2 stock3 fixed3 sink3 reused3 both3; do
+          for mode in stock1 fixed1 both1 fixedheld1 bothheld1 both2 fixed2 stockheld1 fixed3 both3 stock2; do
             SIDE=$mode "$FAST_EXE" --ignored --nocapture --exact meetings::soak::paired_full
             for component in samples transcript; do
               cmp "$RUNNER_TEMP/$mode-$component" "$RUNNER_TEMP/stock1-$component"
