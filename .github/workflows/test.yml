@@ -57,7 +57,9 @@ jobs:
         run: cargo audit
 
   rust-tests:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: ${{ inputs.meetings_soak && 120 || github.event_name == 'workflow_dispatch' && 70 || 30 }}
     # A burst of manual soaks across branches used four Macs for nearly
     # an hour. Queue them before runner allocation and keep PRs independent.
@@ -82,7 +84,7 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "./src-tauri -> target"
-          key: ${{ hashFiles('src-tauri/swift/MurmurMeetingsHelper/Package.resolved') }}
+          key: mac15-${{ hashFiles('src-tauri/swift/MurmurMeetingsHelper/Package.resolved') }}
           cache-directories: src-tauri/swift/MurmurMeetingsHelper/.build
           # Only main writes the cache: a pull request restores it and never
           # uploads its own ~1 GB copy (see BUILD.md, "Rust caches").
@@ -164,7 +166,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Compare default placement with FluidAudio CI placement
+      - name: Check the same audio and models on macOS 15
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
