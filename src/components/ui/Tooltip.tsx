@@ -50,23 +50,24 @@ export const Tooltip: React.FC<TooltipProps> = ({
       const height = scroller?.clientHeight ?? window.innerHeight;
       const bubbleHeight = tooltipRef.current.offsetHeight;
       const scrollTop = scroller?.scrollTop ?? 0;
-      const right = target.right - (bounds?.left ?? 0) + GAP;
-      const middle = target.top - (bounds?.top ?? 0) + target.height / 2;
-      // Radio options have space alongside them. Leave the other choices
-      // readable, falling back above or below in a narrow window.
-      if (
-        position === "right" &&
-        right + TOOLTIP_WIDTH + VIEWPORT_PADDING <= width
-      ) {
-        const top = Math.max(
-          VIEWPORT_PADDING,
-          Math.min(
-            middle - bubbleHeight / 2,
-            height - bubbleHeight - VIEWPORT_PADDING,
-          ),
-        );
-        setCoords({ left: right, top: top + scrollTop });
-        return;
+      const targetTop = target.top - (bounds?.top ?? 0);
+      if (position === "right") {
+        // A translated choice below this one can be wider. Clear its
+        // info button too, and keep the heading above the group readable.
+        const group = targetRef.current.closest('[role="radiogroup"]');
+        let edge = target.right;
+        group?.querySelectorAll("button").forEach((button) => {
+          edge = Math.max(edge, button.getBoundingClientRect().right);
+        });
+        const right = edge - (bounds?.left ?? 0) + GAP;
+        if (right + TOOLTIP_WIDTH + VIEWPORT_PADDING <= width) {
+          const top = Math.max(
+            VIEWPORT_PADDING,
+            Math.min(targetTop - GAP, height - bubbleHeight - VIEWPORT_PADDING),
+          );
+          setCoords({ left: right, top: top + scrollTop });
+          return;
+        }
       }
       const center = target.left + target.width / 2 - (bounds?.left ?? 0);
       const left = Math.max(
@@ -76,7 +77,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
           width - TOOLTIP_WIDTH - VIEWPORT_PADDING,
         ),
       );
-      const above = target.top - (bounds?.top ?? 0) - GAP - bubbleHeight;
+      const above = targetTop - GAP - bubbleHeight;
       const below = target.bottom - (bounds?.top ?? 0) + GAP;
       const useTop =
         position !== "bottom"

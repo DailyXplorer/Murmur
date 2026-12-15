@@ -47,13 +47,17 @@ test.describe("how Murmur transcribes", () => {
       const cloud = engine.getByRole("radio", { name: /In the cloud/ });
       await expect(cloud).toBeChecked();
       // The local explanation should leave the other choice readable.
-      const cloudLabel = engine.getByText("In the cloud", { exact: true });
-      const labelEnd = await cloudLabel.evaluate(
-        (el) => el.getBoundingClientRect().right,
+      const labelEnd = await engine
+        .getByRole("button")
+        .last()
+        .evaluate((el) => el.getBoundingClientRect().right);
+      const rect = await bubble.evaluate((el) =>
+        el.getBoundingClientRect().toJSON(),
       );
-      expect(
-        await bubble.evaluate((el) => el.getBoundingClientRect().left),
-      ).toBeGreaterThan(labelEnd);
+      expect(rect.left).toBeGreaterThan(labelEnd);
+      expect(rect.top).toBeGreaterThanOrEqual(
+        await engine.evaluate((el) => el.getBoundingClientRect().top),
+      );
     });
   }
 
