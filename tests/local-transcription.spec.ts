@@ -36,14 +36,24 @@ test.describe("how Murmur transcribes", () => {
       const engine = page.getByRole("radiogroup", {
         name: "How Murmur transcribes",
       });
+      await expect(
+        engine.getByRole("radio", { name: /On this (Mac|PC)/ }),
+      ).toBeEnabled();
       await engine.getByRole("button").first().hover();
       const bubble = page.getByRole("tooltip");
       await expect(bubble).toContainText(model);
       await expect(bubble).toContainText(`${count} languages`);
       await expect(bubble).toContainText("sends your audio to ChatGPT");
-      await expect(
-        engine.getByRole("radio", { name: /In the cloud/ }),
-      ).toBeChecked();
+      const cloud = engine.getByRole("radio", { name: /In the cloud/ });
+      await expect(cloud).toBeChecked();
+      // The local explanation should leave the other choice readable.
+      const cloudLabel = engine.getByText("In the cloud", { exact: true });
+      const labelEnd = await cloudLabel.evaluate(
+        (el) => el.getBoundingClientRect().right,
+      );
+      expect(
+        await bubble.evaluate((el) => el.getBoundingClientRect().left),
+      ).toBeGreaterThan(labelEnd);
     });
   }
 
@@ -477,9 +487,11 @@ test.describe("the one-time local transcription card", () => {
         .getByRole("navigation")
         .getByRole("button", { name: "Meetings", exact: true })
         .click();
-      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await page.getByRole("button", { name: "Download", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Cancel", exact: true }),
+      ).toBeVisible();
     });
     await expect(
       card(page).getByRole("button", { name: "Use local transcription" }),

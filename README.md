@@ -505,9 +505,10 @@ overlay.
 
 ## Privacy and security
 
-In local mode your audio stays on this Mac. If ChatGPT is connected, the text
-(not the audio) is sent for AI cleanup, and audio goes to the cloud only when
-the local model can't help; History marks those. In cloud mode, audio sent for
+In local mode, Murmur transcribes dictation on your computer. If you are signed
+in and the local model is unavailable, fails or does not support the language
+you selected, Murmur sends the audio to ChatGPT. History marks those dictations.
+In cloud mode, audio sent for
 transcription leaves the computer and is handled by ChatGPT. It is sent while
 you speak, not after you stop: when you cancel a dictation, what you said
 until then has already been sent. Do not describe

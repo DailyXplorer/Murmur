@@ -198,7 +198,7 @@
     },
     "model": {
       "title": "Auf diesem Mac transkribieren",
-      "description": "Murmur wandelt Ihre Stimme direkt auf diesem Mac in Text um. Ihr Audio bleibt auf dem Mac, und es gibt kein Kontingent.",
+      "description": "Murmur wandelt Ihre Stimme auf diesem Mac ohne Nutzungslimit in Text um.",
       "download": "Dafür ist ein einmaliger Download von {{size}} nötig.",
       "alreadyHere": "Das Modell ist bereits auf diesem Mac.",
       "languages": "Funktioniert in {{languages}} Sprachen, darunter Deutsch, Englisch und Französisch.",
@@ -778,7 +778,7 @@
       "engine": {
         "local": {
           "title": "Auf diesem Mac",
-          "description": "{{languages}} Sprachen. Dein Audio bleibt auf diesem Mac."
+          "description": "{{model}} transkribiert auf diesem Mac in {{languages}} Sprachen. Wenn du angemeldet bist und die lokale Transkription nicht möglich ist, sendet Murmur deine Aufnahme an ChatGPT."
         },
         "cloud": {
           "title": "In der Cloud",
@@ -1184,7 +1184,6 @@
   },
   "localSttCard": {
     "title": "Neu: lokale Transkription, ohne Kontingent.",
-    "description": "Transkribiere auf diesem Mac in {{languages}} Sprachen. Dein Audio bleibt auf diesem Mac.",
     "useLocal": "Lokale Transkription nutzen",
     "downloading": "Wird geladen… {{percent}} %. Danach wechselt Murmur auf diesen Mac.",
     "dismiss": "Schließen",
@@ -1209,7 +1208,7 @@
     "onboarding": {
       "model": {
         "title": "Auf diesem PC transkribieren",
-        "description": "Murmur wandelt Ihre Stimme direkt auf diesem PC in Text um. Ihr Audio bleibt auf dem PC, und es gibt kein Kontingent.",
+        "description": "Murmur wandelt Ihre Stimme auf diesem PC ohne Nutzungslimit in Text um.",
         "alreadyHere": "Das Modell ist bereits auf diesem PC."
       },
       "done": {
@@ -1231,7 +1230,7 @@
         "engine": {
           "local": {
             "title": "Auf diesem PC",
-            "description": "{{languages}} Sprachen. Dein Audio bleibt auf diesem PC."
+            "description": "{{model}} transkribiert auf diesem PC in {{languages}} Sprachen. Wenn du angemeldet bist und die lokale Transkription nicht möglich ist, sendet Murmur deine Aufnahme an ChatGPT."
           }
         },
         "localModel": {
@@ -1296,7 +1295,6 @@
       }
     },
     "localSttCard": {
-      "description": "Transkribiere auf diesem PC in {{languages}} Sprachen. Dein Audio bleibt auf diesem PC.",
       "downloading": "Wird geladen… {{percent}} %. Danach wechselt Murmur auf diesen PC.",
       "switched": "Es wird jetzt auf diesem PC transkribiert."
     }

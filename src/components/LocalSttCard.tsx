@@ -4,7 +4,7 @@ import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { commands } from "@/bindings";
 import {
   downloadPercent,
-  localLanguageCount,
+  localModelDetails,
   useLocalModel,
 } from "@/hooks/useLocalModel";
 import { useSettings } from "@/hooks/useSettings";
@@ -42,9 +42,10 @@ export const LocalSttCard: React.FC = () => {
   // A download started elsewhere, by Meetings, switches nothing yet.
   const switching = settings.switch_to_local_when_ready === true;
   const { state } = model;
-  const description = t("localSttCard.description", {
-    languages: localLanguageCount(model),
-  });
+  const description = t(
+    "settings.transcription.engine.local.description",
+    localModelDetails(model),
+  );
   const switchLabel = t("localSttCard.useLocal");
   const [text, button] = ((): [string, string | null] => {
     switch (state.state) {
