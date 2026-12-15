@@ -164,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Measure recognition together with smaller segmentation batches
+      - name: Compare independent windows with whole-track speaker analysis
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -173,24 +173,75 @@ jobs:
           uptime
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
           cargo run --locked --example fetch_models -- "$RUNNER_TEMP/models"
-          # Only the disposable runner binary accepts --batch. The two
-          # subcommands tune independent portions of the pipeline.
           pkg=swift/MurmurMeetingsHelper
           src="$pkg/Sources/Helper/main.swift"
           cp "$src" "$RUNNER_TEMP/unmodified.swift"
           trap 'cp "$RUNNER_TEMP/unmodified.swift" "$src"' EXIT
+          cat >>"$src" <<'SWIFT'
+
+          // Diagnostic only. Spread independent ten-second windows across a bounded
+          // pool. Use the existing whole-file implementation for the partial tail.
+          func windowTest(url: URL, models: URL, config: OfflineDiarizerConfig, workers: Int) async throws -> DiarizationResult {
+              let source = try AudioSourceFactory().makeDiskBackedSource(
+                  from: url, targetSampleRate: config.segmentation.sampleRate).source
+              defer { source.cleanup() }
+              let step = config.samplesPerStep
+              let size = config.samplesPerWindow
+              let count = max(0, (source.sampleCount - size) / step + 1)
+              let pieces = try await withThrowingTaskGroup(
+                  of: [(Int, DiarizationFeatures)].self, returning: [DiarizationFeatures].self
+              ) { group in
+                  for worker in 0..<workers {
+                      group.addTask {
+                          let reader = OfflineDiarizerManager(config: config)
+                          reader.initialize(models: try await OfflineDiarizerModels.load(from: models))
+                          var frames: [(Int, DiarizationFeatures)] = []
+                          var samples = [Float](repeating: 0, count: size)
+                          for i in stride(from: worker, to: count, by: workers) {
+                              try Task.checkCancellation()
+                              try samples.withUnsafeMutableBufferPointer {
+                                  try source.copySamples(into: $0.baseAddress!, offset: i * step, count: size)
+                              }
+                              frames.append((i, try await reader.prepareWindow(audio: samples)))
+                          }
+                          return frames
+                      }
+                  }
+                  var frames: [(Int, DiarizationFeatures)] = []
+                  for try await batch in group { frames += batch }
+                  return frames.sorted { $0.0 < $1.0 }.map { $0.1 }
+              }
+              let output = OfflineDiarizerManager(config: config)
+              output.initialize(models: try await OfflineDiarizerModels.load(from: models))
+              let start = count * step
+              var remainder = [Float](repeating: 0, count: source.sampleCount - start)
+              let remaining = remainder.count
+              try remainder.withUnsafeMutableBufferPointer {
+                  try source.copySamples(into: $0.baseAddress!, offset: start, count: remaining)
+              }
+              let tail = try await output.prepare(audio: remainder)
+              let offsets = (0...count).map { Double($0 * step) / Double(config.segmentation.sampleRate) }
+              let all = try DiarizationFeatures.concatenating(pieces + [tail.features], startTimes: offsets)
+              return try output.cluster(PreparedDiarization(features: all, audioSource: source))
+          }
+          SWIFT
           python3 - "$src" <<'PY'
           import sys
           from pathlib import Path
           path=Path(sys.argv[1])
-          contents=path.read_text()
-          asr='        let manager = AsrManager(config: .default)'
-          dia='        config.postProcessing.exclusiveSegments = true'
-          assert asr in contents and dia in contents
-          batch='Int(value(of: "--batch", in: CommandLine.arguments) ?? "")'
-          contents=contents.replace(asr,'        let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: track == "mic" ? ('+batch+' ?? 4) : 4))',1)
-          contents=contents.replace(dia,dia+'\n        config.segmentation.batchSize = '+batch+' ?? 32',1)
-          path.write_text(contents)
+          s=path.read_text()
+          a=s.index('        let diarizer = OfflineDiarizerManager(config: config)')
+          b=s.index('        emit(\n            Diarization(',a)
+          s=s[:a]+'''        let result: DiarizationResult
+                  if let n = Int(value(of: "--batch", in: CommandLine.arguments) ?? ""), n > 0 {
+                      result = try await windowTest(url: url, models: models, config: config, workers: n)
+                  } else {
+                      let diarizer = OfflineDiarizerManager(config: config)
+                      diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))
+                      result = try await diarizer.process(url)
+                  }
+          '''+s[b:]
+          path.write_text(s)
           PY
           swift build -c release --arch arm64 --package-path "$pkg"
           bin=$(swift build -c release --arch arm64 --package-path "$pkg" --show-bin-path)
@@ -225,60 +276,26 @@ jobs:
           def cpu():
               u=resource.getrusage(resource.RUSAGE_CHILDREN)
               return u.ru_utime+u.ru_stime
-          import concurrent.futures,threading
-          def run(profile,trial):
-              workers,batch,timing=profile
-              overlap=timing=='early'
+          def probe(command,workers,trial):
+              task=[tool,command,*args,'--system',root/'system.wav']
+              if command=='analyze':task+=['--mic',root/'mic.wav']
+              task += ['--batch',str(workers)]
+              before=cpu()
               start=time.monotonic()
-              t0=cpu()
-              pids=[]
-              peak=[0]
-              end=threading.Event()
-              def sample():
-                  while not end.wait(.5):
-                      if pids:
-                          fields=subprocess.run(['ps','-o','rss=','-p',','.join(map(str,pids))],capture_output=True,text=True).stdout.split()
-                          peak[0]=max(peak[0],sum(map(int,fields)))
-              if trial<=1: threading.Thread(target=sample,daemon=True).start()
-              def child(op):
-                  task=[tool,op,*args,'--system',root/'system.wav']
-                  if op=='analyze':task+=['--mic',root/'mic.wav','--batch',str(workers)]
-                  else:task+=['--batch',str(batch)]
-                  p=subprocess.Popen(task,stdin=reader,stdout=subprocess.PIPE)
-                  pids.append(p.pid)
-                  return p
-              def who():
-                  t1=time.monotonic()
-                  p=child('diarize')
-                  reply=[json.loads(line) for line in p.stdout]
-                  assert p.wait()==0 and reply[-1]['type']=='done'
-                  assert not any(m['type']=='error' for m in reply)
-                  return [m for m in reply if m['type']=='diarization'],time.monotonic()-t1
-              asr=child('analyze')
-              speech=[]
-              together=None
-              with concurrent.futures.ThreadPoolExecutor(1) as pool:
-                  for line in asr.stdout:
-                      m=json.loads(line)
-                      assert m['type']!='error'
-                      if m['type']=='words':
-                          if m['track']=='system':
-                              first=time.monotonic()-start
-                              assert len([w for w in m['words'] if any(c.isalnum() for c in w['w'])])>=15
-                              if overlap:together=pool.submit(who)
-                          speech.append(m)
-                  assert asr.wait()==0 and m['type']=='done'
-                  both=time.monotonic()-start
-                  segments,diar=together.result() if together else who()
-              wall=time.monotonic()-start
-              used=cpu()-t0
-              end.set()
-              assert len(speech)==2 and len(segments)==1
-              digest=hashlib.sha256(json.dumps(speech+segments,sort_keys=True).encode()).hexdigest()
-              print('COMBO',trial,workers,batch,timing,round(wall,3),round(used,3),round(first,3),round(both,3),round(diar,3),peak[0],digest,flush=True)
-          cases=[(4,32,'late'),(2,8,'early'),(3,8,'early'),(1,8,'early'),(4,8,'early')]
+              p=subprocess.run(['/usr/bin/time','-l',*task],capture_output=True,stdin=reader,check=True,timeout=300)
+              total=time.monotonic()-start
+              used=cpu()-before
+              messages=[json.loads(line) for line in p.stdout.splitlines()]
+              assert messages[-1]['type']=='done' and not any(m['type']=='error' for m in messages)
+              payload=[m for m in messages if m['type'] in ('words','diarization')]
+              assert len(payload)==(2 if command=='analyze' else 1)
+              sizes=[len(m.get('words',m.get('segments'))) for m in payload]
+              assert min(sizes)>0
+              digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+              peak=re.search(rb'(\d+)\s+maximum resident set size',p.stderr)
+              print('WINDOW',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
           for t in range(6):
-              for case in cases if t%2==0 else reversed(cases):
-                  run(case,t)
+              for workers in ([0,2,3,4] if t%2==0 else [4,3,2,0]):
+                  probe('diarize',workers,t)
           PY
           uptime
