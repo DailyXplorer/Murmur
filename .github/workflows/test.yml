@@ -164,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Compare ASR workers and segmentation batch sizes on identical speech
+      - name: Measure recognition together with smaller segmentation batches
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -188,7 +188,7 @@ jobs:
           dia='        config.postProcessing.exclusiveSegments = true'
           assert asr in contents and dia in contents
           batch='Int(value(of: "--batch", in: CommandLine.arguments) ?? "")'
-          contents=contents.replace(asr,'        let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: '+batch+' ?? 4))',1)
+          contents=contents.replace(asr,'        let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: track == "mic" ? ('+batch+' ?? 4) : 4))',1)
           contents=contents.replace(dia,dia+'\n        config.segmentation.batchSize = '+batch+' ?? 32',1)
           path.write_text(contents)
           PY
@@ -225,28 +225,60 @@ jobs:
           def cpu():
               u=resource.getrusage(resource.RUSAGE_CHILDREN)
               return u.ru_utime+u.ru_stime
-          def probe(command,workers,trial):
-              task=[tool,command,*args,'--system',root/'system.wav']
-              if command=='analyze':task+=['--mic',root/'mic.wav']
-              task += ['--batch',str(workers)]
-              before=cpu()
+          import concurrent.futures,threading
+          def run(profile,trial):
+              workers,batch,timing=profile
+              overlap=timing=='early'
               start=time.monotonic()
-              p=subprocess.run(['/usr/bin/time','-l',*task],capture_output=True,stdin=reader,check=True,timeout=300)
-              total=time.monotonic()-start
-              used=cpu()-before
-              messages=[json.loads(line) for line in p.stdout.splitlines()]
-              assert messages[-1]['type']=='done' and not any(m['type']=='error' for m in messages)
-              payload=[m for m in messages if m['type'] in ('words','diarization')]
-              assert len(payload)==(2 if command=='analyze' else 1)
-              sizes=[len(m.get('words',m.get('segments'))) for m in payload]
-              assert min(sizes)>0
-              digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
-              peak=re.search(rb'(\d+)\s+maximum resident set size',p.stderr)
-              print('BATCH',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
+              t0=cpu()
+              pids=[]
+              peak=[0]
+              end=threading.Event()
+              def sample():
+                  while not end.wait(.5):
+                      if pids:
+                          fields=subprocess.run(['ps','-o','rss=','-p',','.join(map(str,pids))],capture_output=True,text=True).stdout.split()
+                          peak[0]=max(peak[0],sum(map(int,fields)))
+              if trial<=1: threading.Thread(target=sample,daemon=True).start()
+              def child(op):
+                  task=[tool,op,*args,'--system',root/'system.wav']
+                  if op=='analyze':task+=['--mic',root/'mic.wav','--batch',str(workers)]
+                  else:task+=['--batch',str(batch)]
+                  p=subprocess.Popen(task,stdin=reader,stdout=subprocess.PIPE)
+                  pids.append(p.pid)
+                  return p
+              def who():
+                  t1=time.monotonic()
+                  p=child('diarize')
+                  reply=[json.loads(line) for line in p.stdout]
+                  assert p.wait()==0 and reply[-1]['type']=='done'
+                  assert not any(m['type']=='error' for m in reply)
+                  return [m for m in reply if m['type']=='diarization'],time.monotonic()-t1
+              asr=child('analyze')
+              speech=[]
+              together=None
+              with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                  for line in asr.stdout:
+                      m=json.loads(line)
+                      assert m['type']!='error'
+                      if m['type']=='words':
+                          if m['track']=='system':
+                              first=time.monotonic()-start
+                              assert len([w for w in m['words'] if any(c.isalnum() for c in w['w'])])>=15
+                              if overlap:together=pool.submit(who)
+                          speech.append(m)
+                  assert asr.wait()==0 and m['type']=='done'
+                  both=time.monotonic()-start
+                  segments,diar=together.result() if together else who()
+              wall=time.monotonic()-start
+              used=cpu()-t0
+              end.set()
+              assert len(speech)==2 and len(segments)==1
+              digest=hashlib.sha256(json.dumps(speech+segments,sort_keys=True).encode()).hexdigest()
+              print('COMBO',trial,workers,batch,timing,round(wall,3),round(used,3),round(first,3),round(both,3),round(diar,3),peak[0],digest,flush=True)
+          cases=[(4,32,'late'),(2,8,'early'),(3,8,'early'),(1,8,'early'),(4,8,'early')]
           for t in range(6):
-              for workers in ([4,3,2] if t%2==0 else [2,3,4]):
-                  probe('analyze',workers,t)
-              for size in ([32,16,8] if t%2==0 else [8,16,32]):
-                  probe('diarize',size,t)
+              for case in cases if t%2==0 else reversed(cases):
+                  run(case,t)
           PY
           uptime
