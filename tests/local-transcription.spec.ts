@@ -23,6 +23,30 @@ const expectNoUnhandledCommands = async (page: Page) =>
   ).toEqual([]);
 
 test.describe("how Murmur transcribes", () => {
+  for (const [query, model, count] of [
+    ["", "Parakeet", 25],
+    ["analysis=unsupported", "Cohere Transcribe 2 Nano", 14],
+    ["platform=windows", "Cohere Transcribe 2 Nano", 14],
+    ["platform=windows&model=ultra", "Parakeet", 25],
+  ] as const) {
+    test(`the local option names the model and explains cloud fallback (${query || "Mac"})`, async ({
+      page,
+    }) => {
+      await open(page, query, "Transcription");
+      const engine = page.getByRole("radiogroup", {
+        name: "How Murmur transcribes",
+      });
+      await engine.getByRole("button").first().hover();
+      const bubble = page.getByRole("tooltip");
+      await expect(bubble).toContainText(model);
+      await expect(bubble).toContainText(`${count} languages`);
+      await expect(bubble).toContainText("sends your audio to ChatGPT");
+      await expect(
+        engine.getByRole("radio", { name: /In the cloud/ }),
+      ).toBeChecked();
+    });
+  }
+
   test("the choice switches the engine", async ({ page }) => {
     await open(page, "engine=cloud", "Transcription");
     const local = page.getByRole("radio", { name: /On this Mac/ });
