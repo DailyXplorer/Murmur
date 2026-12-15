@@ -17,7 +17,7 @@
 //! made with `say` through the meetings helper and its models, and writes
 //! `soak-report.md`. It takes about half an hour on the Mac:
 //!
-//! `cargo test --locked meetings_soak -- --ignored --nocapture`
+//! `cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak`
 //!
 //! It never opens the app or plays a sound, and works in a temporary folder
 //! with a clone of the models. `MURMUR_SOAK_MODELS` points at another models
@@ -426,10 +426,10 @@ fn meetings_soak() {
     };
     line("# Meetings soak report".into());
     line(String::new());
-    line("Written by `meetings_soak` (`src-tauri/src/meetings/soak.rs`). Run it on a Mac with the models downloaded:".into());
+    line("Written by `meetings_soak` (`src-tauri/src/meetings/soak.rs`). To use the CI profile on a Mac with the models downloaded:".into());
     line(String::new());
     line("```sh".into());
-    line("cd src-tauri && cargo test --locked meetings_soak -- --ignored --nocapture".into());
+    line("cd src-tauri && cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak".into());
     line("```".into());
     line(String::new());
     line(format!(

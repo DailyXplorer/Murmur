@@ -380,9 +380,10 @@ same soak should use that group and queue too.
 
 To match CI on an Apple silicon Mac with the models installed, run this from
 `src-tauri`. The test generates synthetic speech and uses a local transcription
-server. `soak.toml` optimizes Murmur and the FLAC codecs for this command
-only. This keeps audio processing from starving the speech models on a small
-runner. Test assertions and overflow checks stay enabled.
+server. CI downloads the models while compiling the test. For this command
+only, `soak.toml` optimizes Murmur, the FLAC codecs and the word comparisons
+used for alignment. Audio processing competes with the speech models for
+CPU on a small runner. Test assertions and overflow checks stay enabled.
 
 ```sh
 cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak

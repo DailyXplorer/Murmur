@@ -150,8 +150,17 @@ jobs:
           MURMUR_SOAK_REPORT: ${{ runner.temp }}/soak-report.md
         run: |
           set -euo pipefail
-          cargo run --locked --example fetch_models -- "$MURMUR_SOAK_MODELS"
-          cargo test --locked --config soak.toml --lib -- \
+          # Start the download outside Cargo so the test build can use the
+          # same target directory. Both must succeed before the soak starts.
+          cargo build --locked --example fetch_models
+          target/debug/examples/fetch_models "$MURMUR_SOAK_MODELS" &
+          fetch_pid=$!
+          trap 'kill "$fetch_pid" 2>/dev/null || true' EXIT
+          soak=(cargo test --locked --config soak.toml --lib)
+          "${soak[@]}" --no-run
+          wait "$fetch_pid"
+          trap - EXIT
+          "${soak[@]}" -- \
             --ignored --nocapture --exact meetings::soak::meetings_soak 2>&1 | tee "$RUNNER_TEMP/soak.txt"
           # Cargo exits successfully even when a renamed test no longer matches.
           grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/soak.txt"
