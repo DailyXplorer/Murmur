@@ -164,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Profile the release helper alone on identical speech
+      - name: Compare ASR workers and segmentation batch sizes on identical speech
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -173,6 +173,28 @@ jobs:
           uptime
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
           cargo run --locked --example fetch_models -- "$RUNNER_TEMP/models"
+          # Only the disposable runner binary accepts --batch. The two
+          # subcommands tune independent portions of the pipeline.
+          pkg=swift/MurmurMeetingsHelper
+          src="$pkg/Sources/Helper/main.swift"
+          cp "$src" "$RUNNER_TEMP/unmodified.swift"
+          trap 'cp "$RUNNER_TEMP/unmodified.swift" "$src"' EXIT
+          python3 - "$src" <<'PY'
+          import sys
+          from pathlib import Path
+          path=Path(sys.argv[1])
+          contents=path.read_text()
+          asr='        let manager = AsrManager(config: .default)'
+          dia='        config.postProcessing.exclusiveSegments = true'
+          assert asr in contents and dia in contents
+          batch='Int(value(of: "--batch", in: CommandLine.arguments) ?? "")'
+          contents=contents.replace(asr,'        let manager = AsrManager(config: ASRConfig(parallelChunkConcurrency: '+batch+' ?? 4))',1)
+          contents=contents.replace(dia,dia+'\n        config.segmentation.batchSize = '+batch+' ?? 32',1)
+          path.write_text(contents)
+          PY
+          swift build -c release --arch arm64 --package-path "$pkg"
+          bin=$(swift build -c release --arch arm64 --package-path "$pkg" --show-bin-path)
+          cp "$bin/murmur-meetings-helper" binaries/murmur-meetings-helper-aarch64-apple-darwin
           python3 -u - <<'PY'
           from pathlib import Path
           import array,hashlib,json,math,os,re,resource,subprocess,time,wave
@@ -206,12 +228,10 @@ jobs:
           def probe(command,workers,trial):
               task=[tool,command,*args,'--system',root/'system.wav']
               if command=='analyze':task+=['--mic',root/'mic.wav']
-              environ=dict(os.environ)
-              if workers:environ['VECLIB_MAXIMUM_THREADS']=str(workers)
-              else:environ.pop('VECLIB_MAXIMUM_THREADS',None)
+              task += ['--batch',str(workers)]
               before=cpu()
               start=time.monotonic()
-              p=subprocess.run(task,env=environ,capture_output=True,stdin=reader,check=True,timeout=300)
+              p=subprocess.run(['/usr/bin/time','-l',*task],capture_output=True,stdin=reader,check=True,timeout=300)
               total=time.monotonic()-start
               used=cpu()-before
               messages=[json.loads(line) for line in p.stdout.splitlines()]
@@ -221,10 +241,12 @@ jobs:
               sizes=[len(m.get('words',m.get('segments'))) for m in payload]
               assert min(sizes)>0
               digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
-              print('HELPER',trial,command,workers,round(total,3),round(used,3),digest,sizes,flush=True)
+              peak=re.search(rb'(\d+)\s+maximum resident set size',p.stderr)
+              print('BATCH',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
           for t in range(6):
-              for workers in ([0,1,2] if t%2==0 else [2,1,0]):
+              for workers in ([4,3,2] if t%2==0 else [2,3,4]):
                   probe('analyze',workers,t)
-                  probe('diarize',workers,t)
+              for size in ([32,16,8] if t%2==0 else [8,16,32]):
+                  probe('diarize',size,t)
           PY
           uptime
