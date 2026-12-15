@@ -164,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Verify the dispatch gain at different worker counts
+      - name: Compare default placement with FluidAudio CI placement
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -182,20 +182,12 @@ jobs:
           from pathlib import Path
           path=Path(sys.argv[1])
           s=path.read_text()
-          s=s.replace('let manager = AsrManager(config: .default)','''let workers = Int(value(of: "--batch", in: CommandLine.arguments) ?? "") ?? 0
-                  let manager = AsrManager(config: workers == 0 ? .default : ASRConfig(parallelChunkConcurrency: workers))''',1)
-          s=s.replace('config.postProcessing.exclusiveSegments = true','''config.postProcessing.exclusiveSegments = true
-                  if let n = Int(value(of: "--batch", in: CommandLine.arguments) ?? ""), n > 0 {
-                      config.segmentation.batchSize = n
-                  }''',1)
-          for name,args in [('diarize','models: models, arguments: arguments'),('analyze','models: models, asr: asr, arguments: arguments')]:
-              call=f'{name}({args})'
-              s=s.replace('    exit(await '+call+')','''    if #available(macOS 15.4, *), value(of: "--batch", in: arguments) != "0" {
-                  exit(await withTaskExecutorPreference(DispatchQueue.global(qos: .userInitiated)) {
-                      await '''+call+'''
-                  })
-              }
-              exit(await '''+call+')')
+          s=s.replace('            version: version, progressHandler: progressHandler)', '''            configuration: value(of: "--batch", in: CommandLine.arguments) == "1"
+                          ? AsrModels.optimizedConfiguration() : nil,
+                      version: version, progressHandler: progressHandler)''',1)
+          s=s.replace('diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))','''let configML = value(of: "--batch", in: CommandLine.arguments) == "1"
+                      ? AsrModels.optimizedConfiguration() : nil
+                  diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models, configuration: configML))''',1)
           path.write_text(s)
           PY
           swift build -c release --arch arm64 --package-path "$pkg"
@@ -258,9 +250,8 @@ jobs:
               peak=re.search(rb'(\d+)\s+maximum resident set size',err)
               print('WINDOW',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
           for t in range(6):
-              for workers in ([0,3,4,5] if t%2==0 else [5,4,3,0]):
+              for workers in ([0,1] if t%2==0 else [1,0]):
                   probe('analyze',workers,t)
-              for workers in ([0,8,16] if t%2==0 else [16,8,0]):
                   probe('diarize',workers,t)
           PY
           uptime
