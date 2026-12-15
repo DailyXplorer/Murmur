@@ -611,7 +611,7 @@ fn meetings_soak() {
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "renders the dialogue with `say` (nothing plays): about a minute"]
-fn echoes_without_the_models() {
+fn echoes_without_the_models() -> anyhow::Result<()> {
     let work = tempfile::tempdir().unwrap();
     let dialogue = work.path().join("dialogue");
     let said = said_lines();
@@ -630,15 +630,15 @@ fn echoes_without_the_models() {
         }
     }
     mic_lines.sort();
-    let scripted = |file: &str, lines| {
+    let scripted = |file: &str, lines| -> anyhow::Result<ScriptedTrack> {
         let mut samples = Vec::new();
-        track_audio::read_range(&dialogue.join(file), 0, 3_600_000, &mut samples).unwrap();
-        ScriptedTrack { samples, lines }
+        track_audio::read_range(&dialogue.join(file), 0, 3_600_000, &mut samples)?;
+        Ok(ScriptedTrack { samples, lines })
     };
     let codex = Arc::new(ScriptedCodex {
         tracks: vec![
-            scripted(MIC_TRACK, mic_lines),
-            scripted(SYSTEM_TRACK, system_lines),
+            scripted(MIC_TRACK, mic_lines)?,
+            scripted(SYSTEM_TRACK, system_lines)?,
         ],
     });
 
@@ -729,6 +729,7 @@ fn echoes_without_the_models() {
     // over the user's own, louder words stays, as a sentence the user said
     // back would. Fewer means the filter got worse.
     assert!(removed >= 0.5, "only {:.0} % removed", removed * 100.0);
+    Ok(())
 }
 
 // ---- The Windows soak ----

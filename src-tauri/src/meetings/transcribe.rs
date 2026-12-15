@@ -530,7 +530,7 @@ impl Runner {
         };
         for job in jobs {
             let mut samples = if running.len() == MAX_PARALLEL {
-                finished(running.join_next().await.expect("occupied slot"))
+                running.join_next().await.map(finished).unwrap_or_default()
             } else {
                 Vec::new()
             };

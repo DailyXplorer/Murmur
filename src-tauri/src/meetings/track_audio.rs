@@ -109,38 +109,42 @@ mod tests {
     }
 
     #[test]
-    fn a_range_is_read_from_its_position() {
-        let dir = tempfile::tempdir().unwrap();
+    fn a_range_is_read_from_its_position() -> Result<()> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("system.wav");
         let samples: Vec<i16> = (0..48_000).map(|index| (index / 16) as i16).collect();
         write(&path, &samples);
 
         let mut range = Vec::new();
-        read_range(&path, 2_900, 9_000, &mut range).unwrap();
+        read_range(&path, 2_900, 9_000, &mut range)?;
         assert_eq!(range.len(), 1_600);
+        let capacity = range.capacity();
 
         // A shorter piece in the same slot must not send the previous tail.
-        read_range(&path, 1_000, 1_002, &mut range).unwrap();
+        read_range(&path, 1_000, 1_002, &mut range)?;
         assert_eq!(range.len(), 32);
+        assert_eq!(range.capacity(), capacity);
         assert_eq!(range[0], to_f32(1_000));
         assert_eq!(range[31], to_f32(1_001));
-        read_range(&path, 5_000, 6_000, &mut range).unwrap();
+        read_range(&path, 5_000, 6_000, &mut range)?;
         assert!(range.is_empty());
         assert!(read_range(&dir.path().join("missing.wav"), 0, 1, &mut range).is_err());
+        Ok(())
     }
 
     #[test]
-    fn a_truncated_track_does_not_turn_into_a_shorter_upload() {
-        let dir = tempfile::tempdir().unwrap();
+    fn a_truncated_track_does_not_turn_into_a_shorter_upload() -> Result<()> {
+        let dir = tempfile::tempdir()?;
         let path = dir.path().join("mic.wav");
         write(&path, &[123; 16_000]);
-        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
-        file.set_len(file.metadata().unwrap().len() - 2).unwrap();
+        let file = std::fs::OpenOptions::new().write(true).open(&path)?;
+        file.set_len(file.metadata()?.len() - 2)?;
         drop(file);
 
         let mut range = Vec::new();
-        read_range(&path, 0, 500, &mut range).unwrap();
+        read_range(&path, 0, 500, &mut range)?;
         assert_eq!(range.len(), 8_000);
         assert!(read_range(&path, 500, 1_000, &mut range).is_err());
+        Ok(())
     }
 }
