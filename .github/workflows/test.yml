@@ -57,9 +57,7 @@ jobs:
         run: cargo audit
 
   rust-tests:
-    runs-on: macos-15
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    runs-on: macos-26
     timeout-minutes: ${{ inputs.meetings_soak && 120 || github.event_name == 'workflow_dispatch' && 70 || 30 }}
     # A burst of manual soaks across branches used four Macs for nearly
     # an hour. Queue them before runner allocation and keep PRs independent.
@@ -84,7 +82,7 @@ jobs:
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "./src-tauri -> target"
-          key: mac15-${{ hashFiles('src-tauri/swift/MurmurMeetingsHelper/Package.resolved') }}
+          key: ${{ hashFiles('src-tauri/swift/MurmurMeetingsHelper/Package.resolved') }}
           cache-directories: src-tauri/swift/MurmurMeetingsHelper/.build
           # Only main writes the cache: a pull request restores it and never
           # uploads its own ~1 GB copy (see BUILD.md, "Rust caches").
@@ -166,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Check the same audio and models on macOS 15
+      - name: Check overlapped sections with one global speaker clustering
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -179,17 +177,99 @@ jobs:
           src="$pkg/Sources/Helper/main.swift"
           cp "$src" "$RUNNER_TEMP/unmodified.swift"
           trap 'cp "$RUNNER_TEMP/unmodified.swift" "$src"' EXIT
+          cat >>"$src" <<'SWIFT'
+
+
+          // Keep each 10s window once and cluster speakers only after joining all parts.
+          struct Section: AudioSampleSource {
+              let source: DiskBackedAudioSampleSource
+              let start: Int
+              let sampleCount: Int
+
+              func copySamples(into destination: UnsafeMutablePointer<Float>, offset: Int, count: Int) throws {
+                  try source.copySamples(into: destination, offset: start + offset, count: min(count, sampleCount - offset))
+              }
+          }
+          func keepWindows(_ input: DiarizationFeatures, _ count: Int) throws -> DiarizationFeatures {
+              if input.windowCount == count { return input }
+              let data = try JSONEncoder().encode(input)
+              var doc = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+              var seg = doc["segmentation"] as! [String: Any]
+              for key in ["speakerWeights", "chunkOffsets"] {
+                  seg[key] = Array((seg[key] as! [Any]).prefix(count))
+              }
+              seg["numChunks"] = count
+              doc["segmentation"] = seg
+              doc["timedEmbeddings"] = (doc["timedEmbeddings"] as! [[String:Any]]).filter { ($0["chunkIndex"] as! Int) < count }
+              return try JSONDecoder().decode(DiarizationFeatures.self, from: JSONSerialization.data(withJSONObject: doc))
+          }
+          func windowTest(url: URL, models: URL, config: OfflineDiarizerConfig, workers: Int) async throws -> DiarizationResult {
+              let source = try AudioSourceFactory().makeDiskBackedSource(
+                  from: url, targetSampleRate: config.segmentation.sampleRate).source
+              defer { source.cleanup() }
+              let step = config.samplesPerStep
+              let size = config.samplesPerWindow
+              let count = (source.sampleCount + step - 1) / step
+              var c = config
+              c.segmentation.batchSize = 8
+              let settings = c
+              var collection: [OfflineDiarizerModels] = []
+              for _ in 0..<workers {
+                  collection.append(try await OfflineDiarizerModels.load(from: models))
+              }
+              let copies = collection
+              let offsets = (0...workers).map { $0 * count / workers }
+              let pieces = try await withThrowingTaskGroup(
+                  of: (Int, DiarizationFeatures).self, returning: [DiarizationFeatures].self
+              ) { group in
+                  for worker in 0..<workers {
+                      group.addTask {
+                          let reader = OfflineDiarizerManager(config: settings)
+                          reader.initialize(models: copies[worker])
+                          let start = offsets[worker] * step
+                          let end = min(source.sampleCount, offsets[worker + 1] * step + size - step)
+                          let section = Section(source: source, start: start, sampleCount: end-start)
+                          let features = try await reader.prepare(audioSource: section).features
+                          return (worker, try keepWindows(features, offsets[worker + 1] - offsets[worker]))
+                      }
+                  }
+                  var frames: [(Int, DiarizationFeatures)] = []
+                  for try await batch in group { frames.append(batch) }
+                  return frames.sorted { $0.0 < $1.0 }.map { $0.1 }
+              }
+              let output = OfflineDiarizerManager(config: settings)
+              output.initialize(models: copies[0])
+              let times = offsets.dropLast().map { Double($0 * step) / Double(config.segmentation.sampleRate) }
+              let all = try DiarizationFeatures.concatenating(pieces, startTimes: times)
+              precondition(all.windowCount == count)
+              return try output.cluster(PreparedDiarization(features: all, audioSource: source))
+          }
+
+          SWIFT
           python3 - "$src" <<'PY'
           import sys
           from pathlib import Path
           path=Path(sys.argv[1])
           s=path.read_text()
-          s=s.replace('            version: version, progressHandler: progressHandler)', '''            configuration: value(of: "--batch", in: CommandLine.arguments) == "1"
-                          ? AsrModels.optimizedConfiguration() : nil,
-                      version: version, progressHandler: progressHandler)''',1)
-          s=s.replace('diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))','''let configML = value(of: "--batch", in: CommandLine.arguments) == "1"
-                      ? AsrModels.optimizedConfiguration() : nil
-                  diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models, configuration: configML))''',1)
+          a=s.index('        let diarizer = OfflineDiarizerManager(config: config)')
+          b=s.index('        emit(\n            Diarization(',a)
+          s=s[:a]+'''        let result: DiarizationResult
+                  if let n = Int(value(of: "--batch", in: CommandLine.arguments) ?? ""), n > 1 {
+                      result = try await windowTest(url: url, models: models, config: config, workers: n)
+                  } else {
+                      let diarizer = OfflineDiarizerManager(config: config)
+                      diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))
+                      result = try await diarizer.process(url)
+                  }
+          '''+s[b:]
+          for name,args in [('diarize','models: models, arguments: arguments'),('analyze','models: models, asr: asr, arguments: arguments')]:
+              call=f'{name}({args})'
+              s=s.replace('    exit(await '+call+')','''    if #available(macOS 15.4, *), value(of: "--batch", in: arguments) != "0" {
+                  exit(await withTaskExecutorPreference(DispatchQueue.global(qos: .userInitiated)) {
+                      await '''+call+'''
+                  })
+              }
+              exit(await '''+call+')')
           path.write_text(s)
           PY
           swift build -c release --arch arm64 --package-path "$pkg"
@@ -252,8 +332,7 @@ jobs:
               peak=re.search(rb'(\d+)\s+maximum resident set size',err)
               print('WINDOW',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
           for t in range(6):
-              for workers in ([0,1] if t%2==0 else [1,0]):
-                  probe('analyze',workers,t)
+              for workers in ([0,2,3] if t%2==0 else [3,2,0]):
                   probe('diarize',workers,t)
           PY
           uptime
