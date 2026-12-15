@@ -198,8 +198,16 @@ fn auth_file(dir: &Path, token: &str) {
 struct Silence;
 
 impl ChunkSource for Silence {
-    fn samples(&self, _: Track, start_ms: u64, end_ms: u64) -> anyhow::Result<Vec<f32>> {
-        Ok(vec![0.0; ((end_ms - start_ms) * 16) as usize])
+    fn samples(
+        &self,
+        _: Track,
+        start_ms: u64,
+        end_ms: u64,
+        samples: &mut Vec<f32>,
+    ) -> anyhow::Result<()> {
+        samples.clear();
+        samples.resize(((end_ms - start_ms) * 16) as usize, 0.0);
+        Ok(())
     }
     fn split(&self, _: Track, start_ms: u64, end_ms: u64) -> Option<u64> {
         split_chunk(&[], start_ms, end_ms).map(|(_, cut, _)| cut)

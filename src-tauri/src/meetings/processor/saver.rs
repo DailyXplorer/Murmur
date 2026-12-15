@@ -21,12 +21,18 @@ pub(super) struct Audio {
 pub(super) struct TrackFiles(pub(super) HashMap<Track, Audio>);
 
 impl ChunkSource for TrackFiles {
-    fn samples(&self, track: Track, start_ms: u64, end_ms: u64) -> anyhow::Result<Vec<f32>> {
+    fn samples(
+        &self,
+        track: Track,
+        start_ms: u64,
+        end_ms: u64,
+        samples: &mut Vec<f32>,
+    ) -> anyhow::Result<()> {
         let audio = self
             .0
             .get(&track)
             .ok_or_else(|| anyhow::anyhow!("No {track:?} track"))?;
-        track_audio::read_range(&audio.path, start_ms, end_ms)
+        track_audio::read_range(&audio.path, start_ms, end_ms, samples)
     }
 
     fn split(&self, track: Track, start_ms: u64, end_ms: u64) -> Option<u64> {

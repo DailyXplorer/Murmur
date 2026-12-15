@@ -17,7 +17,7 @@
 //! made with `say` through the meetings helper and its models, and writes
 //! `soak-report.md`. It takes about half an hour on the Mac:
 //!
-//! `cargo test --locked meetings_soak -- --ignored --nocapture`
+//! `cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak`
 //!
 //! It never opens the app or plays a sound, and works in a temporary folder
 //! with a clone of the models. `MURMUR_SOAK_MODELS` points at another models
@@ -426,10 +426,10 @@ fn meetings_soak() {
     };
     line("# Meetings soak report".into());
     line(String::new());
-    line("Written by `meetings_soak` (`src-tauri/src/meetings/soak.rs`). Run it on a Mac with the models downloaded:".into());
+    line("Written by `meetings_soak` (`src-tauri/src/meetings/soak.rs`). To use the CI profile on a Mac with the models downloaded:".into());
     line(String::new());
     line("```sh".into());
-    line("cd src-tauri && cargo test --locked meetings_soak -- --ignored --nocapture".into());
+    line("cd src-tauri && cargo test --locked --config soak.toml --lib -- --ignored --nocapture --exact meetings::soak::meetings_soak".into());
     line("```".into());
     line(String::new());
     line(format!(
@@ -557,7 +557,7 @@ fn meetings_soak() {
         sent_c.len()
     ));
     line(String::new());
-    line("Memory: each piece sent to Codex takes short-lived buffers (its samples and copies of them, the WAV and the upload body: over 100 MB for 10 minutes), freed once the piece is done. macOS's allocator keeps freed blocks that large in the footprint (its large cache and deferred reclaim) until the kernel takes them back, so the first row grows with the number of pieces and falls again after transcription. The second row is the same processing of run A run with `MallocLargeCache=0 MallocDeferredReclaim=0`, which hands freed memory back at once: what processing holds, and what the 1 GiB threshold checks.".into());
+    line("Up to three pieces are in flight. Each needs its samples and a FLAC upload body (WAV if FLAC is refused). The first peak includes freed blocks that macOS may keep in its large cache or defer reclaiming. The second peak repeats A with `MallocLargeCache=0 MallocDeferredReclaim=0` to return freed blocks immediately. The 1 GiB limit applies to this second peak.".into());
     line(String::new());
     line("Timings as logged:".into());
     line(String::new());
@@ -591,7 +591,7 @@ fn meetings_soak() {
         .map(|check| check.what.as_str())
         .collect();
     line(if failed.is_empty() {
-        "Every threshold passes: the helper keeps reading each track whole, with no windows.".into()
+        "Every threshold passes.".into()
     } else {
         format!("Failed: {}.", failed.join("; "))
     });
@@ -611,7 +611,7 @@ fn meetings_soak() {
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "renders the dialogue with `say` (nothing plays): about a minute"]
-fn echoes_without_the_models() {
+fn echoes_without_the_models() -> anyhow::Result<()> {
     let work = tempfile::tempdir().unwrap();
     let dialogue = work.path().join("dialogue");
     let said = said_lines();
@@ -630,14 +630,15 @@ fn echoes_without_the_models() {
         }
     }
     mic_lines.sort();
-    let scripted = |file: &str, lines| ScriptedTrack {
-        samples: track_audio::read_range(&dialogue.join(file), 0, 3_600_000).unwrap(),
-        lines,
+    let scripted = |file: &str, lines| -> anyhow::Result<ScriptedTrack> {
+        let mut samples = Vec::new();
+        track_audio::read_range(&dialogue.join(file), 0, 3_600_000, &mut samples)?;
+        Ok(ScriptedTrack { samples, lines })
     };
     let codex = Arc::new(ScriptedCodex {
         tracks: vec![
-            scripted(MIC_TRACK, mic_lines),
-            scripted(SYSTEM_TRACK, system_lines),
+            scripted(MIC_TRACK, mic_lines)?,
+            scripted(SYSTEM_TRACK, system_lines)?,
         ],
     });
 
@@ -728,6 +729,7 @@ fn echoes_without_the_models() {
     // over the user's own, louder words stays, as a sentence the user said
     // back would. Fewer means the filter got worse.
     assert!(removed >= 0.5, "only {:.0} % removed", removed * 100.0);
+    Ok(())
 }
 
 // ---- The Windows soak ----

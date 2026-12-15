@@ -21,7 +21,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
@@ -174,7 +173,14 @@ pub enum Outcome {
 
 /// The audio of the pieces and where a refused piece may be halved.
 pub trait ChunkSource: Send + Sync + 'static {
-    fn samples(&self, track: Track, start_ms: u64, end_ms: u64) -> anyhow::Result<Vec<f32>>;
+    /// Replace the previous piece, which may have come from either track.
+    fn samples(
+        &self,
+        track: Track,
+        start_ms: u64,
+        end_ms: u64,
+        samples: &mut Vec<f32>,
+    ) -> anyhow::Result<()>;
     fn split(&self, track: Track, start_ms: u64, end_ms: u64) -> Option<u64>;
 }
 
@@ -362,26 +368,24 @@ impl Shared {
         }
     }
 
-    fn transcribe_range(
-        self: Arc<Self>,
+    fn transcribe_range<'a>(
+        &'a self,
         track: Track,
         start_ms: u64,
         end_ms: u64,
-    ) -> Pin<Box<dyn Future<Output = Attempt> + Send>> {
+        samples: &'a mut Vec<f32>,
+    ) -> Pin<Box<dyn Future<Output = Attempt> + Send + 'a>> {
         Box::pin(async move {
-            let mut samples = match self.runner.source.samples(track, start_ms, end_ms) {
-                Ok(samples) => samples,
-                Err(error) => {
-                    log::error!("Cannot read meeting audio: {error}");
-                    return Attempt::Outcome(Outcome::Failed(FailureKind::Other));
-                }
-            };
-            normalize_quiet_speech_in_place(&mut samples, GainProfile::new(false));
+            if let Err(error) = self.runner.source.samples(track, start_ms, end_ms, samples) {
+                log::error!("Cannot read meeting audio: {error}");
+                return Attempt::Outcome(Outcome::Failed(FailureKind::Other));
+            }
+            normalize_quiet_speech_in_place(samples, GainProfile::new(false));
             if let Some(local) = self.on_device() {
                 if self.operation.is_cancelled() {
                     return Attempt::Stopped;
                 }
-                return self.kept_on_device(local, &samples).await;
+                return self.kept_on_device(local, samples).await;
             }
             let policy = &self.runner.policy;
             let mut transient = 0;
@@ -395,12 +399,12 @@ impl Shared {
                     return Attempt::Stopped;
                 }
                 if let Some(codex) = self.codex_out() {
-                    return self.refused(&samples, codex).await;
+                    return self.refused(samples, codex).await;
                 }
                 let result = self
                     .runner
                     .transcriber
-                    .transcribe(&samples, self.runner.language.as_deref(), &self.operation)
+                    .transcribe(samples, self.runner.language.as_deref(), &self.operation)
                     .await;
                 let error = match result {
                     Ok(text) => return Attempt::Outcome(Outcome::Done(text.trim().to_string())),
@@ -416,7 +420,7 @@ impl Shared {
                         let delay = policy.rate_limit_delay(rate_limits);
                         if waited + delay > policy.rate_limit_budget {
                             self.rate_limited_out.store(true, Ordering::SeqCst);
-                            return self.refused(&samples, error.kind).await;
+                            return self.refused(samples, error.kind).await;
                         }
                         waited += delay;
                         rate_limits += 1;
@@ -437,28 +441,25 @@ impl Shared {
                             if unreachable(error.kind) {
                                 self.unreachable_out.store(true, Ordering::SeqCst);
                             }
-                            return self.refused(&samples, error.kind).await;
+                            return self.refused(samples, error.kind).await;
                         };
                         transient += 1;
                         self.sleep(delay).await;
                     }
                     FailureKind::TooLarge => {
-                        // Each half is read from the track again. Do not retain
-                        // the parent piece across recursive splits.
-                        drop(samples);
+                        // Read each half afresh into the same allocation. Keeping a
+                        // buffer per recursive call would defeat the three-slot bound.
                         let Some(cut) = self.runner.source.split(track, start_ms, end_ms) else {
                             return Attempt::Outcome(Outcome::Failed(error.kind));
                         };
-                        let first = Arc::clone(&self)
-                            .transcribe_range(track, start_ms, cut)
-                            .await;
+                        let first = self.transcribe_range(track, start_ms, cut, samples).await;
                         let Attempt::Outcome(
                             first @ (Outcome::Done(_) | Outcome::DoneLocally { .. }),
                         ) = first
                         else {
                             return first;
                         };
-                        let second = Arc::clone(&self).transcribe_range(track, cut, end_ms).await;
+                        let second = self.transcribe_range(track, cut, end_ms, samples).await;
                         let Attempt::Outcome(second) = second else {
                             return second;
                         };
@@ -466,14 +467,14 @@ impl Shared {
                     }
                     FailureKind::SessionExpired | FailureKind::SignedOut => {
                         self.signed_out.store(true, Ordering::SeqCst);
-                        return self.refused(&samples, error.kind).await;
+                        return self.refused(samples, error.kind).await;
                     }
                     FailureKind::Rejected
                     | FailureKind::LocalNotReady
                     | FailureKind::LocalFailed
                     | FailureKind::LanguageNeedsCloud
                     | FailureKind::Other => {
-                        return self.refused(&samples, error.kind).await;
+                        return self.refused(samples, error.kind).await;
                     }
                 }
             }
@@ -517,11 +518,21 @@ impl Runner {
             incomplete: AtomicBool::new(false),
             gate: RateGate::default(),
         });
-        let slots = Arc::new(Semaphore::new(MAX_PARALLEL));
-        let mut running = JoinSet::new();
+        // Each in-flight request owns one PCM buffer. Reclaim a finished slot
+        // before scheduling the next job, and release all buffers after this run.
+        let mut running = JoinSet::<Vec<f32>>::new();
+        let finished = |result: Result<Vec<f32>, tokio::task::JoinError>| {
+            result.unwrap_or_else(|error| {
+                log::error!("Meeting transcription task failed: {error}");
+                shared.incomplete.store(true, Ordering::SeqCst);
+                Vec::new()
+            })
+        };
         for job in jobs {
-            let Ok(slot) = Arc::clone(&slots).acquire_owned().await else {
-                break;
+            let mut samples = if running.len() == MAX_PARALLEL {
+                running.join_next().await.map(finished).unwrap_or_default()
+            } else {
+                Vec::new()
             };
             if shared.stopped() {
                 shared.incomplete.store(true, Ordering::SeqCst);
@@ -529,8 +540,8 @@ impl Runner {
             }
             let shared = Arc::clone(&shared);
             running.spawn(async move {
-                let attempt = Arc::clone(&shared)
-                    .transcribe_range(job.track, job.start_ms, job.end_ms)
+                let attempt = shared
+                    .transcribe_range(job.track, job.start_ms, job.end_ms, &mut samples)
                     .await;
                 match attempt {
                     Attempt::Outcome(outcome) => {
@@ -541,10 +552,12 @@ impl Runner {
                     }
                     Attempt::Stopped => shared.incomplete.store(true, Ordering::SeqCst),
                 }
-                drop(slot);
+                samples
             });
         }
-        while running.join_next().await.is_some() {}
+        while let Some(result) = running.join_next().await {
+            finished(result);
+        }
         // Codex going out ends the run that way only when it left pieces
         // without text; this Mac may have transcribed them all.
         let incomplete = shared.incomplete.load(Ordering::SeqCst);

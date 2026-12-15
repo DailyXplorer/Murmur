@@ -4,8 +4,10 @@ use super::*;
 fn retry_and_local_fallback_receive_the_same_audio() {
     struct Clip;
     impl ChunkSource for Clip {
-        fn samples(&self, _: Track, _: u64, _: u64) -> anyhow::Result<Vec<f32>> {
-            Ok(vec![0.1, -0.5, 0.3, 0.0])
+        fn samples(&self, _: Track, _: u64, _: u64, samples: &mut Vec<f32>) -> anyhow::Result<()> {
+            samples.clear();
+            samples.extend([0.1, -0.5, 0.3, 0.0]);
+            Ok(())
         }
 
         fn split(&self, _: Track, _: u64, _: u64) -> Option<u64> {
