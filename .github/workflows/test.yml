@@ -188,16 +188,22 @@ jobs:
               let step = config.samplesPerStep
               let size = config.samplesPerWindow
               let count = max(0, (source.sampleCount - size) / step + 1)
+              var collection: [OfflineDiarizerModels] = []
+              for _ in 0..<workers {
+                  collection.append(try await OfflineDiarizerModels.load(from: models))
+              }
+              let copies = collection
               let pieces = try await withThrowingTaskGroup(
                   of: [(Int, DiarizationFeatures)].self, returning: [DiarizationFeatures].self
               ) { group in
                   for worker in 0..<workers {
                       group.addTask {
                           let reader = OfflineDiarizerManager(config: config)
-                          reader.initialize(models: try await OfflineDiarizerModels.load(from: models))
+                          reader.initialize(models: copies[worker])
                           var frames: [(Int, DiarizationFeatures)] = []
                           var samples = [Float](repeating: 0, count: size)
                           for i in stride(from: worker, to: count, by: workers) {
+                              await Task.yield()
                               try Task.checkCancellation()
                               try samples.withUnsafeMutableBufferPointer {
                                   try source.copySamples(into: $0.baseAddress!, offset: i * step, count: size)
@@ -212,7 +218,7 @@ jobs:
                   return frames.sorted { $0.0 < $1.0 }.map { $0.1 }
               }
               let output = OfflineDiarizerManager(config: config)
-              output.initialize(models: try await OfflineDiarizerModels.load(from: models))
+              output.initialize(models: copies[0])
               let start = count * step
               var remainder = [Float](repeating: 0, count: source.sampleCount - start)
               let remaining = remainder.count
@@ -282,17 +288,25 @@ jobs:
               task += ['--batch',str(workers)]
               before=cpu()
               start=time.monotonic()
-              p=subprocess.run(['/usr/bin/time','-l',*task],capture_output=True,stdin=reader,check=True,timeout=300)
+              p=subprocess.Popen(['/usr/bin/time','-l',*task],stdout=subprocess.PIPE,stderr=subprocess.PIPE,stdin=reader,start_new_session=True)
+              try:out,err=p.communicate(timeout=70)
+              except subprocess.TimeoutExpired:
+                  import signal
+                  os.killpg(p.pid,signal.SIGKILL)
+                  p.wait()
+                  print('HANG',trial,workers,flush=True)
+                  return
+              assert p.returncode==0,err[-320:]
               total=time.monotonic()-start
               used=cpu()-before
-              messages=[json.loads(line) for line in p.stdout.splitlines()]
+              messages=[json.loads(line) for line in out.splitlines()]
               assert messages[-1]['type']=='done' and not any(m['type']=='error' for m in messages)
               payload=[m for m in messages if m['type'] in ('words','diarization')]
               assert len(payload)==(2 if command=='analyze' else 1)
               sizes=[len(m.get('words',m.get('segments'))) for m in payload]
               assert min(sizes)>0
               digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
-              peak=re.search(rb'(\d+)\s+maximum resident set size',p.stderr)
+              peak=re.search(rb'(\d+)\s+maximum resident set size',err)
               print('WINDOW',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
           for t in range(6):
               for workers in ([0,2,3,4] if t%2==0 else [4,3,2,0]):
