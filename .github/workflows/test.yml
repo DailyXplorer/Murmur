@@ -164,7 +164,7 @@ jobs:
           path: ${{ runner.temp }}/soak-report.md
           if-no-files-found: warn
 
-      - name: Compare independent windows with whole-track speaker analysis
+      - name: Benchmark recognition and speaker analysis on a dispatch queue
         if: github.event_name == 'workflow_dispatch' && !inputs.meetings_soak
         working-directory: src-tauri
         shell: bash
@@ -239,7 +239,7 @@ jobs:
           a=s.index('        let diarizer = OfflineDiarizerManager(config: config)')
           b=s.index('        emit(\n            Diarization(',a)
           s=s[:a]+'''        let result: DiarizationResult
-                  if let n = Int(value(of: "--batch", in: CommandLine.arguments) ?? ""), n > 0 {
+                  if let n = Int(value(of: "--batch", in: CommandLine.arguments) ?? ""), n > 1 {
                       result = try await windowTest(url: url, models: models, config: config, workers: n)
                   } else {
                       let diarizer = OfflineDiarizerManager(config: config)
@@ -247,6 +247,14 @@ jobs:
                       result = try await diarizer.process(url)
                   }
           '''+s[b:]
+          for name,args in [('diarize','models: models, arguments: arguments'),('analyze','models: models, asr: asr, arguments: arguments')]:
+              call=f'{name}({args})'
+              s=s.replace('    exit(await '+call+')','''    if #available(macOS 15.4, *), value(of: "--batch", in: arguments) != "0" {
+                  exit(await withTaskExecutorPreference(DispatchQueue.global(qos: .userInitiated)) {
+                      await '''+call+'''
+                  })
+              }
+              exit(await '''+call+')')
           path.write_text(s)
           PY
           swift build -c release --arch arm64 --package-path "$pkg"
@@ -308,8 +316,10 @@ jobs:
               digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
               peak=re.search(rb'(\d+)\s+maximum resident set size',err)
               print('WINDOW',trial,command,workers,round(total,3),round(used,3),int(peak[1]) if peak else -1,digest,sizes,flush=True)
-          for t in range(6):
-              for workers in ([0,2,3,4] if t%2==0 else [4,3,2,0]):
+          for t in range(5):
+              for workers in ([0,1,3,4] if t%2==0 else [4,3,1,0]):
                   probe('diarize',workers,t)
+              for workers in ([0,1] if t%2==0 else [1,0]):
+                  probe('analyze',workers,t)
           PY
           uptime
