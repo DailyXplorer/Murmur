@@ -45,7 +45,7 @@ export const RadioOption = <T extends string>({
         {title}
       </span>
       {description && (
-        <DescriptionTooltip description={description} position="top" />
+        <DescriptionTooltip description={description} position="right" />
       )}
     </span>
   </label>

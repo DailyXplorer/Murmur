@@ -1,7 +1,9 @@
 import {
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -171,8 +173,31 @@ function App() {
     useState<OnboardingState | null>(null);
   const [currentSection, setCurrentSection] =
     useState<SidebarSection>("general");
+  const settingsScroll = useRef<HTMLDivElement>(null);
+  // The pages share a scroller. Reset it only when the new page commits,
+  // so the old one stays in place while a lazy section loads.
+  useLayoutEffect(() => {
+    if (settingsScroll.current) settingsScroll.current.scrollTop = 0;
+  }, [currentSection]);
   const [meetingOpenRequest, setMeetingOpenRequest] =
     useState<MeetingOpenRequest | null>(null);
+  const selectSection = (section: SidebarSection) => {
+    const show = () => {
+      setMeetingOpenRequest(null);
+      setCurrentSection(section);
+    };
+    // Keep the previous page visible while a lazy section loads. The
+    // other sections are already in memory and can switch immediately.
+    if (
+      section === "history" ||
+      section === "meetings" ||
+      section === "insights"
+    ) {
+      startTransition(show);
+    } else {
+      show();
+    }
+  };
   const { settings, updateSetting, refreshSettings } = useSettings();
   const refreshAudioDevices = useSettingsStore(
     (state) => state.refreshAudioDevices,
@@ -328,8 +353,10 @@ function App() {
       try {
         const target = await commands.takeMeetingsAction();
         if (disposed || target === null) return;
-        setMeetingOpenRequest({ target });
-        setCurrentSection("meetings");
+        startTransition(() => {
+          setMeetingOpenRequest({ target });
+          setCurrentSection("meetings");
+        });
       } catch (error) {
         console.warn("Failed to read the meeting navigation action:", error);
       }
@@ -619,13 +646,14 @@ function App() {
         <div className="flex-1 flex overflow-hidden">
           <Sidebar
             activeSection={currentSection}
-            onSectionChange={(section) => {
-              setMeetingOpenRequest(null);
-              setCurrentSection(section);
-            }}
+            onSectionChange={selectSection}
           />
           <div className="flex-1 flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto">
+            <div
+              ref={settingsScroll}
+              data-settings-scroll
+              className="relative flex-1 overflow-y-auto"
+            >
               <div className="flex flex-col items-center p-4 gap-4">
                 {settings?.transcription_engine === "local" && (
                   <LocalModelPill

@@ -1,13 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFloatingLayers } from "./FloatingLayerContext";
 
-type TooltipPosition = "top" | "bottom";
+export type TooltipPosition = "top" | "bottom" | "right";
 
 interface TooltipCoords {
   top: number;
   left: number;
-  actualPosition: TooltipPosition;
 }
 
 interface TooltipProps {
@@ -22,7 +21,6 @@ interface TooltipProps {
 const TOOLTIP_WIDTH = 200;
 const VIEWPORT_PADDING = 12;
 const GAP = 8;
-const DEFAULT_HEIGHT = 60;
 
 export const Tooltip: React.FC<TooltipProps> = ({
   id,
@@ -36,57 +34,68 @@ export const Tooltip: React.FC<TooltipProps> = ({
   const [coords, setCoords] = useState<TooltipCoords | null>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
-  const updatePosition = useCallback(() => {
-    if (!targetRef.current) return;
+  // A fixed bubble swallows wheel gestures in WebKit. Portal into the
+  // page's scroll area so the browser scrolls the bubble with its trigger.
+  // Dialogs outside the page still need a portal above their own layers.
+  const scroller = targetRef.current?.closest<HTMLElement>(
+    "[data-settings-scroll]",
+  );
 
-    const targetRect = targetRef.current.getBoundingClientRect();
-    const tooltipHeight = tooltipRef.current?.offsetHeight || DEFAULT_HEIGHT;
-
-    let actualPosition = position;
-    let top: number;
-
-    if (position === "top") {
-      const spaceAbove = targetRect.top - tooltipHeight - GAP;
-      if (spaceAbove < VIEWPORT_PADDING) {
-        actualPosition = "bottom";
-        top = targetRect.bottom + GAP;
-      } else {
-        top = targetRect.top - GAP - tooltipHeight;
+  useLayoutEffect(() => {
+    const updatePosition = () => {
+      if (!targetRef.current || !tooltipRef.current) return;
+      const target = targetRef.current.getBoundingClientRect();
+      const bounds = scroller?.getBoundingClientRect();
+      const width = scroller?.clientWidth ?? window.innerWidth;
+      const height = scroller?.clientHeight ?? window.innerHeight;
+      const bubbleHeight = tooltipRef.current.offsetHeight;
+      const scrollTop = scroller?.scrollTop ?? 0;
+      const right = target.right - (bounds?.left ?? 0) + GAP;
+      const middle = target.top - (bounds?.top ?? 0) + target.height / 2;
+      // Radio options have space alongside them. Leave the other choices
+      // readable, falling back above or below in a narrow window.
+      if (
+        position === "right" &&
+        right + TOOLTIP_WIDTH + VIEWPORT_PADDING <= width
+      ) {
+        const top = Math.max(
+          VIEWPORT_PADDING,
+          Math.min(
+            middle - bubbleHeight / 2,
+            height - bubbleHeight - VIEWPORT_PADDING,
+          ),
+        );
+        setCoords({ left: right, top: top + scrollTop });
+        return;
       }
-    } else {
-      const spaceBelow =
-        window.innerHeight - targetRect.bottom - tooltipHeight - GAP;
-      if (spaceBelow < VIEWPORT_PADDING) {
-        actualPosition = "top";
-        top = targetRect.top - GAP - tooltipHeight;
-      } else {
-        top = targetRect.bottom + GAP;
-      }
-    }
-
-    const targetCenter = targetRect.left + targetRect.width / 2;
-    let left = targetCenter - TOOLTIP_WIDTH / 2;
-
-    if (left < VIEWPORT_PADDING) {
-      left = VIEWPORT_PADDING;
-    } else if (left + TOOLTIP_WIDTH > window.innerWidth - VIEWPORT_PADDING) {
-      left = window.innerWidth - TOOLTIP_WIDTH - VIEWPORT_PADDING;
-    }
-
-    setCoords({ top, left, actualPosition });
-  }, [targetRef, position]);
-
-  useEffect(() => {
+      const center = target.left + target.width / 2 - (bounds?.left ?? 0);
+      const left = Math.max(
+        VIEWPORT_PADDING,
+        Math.min(
+          center - TOOLTIP_WIDTH / 2,
+          width - TOOLTIP_WIDTH - VIEWPORT_PADDING,
+        ),
+      );
+      const above = target.top - (bounds?.top ?? 0) - GAP - bubbleHeight;
+      const below = target.bottom - (bounds?.top ?? 0) + GAP;
+      const useTop =
+        position !== "bottom"
+          ? above >= VIEWPORT_PADDING
+          : below + bubbleHeight > height - VIEWPORT_PADDING;
+      setCoords({
+        left,
+        top: (useTop ? above : below) + scrollTop,
+      });
+    };
     updatePosition();
-
-    window.addEventListener("scroll", updatePosition, true);
+    if (!scroller) window.addEventListener("scroll", updatePosition, true);
     window.addEventListener("resize", updatePosition);
 
     return () => {
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
     };
-  }, [updatePosition]);
+  }, [scroller, position, targetRef, children]);
 
   // Drawn like Astryx's popovers (surface, hairline border, soft shadow);
   // Murmur keeps its own positioning, which the info bubbles' tests rely on.
@@ -96,7 +105,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
       ref={tooltipRef}
       role="tooltip"
       style={{
-        position: "fixed",
+        position: scroller ? "absolute" : "fixed",
         top: coords?.top ?? -9999,
         left: coords?.left ?? -9999,
         width: TOOLTIP_WIDTH,
@@ -114,6 +123,6 @@ export const Tooltip: React.FC<TooltipProps> = ({
     >
       {children}
     </div>,
-    document.body,
+    scroller ?? document.body,
   );
 };

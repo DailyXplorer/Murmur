@@ -15,6 +15,9 @@ test("scrolling over an explanation moves the settings page", async ({
   const engine = page.getByRole("radiogroup", {
     name: "How Murmur transcribes",
   });
+  await expect(
+    engine.getByRole("radio", { name: /On this (Mac|PC)/ }),
+  ).toBeEnabled();
   await engine.getByRole("button").first().hover();
   const bubble = page.getByRole("tooltip");
   await bubble.hover();

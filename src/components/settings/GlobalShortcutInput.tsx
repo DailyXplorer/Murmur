@@ -18,10 +18,11 @@ import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
 import { useShortcutCaptureStore } from "../../stores/shortcutCaptureStore";
 import {
-  commands,
-  type RecordedKeys,
-  type ShortcutRegistrationError,
-} from "@/bindings";
+  readKeyLabels,
+  readRecordedKeys,
+  readShortcutErrors,
+} from "./nativeReads";
+import { type RecordedKeys, type ShortcutRegistrationError } from "@/bindings";
 import { isWindows } from "@/lib/platform";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "sonner";
@@ -89,8 +90,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   useEffect(() => {
     let active = true;
     const refresh = () =>
-      commands
-        .getShortcutRegistrationErrors()
+      readShortcutErrors()
         .then((errors) => {
           if (active) setRegistrationError(errors[shortcutId]);
         })
@@ -109,15 +109,13 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   // starts and when the window comes back.
   const readLayout = useCallback(() => {
     const read = ++layoutReads.current;
-    commands
-      .getKeyLabels()
+    readKeyLabels()
       .then((labels) => {
         if (read === layoutReads.current) setKeyLabels(labels);
       })
       .catch(() => undefined);
     if (!isWindows) return;
-    commands
-      .getRecordedKeyNames()
+    readRecordedKeys()
       // The backend answers no names when it cannot read the layout too.
       .catch((): RecordedKeys => PHYSICAL_KEYS)
       .then((keys) => {
