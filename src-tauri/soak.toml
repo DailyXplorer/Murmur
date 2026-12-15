@@ -1,9 +1,11 @@
 # Only the manual meeting soak loads this file. The two tracks are encoded
 # while the helper runs, and the local server decodes every upload to check
 # retries. Unoptimized audio processing competes with the models for CPU.
+# Alignment then computes edit distances for every pair of words in a chunk.
 # Keep test assertions and overflow checks, and reuse the other debug crates.
 [profile.test.package]
 murmur = { opt-level = 2 }
 flacenc = { opt-level = 3 }
 symphonia-bundle-flac = { opt-level = 3 }
 symphonia-core = { opt-level = 3 }
+strsim = { opt-level = 3 }
