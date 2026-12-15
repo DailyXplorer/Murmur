@@ -74,3 +74,27 @@ test("the current page stays visible while the next section loads", async ({
     page.getByRole("button", { name: "Delete entry" }).first(),
   ).toBeVisible();
 });
+
+test("shortcut rows share a keyboard layout read and refresh it on return", async ({
+  page,
+}) => {
+  await page.goto(fixture);
+  const reads = () =>
+    page.evaluate(() =>
+      window.settingsPages.calls
+        .filter(
+          ({ command }) =>
+            command === "get_key_labels" ||
+            command === "get_shortcut_registration_errors",
+        )
+        .map(({ command }) => command)
+        .sort(),
+    );
+  const snapshot = ["get_key_labels", "get_shortcut_registration_errors"];
+  await expect(page.getByRole("main", { name: "General" })).toBeVisible();
+  await expect.poll(reads).toEqual(snapshot);
+  await section(page, "Advanced").click();
+  await expect(page.getByRole("main", { name: "Advanced" })).toBeVisible();
+  await section(page, "General").click();
+  await expect.poll(reads).toEqual([...snapshot, ...snapshot].sort());
+});
