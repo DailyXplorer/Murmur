@@ -22,10 +22,11 @@
 Murmur is a free desktop speech-to-text app for macOS and Windows (beta). Press a shortcut, speak, and
 Murmur pastes the transcription into the active application.
 
-Murmur transcribes on your computer: the audio stays there, there is no
-quota, and no account is needed. Sign in with a ChatGPT account from Murmur to
-add AI cleanup, dictation styles, more languages and cloud transcription. It
-requires no API key and no separate Codex app.
+Murmur can transcribe on your computer without an account or a quota.
+Signing in to ChatGPT adds AI cleanup, dictation styles, more languages and
+cloud transcription. It also enables [cloud fallback](#privacy-and-security)
+when local transcription cannot handle a dictation. You need no API key or
+separate Codex app.
 
 ## Requirements
 
@@ -125,11 +126,11 @@ and older have no updater, so install a newer build by hand once, as above.
   Transcription. Apple silicon and macOS 13 use Parakeet Ultra for 25 European
   languages. Windows and Intel Macs on macOS 14 or later use Cohere Transcribe 2
   Nano for 14 languages. Existing downloads keep working during the upgrade.
-  When the local engine cannot serve a dictation (model not
-  downloaded yet, failure, another language), Murmur uses the cloud if
-  ChatGPT is connected; when ChatGPT refuses in cloud mode, a downloaded model
-  takes over. History marks each such dictation. After a macOS update, the
-  first launch compiles the model for the new version in the background.
+  When local transcription is unavailable or fails, Murmur uses the cloud if
+  ChatGPT is connected. If cloud transcription fails, a ready local model can
+  take over for supported languages. History marks successful fallbacks.
+  After a macOS update, the first launch compiles the model for the new
+  version in the background.
 - When no text field is focused, nothing is pasted or copied; the overlay
   offers a Copy button that puts the text on the clipboard
 - Automatic language detection, or an explicit dictation language
@@ -505,13 +506,14 @@ overlay.
 
 ## Privacy and security
 
-In local mode your audio stays on this Mac. If ChatGPT is connected, the text
-(not the audio) is sent for AI cleanup, and audio goes to the cloud only when
-the local model can't help; History marks those. In cloud mode, audio sent for
-transcription leaves the computer and is handled by ChatGPT. It is sent while
-you speak, not after you stop: when you cancel a dictation, what you said
-until then has already been sent. Do not describe
-Murmur as offline while AI cleanup or the cloud fallback can run.
+In local mode, Murmur transcribes dictation on your computer. If you are signed
+in and the local model is unavailable, fails or does not support the language
+you selected, Murmur sends the audio to ChatGPT. History marks successful
+fallbacks. A failed attempt can send audio without leaving a fallback marker.
+
+In cloud mode, Murmur sends audio to ChatGPT as you speak. Cancelling a
+dictation cannot recall the audio already sent. Both AI cleanup and cloud
+fallback require a network connection.
 
 While AI cleanup is on, the transcript is sent to ChatGPT for cleanup, except
 for a short dictation that the default cleanup skips. A

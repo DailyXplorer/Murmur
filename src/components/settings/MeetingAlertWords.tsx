@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
+import { readMeetingCapabilities } from "./nativeReads";
 import { useSettings } from "../../hooks/useSettings";
 import { Input } from "../ui/Input";
 import { SettingContainer } from "../ui/SettingContainer";
@@ -23,7 +23,7 @@ export const MeetingAlertWords: React.FC = () => {
 
   useEffect(() => {
     let current = true;
-    void commands.getMeetingCapabilities().then((capabilities) => {
+    void readMeetingCapabilities().then((capabilities) => {
       if (current) setSupported(capabilities.mute_with_alerts);
     });
     return () => {

@@ -60,6 +60,13 @@ export const useLocalModel = (): LocalModelStatus | null => {
 export const localLanguageCount = (model: LocalModelStatus | null) =>
   model?.cohere ? 14 : 25;
 
+// Older Parakeet downloads can still be active while Ultra downloads.
+// The status identifies the family, not the revision.
+export const localModelDetails = (model: LocalModelStatus) => ({
+  model: model.cohere ? "Cohere Transcribe 2 Nano" : "Parakeet",
+  languages: localLanguageCount(model),
+});
+
 /** Whole percent of a download, 0 when nothing downloads. */
 export const downloadPercent = (status: LocalModelStatus | null): number => {
   const state = status?.state;

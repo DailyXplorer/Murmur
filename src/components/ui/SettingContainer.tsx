@@ -4,7 +4,7 @@ import {
   DIALOG_FLOATING_LAYERS,
   useFloatingLayers,
 } from "./FloatingLayerContext";
-import { Tooltip } from "./Tooltip";
+import { Tooltip, type TooltipPosition } from "./Tooltip";
 import { InSettingsRow } from "./rowContext";
 
 interface SettingContainerProps {
@@ -27,7 +27,7 @@ interface SettingContainerProps {
 
 interface DescriptionTooltipProps {
   description: string;
-  position: "top" | "bottom";
+  position: TooltipPosition;
 }
 
 const TOOLTIP_HIDE_DELAY_MS = 150;

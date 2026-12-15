@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
+import { readMeetingCapabilities } from "./nativeReads";
 import { isWindows } from "@/lib/platform";
 import { useSettings } from "../../hooks/useSettings";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
@@ -15,7 +15,7 @@ export const MeetingCallPrompt: React.FC = () => {
 
   useEffect(() => {
     let current = true;
-    void commands.getMeetingCapabilities().then((capabilities) => {
+    void readMeetingCapabilities().then((capabilities) => {
       if (current) setSupported(capabilities.call_detection);
     });
     return () => {

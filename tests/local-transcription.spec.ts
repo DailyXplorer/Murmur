@@ -23,6 +23,44 @@ const expectNoUnhandledCommands = async (page: Page) =>
   ).toEqual([]);
 
 test.describe("how Murmur transcribes", () => {
+  for (const [query, model, count] of [
+    ["", "Parakeet", 25],
+    ["analysis=unsupported", "Cohere Transcribe 2 Nano", 14],
+    ["platform=windows", "Cohere Transcribe 2 Nano", 14],
+    ["platform=windows&model=ultra", "Parakeet", 25],
+  ] as const) {
+    test(`the local option names the model and explains cloud fallback (${query || "Mac"})`, async ({
+      page,
+    }) => {
+      await open(page, query, "Transcription");
+      const engine = page.getByRole("radiogroup", {
+        name: "How Murmur transcribes",
+      });
+      await expect(
+        engine.getByRole("radio", { name: /On this (Mac|PC)/ }),
+      ).toBeEnabled();
+      await engine.getByRole("button").first().hover();
+      const bubble = page.getByRole("tooltip");
+      await expect(bubble).toContainText(model);
+      await expect(bubble).toContainText(`${count} languages`);
+      await expect(bubble).toContainText("sends your audio to ChatGPT");
+      const cloud = engine.getByRole("radio", { name: /In the cloud/ });
+      await expect(cloud).toBeChecked();
+      // The local explanation should leave the other choice readable.
+      const labelEnd = await engine
+        .getByRole("button")
+        .last()
+        .evaluate((el) => el.getBoundingClientRect().right);
+      const rect = await bubble.evaluate((el) =>
+        el.getBoundingClientRect().toJSON(),
+      );
+      expect(rect.left).toBeGreaterThan(labelEnd);
+      expect(rect.top).toBeGreaterThanOrEqual(
+        await engine.evaluate((el) => el.getBoundingClientRect().top),
+      );
+    });
+  }
+
   test("the choice switches the engine", async ({ page }) => {
     await open(page, "engine=cloud", "Transcription");
     const local = page.getByRole("radio", { name: /On this Mac/ });
@@ -453,9 +491,11 @@ test.describe("the one-time local transcription card", () => {
         .getByRole("navigation")
         .getByRole("button", { name: "Meetings", exact: true })
         .click();
-      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
       await page.getByRole("button", { name: "Download", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Cancel", exact: true }),
+      ).toBeVisible();
     });
     await expect(
       card(page).getByRole("button", { name: "Use local transcription" }),
