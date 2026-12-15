@@ -645,7 +645,9 @@ fn pcm_f32_to_flac_bytes(samples: &[f32]) -> Result<Vec<u8>> {
         .stream_info_mut()
         .set_block_sizes(config.block_size, config.block_size)
         .map_err(|error| anyhow!("invalid FLAC block size: {error}"))?;
-    let mut sink = flacenc::bitsink::ByteSink::new();
+    // The compressed size is known now. Growing the upload body in steps
+    // leaves large allocations in the macOS cache for every meeting piece.
+    let mut sink = flacenc::bitsink::ByteSink::with_capacity(stream.count_bits());
     stream
         .write(&mut sink)
         .map_err(|error| anyhow!("failed to write FLAC: {error}"))?;

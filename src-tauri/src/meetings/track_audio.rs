@@ -54,18 +54,22 @@ pub fn levels(path: &Path) -> Result<TrackLevels> {
     })
 }
 
-/// The samples of `[start_ms, end_ms)`, cut short at the end of the track.
-pub fn read_range(path: &Path, start_ms: u64, end_ms: u64) -> Result<Vec<f32>> {
+/// Replace the buffer with `[start_ms, end_ms)`, clipped to the track.
+pub fn read_range(path: &Path, start_ms: u64, end_ms: u64, samples: &mut Vec<f32>) -> Result<()> {
+    samples.clear();
     let mut reader = open(path)?;
     let total = u64::from(reader.duration());
     let start = (start_ms * SAMPLES_PER_MS).min(total);
     let end = (end_ms * SAMPLES_PER_MS).clamp(start, total);
     reader.seek(start as u32)?;
-    reader
-        .samples::<i16>()
-        .take((end - start) as usize)
-        .map(|sample| Ok(to_f32(sample?)))
-        .collect()
+    // Collecting a fallible iterator loses the length hint. A ten-minute
+    // piece then grows to 64 MiB while three uploads can be in flight.
+    let count = (end - start) as usize;
+    samples.try_reserve_exact(count)?;
+    for sample in reader.samples::<i16>().take(count) {
+        samples.push(to_f32(sample?));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -111,12 +115,32 @@ mod tests {
         let samples: Vec<i16> = (0..48_000).map(|index| (index / 16) as i16).collect();
         write(&path, &samples);
 
-        let range = read_range(&path, 1_000, 1_002).unwrap();
+        let mut range = Vec::new();
+        read_range(&path, 2_900, 9_000, &mut range).unwrap();
+        assert_eq!(range.len(), 1_600);
+
+        // A shorter piece in the same slot must not send the previous tail.
+        read_range(&path, 1_000, 1_002, &mut range).unwrap();
         assert_eq!(range.len(), 32);
         assert_eq!(range[0], to_f32(1_000));
         assert_eq!(range[31], to_f32(1_001));
-        assert_eq!(read_range(&path, 2_900, 9_000).unwrap().len(), 1_600);
-        assert!(read_range(&path, 5_000, 6_000).unwrap().is_empty());
-        assert!(read_range(&dir.path().join("missing.wav"), 0, 1).is_err());
+        read_range(&path, 5_000, 6_000, &mut range).unwrap();
+        assert!(range.is_empty());
+        assert!(read_range(&dir.path().join("missing.wav"), 0, 1, &mut range).is_err());
+    }
+
+    #[test]
+    fn a_truncated_track_does_not_turn_into_a_shorter_upload() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mic.wav");
+        write(&path, &[123; 16_000]);
+        let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(file.metadata().unwrap().len() - 2).unwrap();
+        drop(file);
+
+        let mut range = Vec::new();
+        read_range(&path, 0, 500, &mut range).unwrap();
+        assert_eq!(range.len(), 8_000);
+        assert!(read_range(&path, 500, 1_000, &mut range).is_err());
     }
 }
