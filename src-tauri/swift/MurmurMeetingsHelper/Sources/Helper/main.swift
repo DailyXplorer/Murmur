@@ -156,6 +156,7 @@ struct Asr {
     func load(_ models: URL, progressHandler: ProgressHandler? = nil) async throws -> AsrModels {
         try await AsrModels.load(
             from: models.appendingPathComponent(repo.folderName, isDirectory: true),
+            configuration: AsrModels.optimizedConfiguration(),
             version: version, progressHandler: progressHandler)
     }
 }

@@ -305,7 +305,7 @@ jobs:
           test -z "$(git diff --name-only -- .)"
           build_meeting_test "$FAST_EXE"
           shasum -a 256 "$BASE_EXE" "$FAST_EXE" "$RUNNER_TEMP"/{control,new}/murmur-meetings-helper
-          cmp -s "$RUNNER_TEMP/control/murmur-meetings-helper" "$RUNNER_TEMP/new/murmur-meetings-helper"
+          ! cmp -s "$RUNNER_TEMP/control/murmur-meetings-helper" "$RUNNER_TEMP/new/murmur-meetings-helper"
           uptime
           python3 -u - <<'PY'
           import json, os, resource, subprocess, time
