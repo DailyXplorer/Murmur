@@ -15,6 +15,13 @@
 :root {
   --color-text: var(--color-text-primary);
   --color-background: var(--color-background-body);
+
+  /* Only the settings window has a continuous work surface. Dialogs,
+     onboarding and floating controls keep their Astryx surfaces. */
+  --settings-surface: light-dark(#fff, #1d2025);
+  --settings-sidebar: light-dark(#f4f6f9, #17191e);
+  --settings-heading: light-dark(#172132, #edf1f7);
+  --settings-divider: light-dark(#e6eaf0, #343940);
   /* Murmur's "secondary" gray, also used with an opacity for borders and
      quiet fills (`border-mid-gray/20`, `bg-mid-gray/10`). */
   --color-mid-gray: var(--color-text-secondary);

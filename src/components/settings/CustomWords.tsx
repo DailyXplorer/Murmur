@@ -232,7 +232,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
         </SettingContainer>
         {customWords.length > 0 && (
           <div
-            className={`px-4 py-3 ${grouped ? "" : "rounded-[var(--radius-container)] border border-[var(--color-border)]"}`}
+            className={`py-3 ${grouped ? "" : "px-4 rounded-[var(--radius-container)] border border-[var(--color-border)]"}`}
           >
             <div className="flex flex-wrap justify-start gap-1.5">
               {customWords.map((word) => (

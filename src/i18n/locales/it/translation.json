@@ -236,8 +236,10 @@
     "error": "Impossibile caricare i dettati."
   },
   "settings": {
+    "preferences": "Preferenze",
+    "recordingSettings": "Impostazioni di registrazione",
     "general": {
-      "title": "Generale",
+      "title": "Scorciatoie e lingua",
       "shortcut": {
         "title": "Scorciatoie di Murmur",
         "description": "Configura le scorciatoie per attivare la trascrizione vocale",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "App",
+        "overlay": "Overlay di dettatura",
+        "meetings": "Registrazione delle riunioni",
         "output": "Output",
         "transcription": "Trascrizione",
         "history": "Cronologia",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "Cronologia",
+      "title": "Dettati",
       "openFolder": "Apri cartella",
       "loading": "Caricamento cronologia...",
       "empty": "Non ci sono ancora trascrizioni. Comincia a registrare per costruire la tua cronologia!",
@@ -533,7 +537,6 @@
       "retranscribeError": "Impossibile ri-trascrivere. Riprova.",
       "transcribing": "Trascrizione in corso...",
       "transcriptionFailed": "Trascrizione non riuscita. La registrazione è stata conservata, quindi puoi riprovare.",
-      "preferences": "Preferenze",
       "clear": {
         "title": "Cancella cronologia",
         "description": "Elimina tutti i dettati dell'elenco, tranne quelli salvati, e le loro registrazioni. L'operazione non si può annullare. Le riunioni non sono interessate.",

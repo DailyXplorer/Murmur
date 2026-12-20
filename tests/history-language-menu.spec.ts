@@ -193,10 +193,11 @@ test("the capture mode menu of Meetings stays inside the minimum window", async 
     .getByRole("navigation")
     .getByRole("button", { name: "Meetings", exact: true })
     .click();
+  // General stays visible while Meetings loads. Its first dropdown opens
+  // the language menu and disappears when the new page commits.
   const capture = page
-    .locator("[aria-haspopup='listbox']")
-    .filter({ visible: true })
-    .first();
+    .getByRole("main", { name: "Meetings" })
+    .getByRole("button", { name: "Microphone and system audio", exact: true });
   await expect(capture).toBeVisible();
   await capture.scrollIntoViewIfNeeded();
   await capture.click();

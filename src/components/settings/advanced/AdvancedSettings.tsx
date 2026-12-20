@@ -33,7 +33,11 @@ export const AdvancedSettings: React.FC = () => {
         <StartHidden grouped={true} />
         <AutostartToggle grouped={true} />
         <ShowTrayIcon grouped={true} />
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.advanced.groups.overlay")}>
         <ShowOverlay grouped={true} />
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.advanced.groups.meetings")}>
         <MeetingsToggle grouped={true} />
         {meetingsEnabled && <MeetingCallPrompt />}
         {meetingsEnabled && <MeetingLiveTranscript />}

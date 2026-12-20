@@ -140,7 +140,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       // Narrower than Astryx's 260 px default: the window can be 680 px
       // wide, and the page beside it needs room for its control rail.
       style={{ width: SIDEBAR_WIDTH }}
-      className="shrink-0 border-e border-[var(--color-border)]"
+      className="settings-sidebar shrink-0 border-e border-[var(--settings-divider)]"
       header={
         <MurmurTextLogo width={120} className="mx-auto mt-4 mb-3 shrink-0" />
       }

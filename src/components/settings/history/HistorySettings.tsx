@@ -137,6 +137,7 @@ export const HistorySettings: React.FC = () => {
   const [historyListenerReady, setHistoryListenerReady] = useState(false);
   const [hasQueuedFirstPageRefresh, setHasQueuedFirstPageRefresh] =
     useState(false);
+  const jumpingToPreferences = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
@@ -238,6 +239,13 @@ export const HistorySettings: React.FC = () => {
     const observer = new IntersectionObserver(
       (observerEntries) => {
         const first = observerEntries[0];
+        // A jump can expose the sentinel just above preferences. Skip only
+        // that crossing so scrolling back through the list still paginates,
+        // even if keyboard focus stayed on a preference.
+        if (first.isIntersecting && jumpingToPreferences.current) {
+          jumpingToPreferences.current = false;
+          return;
+        }
         if (first.isIntersecting) {
           const lastEntry = entriesRef.current[entriesRef.current.length - 1];
           if (lastEntry) {
@@ -249,7 +257,10 @@ export const HistorySettings: React.FC = () => {
     );
 
     observer.observe(sentinel);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      jumpingToPreferences.current = false;
+    };
   }, [loading, hasMore, searching, loadPage]);
 
   useEffect(() => {
@@ -435,7 +446,7 @@ export const HistorySettings: React.FC = () => {
     shown: { entry: HistoryEntry; ranges?: [number, number][] }[],
   ) => (
     <AudioPlayerGroup>
-      <div className="divide-y divide-mid-gray/20">
+      <div className="divide-y divide-[var(--settings-divider)]">
         {shown.map(({ entry, ranges }) => (
           <HistoryEntryComponent
             key={entry.id}
@@ -458,15 +469,13 @@ export const HistorySettings: React.FC = () => {
 
   if (search.status === "error") {
     content = (
-      <div className="px-4 py-3 text-center text-text/60">
-        {t("search.failed")}
-      </div>
+      <div className="py-3 text-center text-text/60">{t("search.failed")}</div>
     );
   } else if (search.status !== "idle" && search.hits.length > 0) {
     content = rows(search.hits);
   } else if (search.status !== "idle") {
     content = (
-      <div className="px-4 py-3 text-center text-text/60">
+      <div className="py-3 text-center text-text/60">
         {search.status === "loading"
           ? t("settings.history.loading")
           : t("search.noResults", { query: query.trim() })}
@@ -474,14 +483,14 @@ export const HistorySettings: React.FC = () => {
     );
   } else if (loading) {
     content = (
-      <div className="px-4 py-3 text-center text-text/60">
+      <div className="py-3 text-center text-text/60">
         {t("settings.history.loading")}
       </div>
     );
   } else if (entries.length === 0 && loadFailed) {
     content = (
       <FailureLine
-        className="px-4 py-2"
+        className="py-2"
         message={t("settings.history.loadError")}
         action={
           <Button onClick={() => void loadPage()}>
@@ -492,7 +501,7 @@ export const HistorySettings: React.FC = () => {
     );
   } else if (entries.length === 0) {
     content = (
-      <div className="px-4 py-3 text-center text-text/60">
+      <div className="py-3 text-center text-text/60">
         {t("settings.history.empty")}
       </div>
     );
@@ -501,13 +510,19 @@ export const HistorySettings: React.FC = () => {
   }
 
   return (
-    <SettingsPage label={t("sidebar.history")}>
-      <SettingsGroup title={t("settings.history.preferences")}>
-        <HistoryLimit grouped={true} />
-        <RecordingRetentionPeriodSelector grouped={true} />
-        <ClearHistory grouped={true} />
-      </SettingsGroup>
-
+    <SettingsPage
+      label={t("sidebar.history")}
+      onPreferencesJump={() => {
+        jumpingToPreferences.current = sentinelRef.current !== null;
+      }}
+      preferences={
+        <SettingsGroup title={t("settings.preferences")}>
+          <HistoryLimit grouped={true} />
+          <RecordingRetentionPeriodSelector grouped={true} />
+          <ClearHistory grouped={true} />
+        </SettingsGroup>
+      }
+    >
       <SettingsGroup
         title={t("settings.history.title")}
         action={
@@ -517,7 +532,7 @@ export const HistorySettings: React.FC = () => {
         }
       >
         {(entries.length > 0 || query !== "") && (
-          <div className="px-4 py-3">
+          <div className="py-3">
             <SearchField
               value={query}
               onChange={setQuery}
@@ -650,12 +665,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   );
 
   return (
-    <div className="px-4 py-2 pb-5 flex flex-col gap-3">
+    <div className="flex flex-col gap-3 py-3.5">
       <div className="flex justify-between items-center">
-        <p className="min-w-0 truncate text-sm font-medium">
+        <p className="min-w-0 truncate text-xs font-medium text-mid-gray">
           {formattedDate}
           {hasTranscription && (
-            <span className="ms-2 text-xs font-normal text-text/50">
+            <span className="ms-2 font-normal">
               <EngineLabel engine={entry.engine} />
             </span>
           )}

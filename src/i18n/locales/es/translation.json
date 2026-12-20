@@ -236,8 +236,10 @@
     "error": "No se pudieron cargar los dictados."
   },
   "settings": {
+    "preferences": "Preferencias",
+    "recordingSettings": "Ajustes de grabación",
     "general": {
-      "title": "General",
+      "title": "Atajos e idioma",
       "shortcut": {
         "title": "Atajos de Murmur",
         "description": "Configura atajos de teclado para activar la grabación de voz a texto",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "Aplicación",
+        "overlay": "Superposición de dictado",
+        "meetings": "Grabación de reuniones",
         "output": "Salida",
         "transcription": "Transcripción",
         "history": "Historial",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "Historial",
+      "title": "Dictados",
       "openFolder": "Abrir carpeta",
       "loading": "Cargando historial...",
       "empty": "Aún no hay transcripciones. ¡Comienza a grabar para crear tu historial!",
@@ -533,7 +537,6 @@
       "retranscribeError": "No se pudo re-transcribir. Por favor, inténtalo de nuevo.",
       "transcribing": "Transcribiendo...",
       "transcriptionFailed": "La transcripción falló. Se conservó la grabación, así que puedes reintentarlo.",
-      "preferences": "Preferencias",
       "clear": {
         "title": "Borrar el historial",
         "description": "Elimina todos los dictados de la lista, excepto los guardados, y sus grabaciones. No se puede deshacer. Las reuniones no se ven afectadas.",

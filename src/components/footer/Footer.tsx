@@ -21,7 +21,7 @@ const Footer: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full shrink-0 border-t border-[var(--color-border)]">
+    <div className="w-full shrink-0 border-t border-[var(--settings-divider)]">
       <div className="flex items-center justify-end px-4 py-2 text-xs text-[var(--color-text-secondary)]">
         <div className="flex items-center gap-1">
           <UpdateChecker />

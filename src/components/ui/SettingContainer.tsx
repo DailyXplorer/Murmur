@@ -148,12 +148,12 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
 }) => {
   const titleClasses = `min-w-0 truncate whitespace-nowrap text-sm font-medium text-[var(--color-text-primary)] ${disabled ? "opacity-50" : ""}`;
   const containerClasses = grouped
-    ? "px-4 py-3"
+    ? "py-3"
     : "rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-3";
 
   if (layout === "stacked") {
     return (
-      <div className={containerClasses}>
+      <div data-setting-row className={containerClasses}>
         <div className="mb-2 flex min-w-0 items-center gap-0.5">
           <h3 className={titleClasses} title={title}>
             {title}
@@ -174,11 +174,11 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   }
 
   const horizontalContainerClasses = grouped
-    ? "flex min-h-14 items-center justify-between gap-4 px-4 py-2"
+    ? "flex min-h-[48px] items-center justify-between gap-4 py-1.5"
     : "flex min-h-14 items-center justify-between gap-4 rounded-[var(--radius-container)] border border-[var(--color-border)] bg-[var(--color-background-card)] px-4 py-2";
 
   return (
-    <div className={horizontalContainerClasses}>
+    <div data-setting-row className={horizontalContainerClasses}>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-0.5">
           <h3 className={titleClasses} title={title}>

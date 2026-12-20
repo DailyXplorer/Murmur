@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { MIN_WINDOW } from "./windowSizes";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -67,16 +68,36 @@ test.describe("settings information architecture", () => {
     expect(source).not.toMatch(/<div[^>]*onClick=/);
   });
 
-  test("history preferences stay ahead of the paginated entry list", async () => {
-    const source = await readSource(
-      "src/components/settings/history/HistorySettings.tsx",
-    );
-    const preferences = source.indexOf("settings.history.preferences");
-    const entries = source.indexOf("settings.history.title");
-    const sentinel = source.indexOf("ref={sentinelRef}");
-
-    expect(preferences).toBeGreaterThan(-1);
-    expect(entries).toBeGreaterThan(preferences);
-    expect(sentinel).toBeGreaterThan(entries);
-  });
+  for (const [pageName, field, target] of [
+    ["History", "Search dictations", "History limit"],
+    ["Meetings", "Search meetings", "Meeting shortcut"],
+  ] as const) {
+    test(`${pageName} prioritizes search and links directly to preferences`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(MIN_WINDOW);
+      await page.goto("/tests/fixtures/settings-pages.html");
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name: pageName, exact: true })
+        .click();
+      const main = page.getByRole("main", { name: pageName });
+      const preference = main.getByRole("heading", {
+        name: target,
+        exact: true,
+      });
+      await expect(main.getByPlaceholder(field)).toBeInViewport();
+      const searchBox = await main.getByPlaceholder(field).boundingBox();
+      const preferenceBox = await preference.boundingBox();
+      expect(preferenceBox!.y).toBeGreaterThan(
+        searchBox!.y + searchBox!.height,
+      );
+      await main
+        .getByRole("button", { name: "Preferences", exact: true })
+        .click();
+      await expect(preference).toBeInViewport();
+      await page.keyboard.press("Tab");
+      await expect(preference.locator("..").getByRole("button")).toBeFocused();
+    });
+  }
 });

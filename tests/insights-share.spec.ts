@@ -212,8 +212,13 @@ test("Share is a standard-width button after the Streak section", async ({
     mainBox!.x + mainBox!.width,
     0,
   );
-  // Nothing sits above the stat cards: they start the page.
-  expect(tileBox!.y - mainBox!.y).toBeLessThan(2);
+  // The shared page heading precedes the stats, with no action bar above them.
+  const title = await main
+    .getByRole("heading", { name: "Insights", level: 1 })
+    .boundingBox();
+  expect(title!.y).toBeCloseTo(mainBox!.y, 0);
+  expect(tileBox!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  expect(tileBox!.y - (title!.y + title!.height)).toBeLessThan(26);
 });
 
 test("cancelling the save dialog says nothing", async ({ page }) => {

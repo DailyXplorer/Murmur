@@ -12,7 +12,7 @@ const open = async (page: Page, query: string) => {
 const row = (page: Page) =>
   page
     .getByRole("heading", { name: "ChatGPT", exact: true })
-    .locator("xpath=ancestor::div[contains(@class,'px-4')][1]");
+    .locator("xpath=ancestor::div[@data-setting-row][1]");
 
 /** The row's labelled buttons, not its info bubble. */
 const actions = (page: Page) =>

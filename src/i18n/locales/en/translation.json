@@ -236,8 +236,10 @@
     "error": "Couldn’t load dictations."
   },
   "settings": {
+    "preferences": "Preferences",
+    "recordingSettings": "Recording settings",
     "general": {
-      "title": "General",
+      "title": "Shortcuts and language",
       "shortcut": {
         "title": "Murmur shortcuts",
         "description": "Configure keyboard shortcuts to trigger speech-to-text recording",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "App",
+        "overlay": "Dictation overlay",
+        "meetings": "Meeting recording",
         "output": "Output",
         "transcription": "Transcription",
         "history": "History",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "History",
+      "title": "Dictations",
       "openFolder": "Open folder",
       "loading": "Loading history...",
       "empty": "No transcriptions yet. Start recording to build your history!",
@@ -533,7 +537,6 @@
       "retranscribeError": "Failed to re-transcribe. Please try again.",
       "transcribing": "Transcribing...",
       "transcriptionFailed": "Transcription failed. The recording was kept, so you can retry.",
-      "preferences": "Preferences",
       "clear": {
         "title": "Clear history",
         "description": "Deletes every dictation in the list except starred ones, and their recordings. This can't be undone. Meetings are not affected.",

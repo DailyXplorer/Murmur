@@ -208,7 +208,7 @@ export const LocalModelRow: React.FC<{
 
   return (
     <div data-testid="local-model-row">
-      <div className="flex min-h-12 items-center justify-between gap-5 px-4 py-1">
+      <div className="flex min-h-12 items-center justify-between gap-5 py-1">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-0.5">
             <p id={statusId} className="text-pretty text-sm font-medium">

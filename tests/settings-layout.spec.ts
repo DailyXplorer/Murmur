@@ -38,7 +38,7 @@ const box = async (locator: Locator) => {
 const settingRow = (page: Page, title: string) =>
   page
     .getByRole("heading", { name: title, exact: true })
-    .locator("xpath=ancestor::div[contains(@class,'px-4')][1]");
+    .locator("xpath=ancestor::div[@data-setting-row][1]");
 
 const isTruncated = (locator: Locator) =>
   locator.evaluate((element) => element.scrollWidth > element.clientWidth);
@@ -91,7 +91,7 @@ test("Custom words puts a full-width field under its title", async ({
 });
 
 const statTiles = (page: Page) =>
-  // The stat cards are the sections that show a value right under the label.
+  // The stats are the sections that show a value right under the label.
   page.getByRole("main").locator("section:has(> p)");
 
 for (const [name, size] of [
@@ -298,7 +298,9 @@ for (const theme of ["light", "dark"] as const) {
     const indicator = await selected.evaluate((input) => {
       const control = input.parentElement!;
       const swatch = input.nextElementSibling as HTMLElement;
-      const rowBox = control.closest("div.px-4")!.getBoundingClientRect();
+      const rowBox = control
+        .closest("[data-setting-row]")!
+        .getBoundingClientRect();
       const shadows = [control, swatch].map(
         (element) => getComputedStyle(element).boxShadow,
       );
@@ -355,5 +357,38 @@ for (const theme of ["light", "dark"] as const) {
       expect(state.astryx).toBe(true);
       expect(state.thumb).not.toBeNull();
     }
+  });
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`settings use a continuous surface and a separate sidebar (${theme})`, async ({
+    page,
+  }) => {
+    await openSection(page, "General", `?theme=${theme}`);
+    const main = page.getByRole("main");
+    const title = main.getByRole("heading", { level: 1 });
+    await expect(title).toBeInViewport();
+    const label = main.getByRole("heading", { name: "Application language" });
+    expect(Math.abs((await box(title)).x - (await box(label)).x)).toBeLessThan(
+      1,
+    );
+    const surfaces = await label.evaluate((element) => {
+      const backgrounds: string[] = [];
+      for (
+        let node: Element | null = element;
+        node && node !== document.body;
+        node = node.parentElement
+      ) {
+        const color = getComputedStyle(node).backgroundColor;
+        if (color !== "rgba(0, 0, 0, 0)") backgrounds.push(color);
+      }
+      return {
+        backgrounds,
+        sidebar: getComputedStyle(document.querySelector("nav")!)
+          .backgroundColor,
+      };
+    });
+    expect(surfaces.backgrounds).toHaveLength(1);
+    expect(surfaces.backgrounds[0]).not.toBe(surfaces.sidebar);
   });
 }

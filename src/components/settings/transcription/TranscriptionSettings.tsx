@@ -70,9 +70,10 @@ export const TranscriptionSettings: React.FC = () => {
         <div
           role="radiogroup"
           aria-label={t("settings.transcription.groups.engine")}
-          className="divide-y divide-mid-gray/20"
+          className="divide-y divide-[var(--settings-divider)]"
         >
           <RadioOption
+            className="py-2.5"
             name="transcription-engine"
             value="local"
             title={t("settings.transcription.engine.local.title")}
@@ -95,6 +96,7 @@ export const TranscriptionSettings: React.FC = () => {
             onSelect={(value) => void chooseEngine(value)}
           />
           <RadioOption
+            className="py-2.5"
             name="transcription-engine"
             value="cloud"
             title={t("settings.transcription.engine.cloud.title")}

@@ -12,14 +12,18 @@ const openAdvanced = async (page: Page, query = "") => {
     .click();
 };
 
-const appGroup = (page: Page) =>
+const meetingsGroup = (page: Page) =>
   page.locator("section").filter({
-    has: page.getByRole("heading", { name: "App", exact: true }),
+    has: page.getByRole("heading", {
+      name: "Meeting recording",
+      level: 2,
+      exact: true,
+    }),
   });
 
 /** The innermost block holding both the setting's title and its menu. */
 const retentionRow = (page: Page) =>
-  appGroup(page)
+  meetingsGroup(page)
     .locator("div")
     .filter({
       has: page.getByRole("heading", { name: "Delete meeting audio" }),
@@ -77,7 +81,7 @@ test("recordings set aside are counted on their own", async ({ page }) => {
 test("the setting is hidden while meetings are off", async ({ page }) => {
   await openAdvanced(page, "?meetings=0");
   await expect(
-    appGroup(page).getByRole("switch", { name: "Meetings" }),
+    meetingsGroup(page).getByRole("switch", { name: "Meetings" }),
   ).not.toBeChecked();
 
   await expect(page.getByText("Delete meeting audio")).toHaveCount(0);
@@ -90,7 +94,7 @@ test("turning meetings off hides the setting", async ({ page }) => {
   await openAdvanced(page);
   await expect(page.getByText("Delete meeting audio")).toBeVisible();
 
-  await appGroup(page)
+  await meetingsGroup(page)
     .getByRole("switch", { name: "Meetings" })
     .uncheck({ force: true });
 
