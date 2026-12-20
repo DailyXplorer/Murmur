@@ -152,19 +152,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       }
     >
-      {availableSections.map((sectionId) => {
-        const section = SECTIONS_CONFIG[sectionId];
-        return (
-          <SideNavItem
-            key={sectionId}
-            label={t(section.labelKey)}
-            icon={navIcon(section.icon, "regular")}
-            selectedIcon={navIcon(section.icon, "fill")}
-            isSelected={activeSection === sectionId}
-            onClick={() => onSectionChange(sectionId)}
-          />
-        );
-      })}
+      {/* Keep adjacent hover and selection backgrounds visually separate. */}
+      <div className="flex flex-col gap-1">
+        {availableSections.map((sectionId) => {
+          const section = SECTIONS_CONFIG[sectionId];
+          return (
+            <SideNavItem
+              key={sectionId}
+              label={t(section.labelKey)}
+              icon={navIcon(section.icon, "regular")}
+              selectedIcon={navIcon(section.icon, "fill")}
+              isSelected={activeSection === sectionId}
+              onClick={() => onSectionChange(sectionId)}
+            />
+          );
+        })}
+      </div>
     </SideNav>
   );
 };
