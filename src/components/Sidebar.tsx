@@ -152,19 +152,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       }
     >
-      {availableSections.map((sectionId) => {
-        const section = SECTIONS_CONFIG[sectionId];
-        return (
-          <SideNavItem
-            key={sectionId}
-            label={t(section.labelKey)}
-            icon={navIcon(section.icon, "regular")}
-            selectedIcon={navIcon(section.icon, "fill")}
-            isSelected={activeSection === sectionId}
-            onClick={() => onSectionChange(sectionId)}
-          />
-        );
-      })}
+      {/* Safari 14.0 only honors the gap between these rows in grid, not flex. */}
+      <div className="grid grid-cols-1 gap-1">
+        {availableSections.map((sectionId) => {
+          const section = SECTIONS_CONFIG[sectionId];
+          return (
+            <SideNavItem
+              key={sectionId}
+              label={t(section.labelKey)}
+              icon={navIcon(section.icon, "regular")}
+              selectedIcon={navIcon(section.icon, "fill")}
+              isSelected={activeSection === sectionId}
+              onClick={() => onSectionChange(sectionId)}
+            />
+          );
+        })}
+      </div>
     </SideNav>
   );
 };

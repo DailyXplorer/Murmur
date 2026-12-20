@@ -43,6 +43,33 @@ const settingRow = (page: Page, title: string) =>
 const isTruncated = (locator: Locator) =>
   locator.evaluate((element) => element.scrollWidth > element.clientWidth);
 
+test("hovering a sidebar item leaves space beside the selected item", async ({
+  page,
+}) => {
+  await openSection(page, "Transcription");
+  const nav = page.getByRole("navigation");
+  const history = nav.getByRole("button", { name: "History", exact: true });
+  // WebKit on Safari 14.0 ignores gaps on flex containers.
+  await nav.evaluate((element) => {
+    for (const child of element.querySelectorAll<HTMLElement>("*")) {
+      if (getComputedStyle(child).display === "flex") {
+        child.style.setProperty("row-gap", "0", "important");
+      }
+    }
+  });
+  const background = () =>
+    history.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const idle = await background();
+  await history.hover();
+  await expect.poll(background).not.toBe(idle);
+
+  const selected = await box(
+    nav.getByRole("button", { name: "Transcription" }),
+  );
+  const hovered = await box(history);
+  expect(hovered.y - (selected.y + selected.height)).toBeGreaterThan(0);
+});
+
 test("ChatGPT row puts its status under the title", async ({ page }) => {
   await openSection(page, "Transcription");
   const row = settingRow(page, "ChatGPT");
