@@ -43,6 +43,21 @@ const settingRow = (page: Page, title: string) =>
 const isTruncated = (locator: Locator) =>
   locator.evaluate((element) => element.scrollWidth > element.clientWidth);
 
+test("hovering a sidebar item leaves space beside the selected item", async ({
+  page,
+}) => {
+  await openSection(page, "Transcription");
+  const nav = page.getByRole("navigation");
+  const history = nav.getByRole("button", { name: "History", exact: true });
+  await history.hover();
+
+  const selected = await box(
+    nav.getByRole("button", { name: "Transcription" }),
+  );
+  const hovered = await box(history);
+  expect(hovered.y - (selected.y + selected.height)).toBeGreaterThan(0);
+});
+
 test("ChatGPT row puts its status under the title", async ({ page }) => {
   await openSection(page, "Transcription");
   const row = settingRow(page, "ChatGPT");
