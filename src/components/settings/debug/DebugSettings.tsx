@@ -17,8 +17,8 @@ export const DebugSettings: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <SettingsPage label={t("sidebar.debug")}>
-      <SettingsGroup title={t("settings.debug.title")}>
+    <SettingsPage label={t("settings.debug.title")}>
+      <SettingsGroup>
         <LogLevelSelector grouped={true} />
         <WhatsNewPreview grouped={true} />
         <SoundPicker

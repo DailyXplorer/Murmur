@@ -236,8 +236,10 @@
     "error": "Não foi possível carregar os ditados."
   },
   "settings": {
+    "preferences": "Preferências",
+    "recordingSettings": "Configurações de gravação",
     "general": {
-      "title": "Geral",
+      "title": "Atalhos e idioma",
       "shortcut": {
         "title": "Atalhos do Murmur",
         "description": "Configure atalhos de teclado para iniciar a gravação de voz para texto",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "Aplicativo",
+        "overlay": "Sobreposição de ditado",
+        "meetings": "Gravação de reuniões",
         "output": "Saída",
         "transcription": "Transcrição",
         "history": "Histórico",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "Histórico",
+      "title": "Ditados",
       "openFolder": "Abrir pasta",
       "loading": "Carregando histórico...",
       "empty": "Nenhuma transcrição ainda. Comece a gravar para construir seu histórico!",
@@ -533,7 +537,6 @@
       "retranscribeError": "Falha ao re-transcrever. Por favor, tente novamente.",
       "transcribing": "Transcrevendo...",
       "transcriptionFailed": "A transcrição falhou. A gravação foi mantida, então você pode tentar de novo.",
-      "preferences": "Preferências",
       "clear": {
         "title": "Limpar histórico",
         "description": "Exclui todos os ditados da lista, exceto os salvos, e as gravações deles. Não é possível desfazer. As reuniões não são afetadas.",

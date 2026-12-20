@@ -229,9 +229,7 @@ test.describe("at the minimum window size", () => {
       const field = page.getByPlaceholder(
         lookup(locale, "settings.advanced.customWords.placeholder"),
       );
-      const row = field.locator(
-        "xpath=ancestor::div[contains(@class, 'px-4')][1]",
-      );
+      const row = field.locator("xpath=ancestor::div[@data-setting-row][1]");
       const [fieldBox, rowBox] = await Promise.all([
         field.boundingBox(),
         row.boundingBox(),

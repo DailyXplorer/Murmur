@@ -37,8 +37,8 @@ export const AboutSettings: React.FC = () => {
   };
 
   return (
-    <SettingsPage label={t("sidebar.about")}>
-      <SettingsGroup title={t("settings.about.title")}>
+    <SettingsPage label={t("settings.about.title")}>
+      <SettingsGroup>
         <SettingContainer
           title={t("settings.about.version.title")}
           description={t("settings.about.version.description")}

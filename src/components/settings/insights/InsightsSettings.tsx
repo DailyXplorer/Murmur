@@ -76,7 +76,7 @@ const StatTile: React.FC<Stat> = ({
   value,
   tooltip,
 }) => (
-  <section className="flex min-w-0 flex-col gap-1 ax-card p-4">
+  <section className="flex min-w-0 flex-col gap-1 sm:ps-4 sm:first:ps-0">
     {/* Two lines high in every tile, so a label that wraps keeps the values
         level. The info icon flows with the label and wraps with its last
         word, leaving a long single word the full width. */}
@@ -92,8 +92,8 @@ const StatTile: React.FC<Stat> = ({
       </div>
     </div>
     <p
-      className="mt-auto whitespace-nowrap leading-9 font-semibold tabular-nums"
-      style={{ fontSize: "calc(1.875rem * var(--stat-fit, 1))" }}
+      className="mt-auto whitespace-nowrap font-title leading-9 font-semibold tracking-tight text-[var(--settings-heading)] tabular-nums"
+      style={{ fontSize: "calc(1.75rem * var(--stat-fit, 1))" }}
     >
       <span>{value}</span>
     </p>
@@ -182,7 +182,10 @@ const StatRow: React.FC<{ stats: Stat[] }> = ({ stats }) => {
   }, [values, short, canShorten, tooWide]);
 
   return (
-    <div ref={rowRef} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <div
+      ref={rowRef}
+      className="grid grid-cols-1 gap-y-3 sm:grid-cols-3 sm:divide-x sm:divide-[var(--settings-divider)]"
+    >
       {shown.map((stat) => (
         <StatTile key={stat.label} {...stat} />
       ))}
@@ -204,7 +207,7 @@ const AppUsage: React.FC<{ summary: InsightsSummary }> = ({ summary }) => {
   }
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 pt-2.5">
       <ul className="space-y-3">
         {summary.categories.map(({ category, count }) => {
           const CategoryIcon = CATEGORY_ICONS[category];
@@ -229,9 +232,9 @@ const AppUsage: React.FC<{ summary: InsightsSummary }> = ({ summary }) => {
                   style={{ width: `${Math.max(percent, 1)}%` }}
                 />
               </span>
-              <span className="w-24 text-end text-sm tabular-nums">
+              <span className="grid grid-cols-[4ch_minmax(6ch,auto)] items-baseline gap-2 text-end text-sm tabular-nums">
                 {percent}%
-                <span className="ms-2 text-xs text-mid-gray">
+                <span className="text-xs text-mid-gray">
                   {format.number.format(count)}
                 </span>
               </span>
@@ -239,7 +242,7 @@ const AppUsage: React.FC<{ summary: InsightsSummary }> = ({ summary }) => {
           );
         })}
       </ul>
-      <p className="flex justify-between border-t border-mid-gray/20 pt-3 text-sm">
+      <p className="flex justify-between border-t border-[var(--settings-divider)] pt-3 text-sm">
         <span className="text-mid-gray">{t("insights.apps.totalApps")}</span>
         <span className="font-medium tabular-nums">
           {format.number.format(summary.apps_used)}
@@ -262,7 +265,7 @@ const Heatmap: React.FC<{ days: HeatmapDay[] }> = ({ days }) => {
   );
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <div
         role="img"
         aria-label={t("insights.streak.heatmapLabel")}
@@ -334,8 +337,8 @@ const Streak: React.FC<{ summary: InsightsSummary }> = ({ summary }) => {
   ];
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="grid grid-cols-2 gap-4">
+    <div className="grid items-center gap-3 pt-2 min-[780px]:grid-cols-[9.75rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-2 gap-4 min-[780px]:grid-cols-1">
         {stats.map(({ icon: StatIcon, label, days }) => (
           <div key={label} className="flex items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-logo-primary/15 text-accent-text">

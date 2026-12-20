@@ -236,8 +236,10 @@
     "error": "Diktate konnten nicht geladen werden."
   },
   "settings": {
+    "preferences": "Einstellungen",
+    "recordingSettings": "Aufnahmeeinstellungen",
     "general": {
-      "title": "Allgemein",
+      "title": "Tastenkürzel und Sprache",
       "shortcut": {
         "title": "Murmur-Tastenkürzel",
         "description": "Tastenkürzel für die Sprachaufnahme konfigurieren",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "App",
+        "overlay": "Diktat-Overlay",
+        "meetings": "Besprechungsaufzeichnung",
         "output": "Ausgabe",
         "transcription": "Transkription",
         "history": "Verlauf",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "Verlauf",
+      "title": "Diktate",
       "openFolder": "Ordner öffnen",
       "loading": "Verlauf wird geladen...",
       "empty": "Noch keine Transkriptionen. Starte eine Aufnahme, um deinen Verlauf aufzubauen!",
@@ -533,7 +537,6 @@
       "retranscribeError": "Erneute Transkription fehlgeschlagen. Bitte versuche es erneut.",
       "transcribing": "Transkribiere...",
       "transcriptionFailed": "Transkription fehlgeschlagen. Die Aufnahme wurde behalten, du kannst es erneut versuchen.",
-      "preferences": "Einstellungen",
       "clear": {
         "title": "Verlauf löschen",
         "description": "Löscht alle Diktate in der Liste außer den gespeicherten, samt ihren Aufnahmen. Das lässt sich nicht rückgängig machen. Meetings sind nicht betroffen.",

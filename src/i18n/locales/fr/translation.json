@@ -236,8 +236,10 @@
     "error": "Impossible de charger les dictées."
   },
   "settings": {
+    "preferences": "Préférences",
+    "recordingSettings": "Réglages d’enregistrement",
     "general": {
-      "title": "Général",
+      "title": "Raccourcis et langue",
       "shortcut": {
         "title": "Raccourcis Murmur",
         "description": "Configurer les raccourcis clavier pour déclencher l'enregistrement de la reconnaissance vocale",
@@ -344,6 +346,8 @@
     "advanced": {
       "groups": {
         "app": "Application",
+        "overlay": "Bulle de dictée",
+        "meetings": "Enregistrement des réunions",
         "output": "Sortie",
         "transcription": "Transcription",
         "history": "Historique",
@@ -519,7 +523,7 @@
       }
     },
     "history": {
-      "title": "Historique",
+      "title": "Dictées",
       "openFolder": "Ouvrir le dossier",
       "loading": "Chargement de l'historique...",
       "empty": "Pas encore de transcriptions. Commencez à enregistrer pour créer votre historique !",
@@ -533,7 +537,6 @@
       "retranscribeError": "Impossible de re-transcrire. Veuillez réessayer.",
       "transcribing": "Transcription en cours...",
       "transcriptionFailed": "La transcription a échoué. L’enregistrement a été conservé, vous pouvez réessayer.",
-      "preferences": "Préférences",
       "clear": {
         "title": "Effacer l'historique",
         "description": "Supprime toutes les dictées de la liste, sauf les favoris, ainsi que leurs enregistrements. Cette action est irréversible. Les réunions ne sont pas concernées.",

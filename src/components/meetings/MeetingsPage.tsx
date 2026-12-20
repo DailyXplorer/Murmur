@@ -355,7 +355,88 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
   );
 
   return (
-    <SettingsPage label={t("sidebar.meetings")}>
+    <SettingsPage
+      label={t("sidebar.meetings")}
+      listLoading={loading}
+      preferences={
+        <>
+          <SettingsGroup title={t("settings.recordingSettings")}>
+            <ShortcutInput shortcutId="meeting_toggle" grouped={true} />
+            <ShortcutInput shortcutId="meeting_paste_new" grouped={true} />
+            <SettingContainer
+              title={t("meetings.captureMode.title")}
+              description={
+                systemAudioAvailable
+                  ? t("meetings.captureMode.description")
+                  : t("meetings.systemAudioUnavailable")
+              }
+              grouped={true}
+            >
+              <Dropdown
+                options={captureOptions}
+                selectedValue={captureMode}
+                onSelect={(value) =>
+                  updateSetting(
+                    "meeting_capture_mode",
+                    value as MeetingCaptureMode,
+                  )
+                }
+                disabled={
+                  recording ||
+                  !systemAudioAvailable ||
+                  isUpdating("meeting_capture_mode")
+                }
+              />
+            </SettingContainer>
+            {!isWindows && <MeetingCalendar />}
+            {systemAudioAvailable && (
+              <SettingContainer
+                title={t("meetings.audioScope.title")}
+                description={t("meetings.audioScope.description")}
+                grouped
+              >
+                <Dropdown
+                  options={[
+                    { value: "all", label: t("meetings.audioScope.all") },
+                    { value: "call", label: t("meetings.audioScope.call") },
+                  ]}
+                  selectedValue={
+                    getSetting("meeting_call_audio_only") ? "call" : "all"
+                  }
+                  onSelect={(value) =>
+                    updateSetting("meeting_call_audio_only", value === "call")
+                  }
+                  disabled={
+                    recording ||
+                    captureMode === "mic_only" ||
+                    isUpdating("meeting_call_audio_only")
+                  }
+                />
+              </SettingContainer>
+            )}
+            {(systemAudioAvailable || isWindows) && (
+              <SettingContainer
+                title={t("meetings.permission.title")}
+                description={t("meetings.permission.description")}
+                grouped={true}
+              >
+                <Button
+                  onClick={() =>
+                    void (isWindows
+                      ? commands.openMicrophoneSettings()
+                      : commands.openSystemAudioPrivacySettings())
+                  }
+                >
+                  {t("meetings.permission.open")}
+                </Button>
+              </SettingContainer>
+            )}
+          </SettingsGroup>
+
+          <SpeakerModels status={models} analysis={analysis} />
+        </>
+      }
+    >
       <SettingsGroup title={t("meetings.recording.title")}>
         <SettingContainer
           title={
@@ -367,7 +448,8 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           }
           description={t("meetings.recording.description")}
           grouped={true}
-          layout="stacked"
+          controlWidth="fit"
+          layout={recording ? "stacked" : "horizontal"}
         >
           <div className="flex justify-end gap-2">
             {recording ? (
@@ -453,80 +535,11 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
             )}
           </div>
         </SettingContainer>
-        <ShortcutInput shortcutId="meeting_toggle" grouped={true} />
-        <ShortcutInput shortcutId="meeting_paste_new" grouped={true} />
-        <SettingContainer
-          title={t("meetings.captureMode.title")}
-          description={
-            systemAudioAvailable
-              ? t("meetings.captureMode.description")
-              : t("meetings.systemAudioUnavailable")
-          }
-          grouped={true}
-        >
-          <Dropdown
-            options={captureOptions}
-            selectedValue={captureMode}
-            onSelect={(value) =>
-              updateSetting("meeting_capture_mode", value as MeetingCaptureMode)
-            }
-            disabled={
-              recording ||
-              !systemAudioAvailable ||
-              isUpdating("meeting_capture_mode")
-            }
-          />
-        </SettingContainer>
-        {!isWindows && <MeetingCalendar />}
-        {systemAudioAvailable && (
-          <SettingContainer
-            title={t("meetings.audioScope.title")}
-            description={t("meetings.audioScope.description")}
-            grouped
-          >
-            <Dropdown
-              options={[
-                { value: "all", label: t("meetings.audioScope.all") },
-                { value: "call", label: t("meetings.audioScope.call") },
-              ]}
-              selectedValue={
-                getSetting("meeting_call_audio_only") ? "call" : "all"
-              }
-              onSelect={(value) =>
-                updateSetting("meeting_call_audio_only", value === "call")
-              }
-              disabled={
-                recording ||
-                captureMode === "mic_only" ||
-                isUpdating("meeting_call_audio_only")
-              }
-            />
-          </SettingContainer>
-        )}
-        {(systemAudioAvailable || isWindows) && (
-          <SettingContainer
-            title={t("meetings.permission.title")}
-            description={t("meetings.permission.description")}
-            grouped={true}
-          >
-            <Button
-              onClick={() =>
-                void (isWindows
-                  ? commands.openMicrophoneSettings()
-                  : commands.openSystemAudioPrivacySettings())
-              }
-            >
-              {t("meetings.permission.open")}
-            </Button>
-          </SettingContainer>
-        )}
       </SettingsGroup>
-
-      <SpeakerModels status={models} analysis={analysis} />
 
       <SettingsGroup title={t("meetings.list.title")}>
         {(meetings.length > 0 || query !== "") && (
-          <div className="px-4 py-3">
+          <div className="py-3">
             <SearchField
               value={query}
               onChange={onQueryChange}
@@ -542,15 +555,15 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
             onOpen={onOpenHit}
           />
         ) : loading ? (
-          <div className="px-4 py-3 text-center text-text/60">
+          <div className="py-3 text-center text-text/60">
             {t("common.loading")}
           </div>
         ) : meetings.length === 0 ? (
-          <div className="px-4 py-3 text-center text-text/60">
+          <div className="py-3 text-center text-text/60">
             {t("meetings.list.empty")}
           </div>
         ) : (
-          <ul className="divide-y divide-mid-gray/20">
+          <ul className="divide-y divide-[var(--settings-divider)]">
             {meetings.map((meeting) => {
               const date = formatMeetingDate(
                 meeting.started_at_ms,
@@ -561,7 +574,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
               return (
                 <li
                   key={meeting.id}
-                  className="flex min-h-12 items-center gap-3 px-4 py-2"
+                  className="flex min-h-12 items-center gap-3 py-2.5"
                 >
                   <button
                     type="button"
@@ -571,7 +584,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
                     <p className="truncate text-sm font-medium">
                       {meeting.title ?? t("meetings.list.untitled", { date })}
                     </p>
-                    <p className="text-xs text-text/60 tabular-nums">
+                    <p className="mt-0.5 text-xs text-text/60 tabular-nums">
                       {t("meetings.list.details", {
                         duration: formatDuration(
                           live
@@ -595,7 +608,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           </ul>
         )}
         {hasMore && !loading && search.status === "idle" && (
-          <div className="flex justify-center px-4 py-2">
+          <div className="flex justify-center py-2.5">
             <Button
               variant="secondary"
               onClick={() => void loadMeetings(meetings.length + PAGE_SIZE)}
@@ -679,7 +692,7 @@ const MeetingHits: React.FC<{
   const { t, i18n } = useTranslation();
   if (search.status === "error" || search.hits.length === 0) {
     return (
-      <div className="px-4 py-3 text-center text-text/60">
+      <div className="py-3 text-center text-text/60">
         {search.status === "error"
           ? t("search.failed")
           : search.status === "loading"
@@ -689,7 +702,7 @@ const MeetingHits: React.FC<{
     );
   }
   return (
-    <ul className="divide-y divide-mid-gray/20">
+    <ul className="divide-y divide-[var(--settings-divider)]">
       {search.hits.map((hit) => {
         const date = formatMeetingDate(hit.started_at_ms, i18n.language);
         const details = t("meetings.list.details", {
@@ -697,7 +710,7 @@ const MeetingHits: React.FC<{
           status: t(STATUS_KEYS[hit.status]),
         });
         return (
-          <li key={hit.id} className="px-4 py-2">
+          <li key={hit.id} className="py-2.5">
             <button
               type="button"
               disabled={hit.id === liveId}
@@ -711,7 +724,7 @@ const MeetingHits: React.FC<{
                   t("meetings.list.untitled", { date })
                 )}
               </p>
-              <p className="text-xs text-text/60 tabular-nums">
+              <p className="mt-0.5 text-xs text-text/60 tabular-nums">
                 {hit.title ? `${date} · ${details}` : details}
               </p>
               {hit.snippets.map((snippet, index) => (

@@ -140,6 +140,22 @@
   background-color: var(--color-accent-muted);
 }
 
+.settings-sidebar {
+  background-color: var(--settings-sidebar);
+  color: var(--settings-heading);
+}
+
+/* Selection follows the chosen accent and stays distinct from hover. */
+.settings-sidebar [aria-current="page"] {
+  background-color: var(--color-accent-muted);
+  color: color-mix(
+    in srgb,
+    var(--color-text-accent) 80%,
+    var(--settings-heading)
+  );
+  font-weight: 600;
+}
+
 .accent-logo {
   filter: var(--accent-image-filter);
 }

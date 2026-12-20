@@ -36,10 +36,16 @@ test("meetings are on by default and the switch to turn them off is not experime
   await expect(sidebarButton(page, "Meetings")).toBeVisible();
 
   await sidebarButton(page, "Advanced").click();
-  const appGroup = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "App", exact: true }),
+  const meetingsGroup = page.locator("section").filter({
+    has: page.getByRole("heading", {
+      name: "Meeting recording",
+      level: 2,
+      exact: true,
+    }),
   });
-  const meetingsSwitch = appGroup.getByRole("switch", { name: "Meetings" });
+  const meetingsSwitch = meetingsGroup.getByRole("switch", {
+    name: "Meetings",
+  });
   await expect(meetingsSwitch).toBeChecked();
 
   await meetingsSwitch.uncheck({ force: true });
@@ -374,6 +380,8 @@ const doubleClickAcrossStates = async (
   first: Locator,
   second: Locator,
 ) => {
+  // The model controls follow the recordings and can be below the fold.
+  await first.scrollIntoViewIfNeeded();
   const box = await first.boundingBox();
   if (!box) throw new Error("not laid out");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -401,3 +401,54 @@ test("cleans up a listener that registers after the component unmounts", async (
     .poll(() => page.evaluate(() => window.historyRace.unhandledRejections()))
     .toBe(0);
 });
+
+test("opening preferences does not page older dictations in above them", async ({
+  page,
+}) => {
+  await page.goto(
+    "/tests/fixtures/history-settings-race.html?mode=delete-refresh",
+  );
+  await page.waitForFunction(() => window.historyRace?.ready === true);
+  await page.evaluate(
+    (entry) => window.historyRace.resolveHistoryRequest(0, [entry], true),
+    historyEntry({ id: 42, transcription_text: "Latest dictation" }),
+  );
+  await expect(page.getByText("Latest dictation")).toBeVisible();
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await page.evaluate(() => window.historyRace.triggerPagination());
+  expect(
+    await page.evaluate(() => window.historyRace.historyRequestCount()),
+  ).toBe(1);
+
+  // A trackpad can cross the end of the list again without moving focus.
+  await page.evaluate(() => window.historyRace.triggerPagination());
+  await expect
+    .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
+    .toEqual([null, 42]);
+});
+
+test("preferences stay in view when the first history page arrives", async ({
+  page,
+}) => {
+  await page.goto(
+    "/tests/fixtures/history-settings-race.html?mode=delete-refresh",
+  );
+  await page.waitForFunction(() => window.historyRace?.ready === true);
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "Preferences" });
+  await expect(heading).toBeInViewport();
+
+  const entries = Array.from({ length: 15 }, (_, id) =>
+    historyEntry({ id, transcription_text: `Dictation ${id}` }),
+  );
+  await page.evaluate(
+    (rows) => window.historyRace.resolveHistoryRequest(0, rows, true),
+    entries,
+  );
+  await expect(page.getByText("Dictation 14", { exact: true })).toBeVisible();
+  await expect(heading).toBeInViewport();
+  await page.evaluate(() => window.historyRace.triggerPagination());
+  expect(
+    await page.evaluate(() => window.historyRace.historyRequestCount()),
+  ).toBe(1);
+});
