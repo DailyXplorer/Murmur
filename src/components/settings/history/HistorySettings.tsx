@@ -512,6 +512,7 @@ export const HistorySettings: React.FC = () => {
   return (
     <SettingsPage
       label={t("sidebar.history")}
+      listLoading={loading}
       onPreferencesJump={() => {
         jumpingToPreferences.current = sentinelRef.current !== null;
       }}

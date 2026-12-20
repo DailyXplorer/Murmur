@@ -357,6 +357,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
   return (
     <SettingsPage
       label={t("sidebar.meetings")}
+      listLoading={loading}
       preferences={
         <>
           <SettingsGroup title={t("settings.recordingSettings")}>
