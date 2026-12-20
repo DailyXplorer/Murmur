@@ -152,8 +152,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       }
     >
-      {/* Keep adjacent hover and selection backgrounds visually separate. */}
-      <div className="flex flex-col gap-1">
+      {/* Safari 14.0 only honors the gap between these rows in grid, not flex. */}
+      <div className="grid grid-cols-1 gap-1">
         {availableSections.map((sectionId) => {
           const section = SECTIONS_CONFIG[sectionId];
           return (
