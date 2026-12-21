@@ -137,7 +137,6 @@ export const HistorySettings: React.FC = () => {
   const [historyListenerReady, setHistoryListenerReady] = useState(false);
   const [hasQueuedFirstPageRefresh, setHasQueuedFirstPageRefresh] =
     useState(false);
-  const jumpingToPreferences = useRef(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
@@ -239,13 +238,6 @@ export const HistorySettings: React.FC = () => {
     const observer = new IntersectionObserver(
       (observerEntries) => {
         const first = observerEntries[0];
-        // A jump can expose the sentinel just above preferences. Skip only
-        // that crossing so scrolling back through the list still paginates,
-        // even if keyboard focus stayed on a preference.
-        if (first.isIntersecting && jumpingToPreferences.current) {
-          jumpingToPreferences.current = false;
-          return;
-        }
         if (first.isIntersecting) {
           const lastEntry = entriesRef.current[entriesRef.current.length - 1];
           if (lastEntry) {
@@ -257,10 +249,7 @@ export const HistorySettings: React.FC = () => {
     );
 
     observer.observe(sentinel);
-    return () => {
-      observer.disconnect();
-      jumpingToPreferences.current = false;
-    };
+    return () => observer.disconnect();
   }, [loading, hasMore, searching, loadPage]);
 
   useEffect(() => {
@@ -510,20 +499,7 @@ export const HistorySettings: React.FC = () => {
   }
 
   return (
-    <SettingsPage
-      label={t("sidebar.history")}
-      listLoading={loading}
-      onPreferencesJump={() => {
-        jumpingToPreferences.current = sentinelRef.current !== null;
-      }}
-      preferences={
-        <SettingsGroup title={t("settings.preferences")}>
-          <HistoryLimit grouped={true} />
-          <RecordingRetentionPeriodSelector grouped={true} />
-          <ClearHistory grouped={true} />
-        </SettingsGroup>
-      }
-    >
+    <SettingsPage label={t("sidebar.history")}>
       <SettingsGroup
         title={t("settings.history.title")}
         action={
@@ -547,6 +523,12 @@ export const HistorySettings: React.FC = () => {
       {!loading && hasMore && entries.length > 0 && !searching && (
         <div ref={sentinelRef} className="h-1" />
       )}
+
+      <SettingsGroup title={t("settings.advanced.groups.storage")}>
+        <HistoryLimit grouped={true} />
+        <RecordingRetentionPeriodSelector grouped={true} />
+        <ClearHistory grouped={true} />
+      </SettingsGroup>
     </SettingsPage>
   );
 };

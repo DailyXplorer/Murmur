@@ -236,7 +236,6 @@
     "error": "No se pudieron cargar los dictados."
   },
   "settings": {
-    "preferences": "Preferencias",
     "recordingSettings": "Ajustes de grabación",
     "general": {
       "title": "Atajos e idioma",

@@ -236,7 +236,6 @@
     "error": "Couldn’t load dictations."
   },
   "settings": {
-    "preferences": "Preferences",
     "recordingSettings": "Recording settings",
     "general": {
       "title": "Shortcuts and language",

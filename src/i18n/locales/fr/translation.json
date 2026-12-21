@@ -236,7 +236,6 @@
     "error": "Impossible de charger les dictées."
   },
   "settings": {
-    "preferences": "Préférences",
     "recordingSettings": "Réglages d’enregistrement",
     "general": {
       "title": "Raccourcis et langue",
