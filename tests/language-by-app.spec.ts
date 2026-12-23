@@ -152,7 +152,7 @@ test("the language search ignores accents and case", async ({ page }) => {
   }
 });
 
-test("a language spelled as typed comes before one matched without accents", async ({
+test("a language that starts with what was typed comes first", async ({
   page,
 }) => {
   await page.goto("/tests/fixtures/settings-pages.html?lang=pt");
@@ -164,6 +164,19 @@ test("a language spelled as typed comes before one matched without accents", asy
   await kindLanguage(page, "coding").click();
 
   // Enter takes the first one.
+  const options = page.getByRole("option");
   await page.getByPlaceholder("Buscar idiomas").fill("lao");
-  await expect(page.getByRole("option")).toHaveText([/^Laosiano/, /^Catalão/]);
+  await expect(options).toHaveText([/^Laosiano/, /^Catalão/]);
+  await page.getByPlaceholder("Buscar idiomas").fill("gale");
+  await expect(options.first()).toHaveText(/^Galego/);
+
+  await page.goto("/tests/fixtures/settings-pages.html?lang=es");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Transcripción", exact: true })
+    .click();
+  await openByApp(page, "Personalizar…");
+  await kindLanguage(page, "coding").click();
+  await page.getByPlaceholder("Buscar idiomas...").fill("danes");
+  await expect(options).toHaveText([/^Danés/, /^Sundanés/]);
 });

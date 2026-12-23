@@ -66,16 +66,17 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
       (option) =>
         fold(option.name).includes(query) || fold(option.label).includes(query),
     );
-    // Enter takes the first match, so one spelled as typed goes before one
-    // that only matches without its accents ("lao": Laosiano, then Catalão).
+    // Enter takes the first match, so a language whose name starts with what
+    // was typed goes before one that has it further in ("danes" in Spanish:
+    // Danés, then Sundanés), and first of all one with the same accents
+    // ("gale" in Portuguese: Galego, then Galês).
     const typed = searchQuery.trim().toLowerCase();
-    const asTyped = (option: LanguageMenuOption) =>
-      option.name.toLowerCase().includes(typed) ||
-      option.label.toLowerCase().includes(typed);
-    return [
-      ...matches.filter(asTyped),
-      ...matches.filter((option) => !asTyped(option)),
-    ];
+    const rank = ({ name, label }: LanguageMenuOption) => {
+      if ([name, label].some((text) => text.toLowerCase().startsWith(typed)))
+        return 0;
+      return [name, label].some((text) => fold(text).startsWith(query)) ? 1 : 2;
+    };
+    return matches.sort((a, b) => rank(a) - rank(b));
   }, [searchQuery, options]);
   const initialTabStopValue =
     filtered.find((option) => option.value === selected)?.value ??
