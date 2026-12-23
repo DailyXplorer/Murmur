@@ -337,3 +337,31 @@ test("mouse button names follow the app language", async ({ page }) => {
   });
   await expect(transcribeButton).toHaveText("Clic central");
 });
+
+test("a refused shortcut leaves an action that had none without one", async ({
+  page,
+}) => {
+  await page.goto("/tests/fixtures/shortcut-capture.html?refused=f8");
+  await expect(field(page, "meeting_paste_new")).toHaveText("Not set");
+
+  await field(page, "meeting_paste_new").click();
+  await expect(capture(page, "meeting_paste_new")).toBeVisible();
+  await page.keyboard.press("F8");
+
+  await expect(page.getByText(/is already used by/)).toBeVisible();
+  await expect(field(page, "meeting_paste_new")).toHaveText("Not set");
+});
+
+test("a refused reset says why", async ({ page }) => {
+  await page.goto(
+    "/tests/fixtures/shortcut-capture.html?refused=option%2Bspace",
+  );
+
+  await page
+    .getByTestId("shortcut-transcribe")
+    .getByRole("button", { name: /^Reset/ })
+    .click();
+
+  await expect.poll(() => calls(page)).toEqual(["reset_binding transcribe"]);
+  await expect(page.getByText(/is already used by/)).toBeVisible();
+});
