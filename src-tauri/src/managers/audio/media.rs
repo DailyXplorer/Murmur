@@ -239,8 +239,10 @@ fn restore_active(session: u64, active: ActiveMedia, backend: &impl MediaBackend
         } => {
             let current = backend.read_volume(output.as_deref());
             if should_restore_volume(current, applied) {
-                let _ = backend.set_volume(output.as_deref(), previous);
-                debug!("Output volume restored for dictation session {session} (to {previous:.2})");
+                let restored = backend.set_volume(output.as_deref(), previous);
+                debug!(
+                    "Output volume restored for dictation session {session} (to {previous:.2}): {restored}"
+                );
             } else {
                 debug!(
                     "Output volume left at user's level for dictation session {session} (current={current:?}, applied={applied:.2})"

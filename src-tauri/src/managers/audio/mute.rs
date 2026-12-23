@@ -107,7 +107,8 @@ fn mute_output() -> MutedOutput {
 /// be the default one. We only ever need to unmute — and only when the output
 /// was NOT already muted beforehand. If the prior state was muted, we leave it
 /// muted (the user's own state). If it's unknown (`None`), we default to
-/// unmuting so audio is never left stranded muted by us.
+/// unmuting so audio is never left stranded muted by us. An output that is
+/// gone by now cannot be unmuted: it keeps the mute if the system kept it.
 pub(super) fn restore_mute(muted: MutedOutput) {
     if muted.prev_muted != Some(true) {
         set_mute(muted.output.as_deref(), false);
