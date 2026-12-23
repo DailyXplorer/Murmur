@@ -355,88 +355,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
   );
 
   return (
-    <SettingsPage
-      label={t("sidebar.meetings")}
-      listLoading={loading}
-      preferences={
-        <>
-          <SettingsGroup title={t("settings.recordingSettings")}>
-            <ShortcutInput shortcutId="meeting_toggle" grouped={true} />
-            <ShortcutInput shortcutId="meeting_paste_new" grouped={true} />
-            <SettingContainer
-              title={t("meetings.captureMode.title")}
-              description={
-                systemAudioAvailable
-                  ? t("meetings.captureMode.description")
-                  : t("meetings.systemAudioUnavailable")
-              }
-              grouped={true}
-            >
-              <Dropdown
-                options={captureOptions}
-                selectedValue={captureMode}
-                onSelect={(value) =>
-                  updateSetting(
-                    "meeting_capture_mode",
-                    value as MeetingCaptureMode,
-                  )
-                }
-                disabled={
-                  recording ||
-                  !systemAudioAvailable ||
-                  isUpdating("meeting_capture_mode")
-                }
-              />
-            </SettingContainer>
-            {!isWindows && <MeetingCalendar />}
-            {systemAudioAvailable && (
-              <SettingContainer
-                title={t("meetings.audioScope.title")}
-                description={t("meetings.audioScope.description")}
-                grouped
-              >
-                <Dropdown
-                  options={[
-                    { value: "all", label: t("meetings.audioScope.all") },
-                    { value: "call", label: t("meetings.audioScope.call") },
-                  ]}
-                  selectedValue={
-                    getSetting("meeting_call_audio_only") ? "call" : "all"
-                  }
-                  onSelect={(value) =>
-                    updateSetting("meeting_call_audio_only", value === "call")
-                  }
-                  disabled={
-                    recording ||
-                    captureMode === "mic_only" ||
-                    isUpdating("meeting_call_audio_only")
-                  }
-                />
-              </SettingContainer>
-            )}
-            {(systemAudioAvailable || isWindows) && (
-              <SettingContainer
-                title={t("meetings.permission.title")}
-                description={t("meetings.permission.description")}
-                grouped={true}
-              >
-                <Button
-                  onClick={() =>
-                    void (isWindows
-                      ? commands.openMicrophoneSettings()
-                      : commands.openSystemAudioPrivacySettings())
-                  }
-                >
-                  {t("meetings.permission.open")}
-                </Button>
-              </SettingContainer>
-            )}
-          </SettingsGroup>
-
-          <SpeakerModels status={models} analysis={analysis} />
-        </>
-      }
-    >
+    <SettingsPage label={t("sidebar.meetings")}>
       <SettingsGroup title={t("meetings.recording.title")}>
         <SettingContainer
           title={
@@ -618,6 +537,78 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
           </div>
         )}
       </SettingsGroup>
+
+      <SettingsGroup title={t("settings.recordingSettings")}>
+        <ShortcutInput shortcutId="meeting_toggle" grouped={true} />
+        <ShortcutInput shortcutId="meeting_paste_new" grouped={true} />
+        <SettingContainer
+          title={t("meetings.captureMode.title")}
+          description={
+            systemAudioAvailable
+              ? t("meetings.captureMode.description")
+              : t("meetings.systemAudioUnavailable")
+          }
+          grouped={true}
+        >
+          <Dropdown
+            options={captureOptions}
+            selectedValue={captureMode}
+            onSelect={(value) =>
+              updateSetting("meeting_capture_mode", value as MeetingCaptureMode)
+            }
+            disabled={
+              recording ||
+              !systemAudioAvailable ||
+              isUpdating("meeting_capture_mode")
+            }
+          />
+        </SettingContainer>
+        {!isWindows && <MeetingCalendar />}
+        {systemAudioAvailable && (
+          <SettingContainer
+            title={t("meetings.audioScope.title")}
+            description={t("meetings.audioScope.description")}
+            grouped
+          >
+            <Dropdown
+              options={[
+                { value: "all", label: t("meetings.audioScope.all") },
+                { value: "call", label: t("meetings.audioScope.call") },
+              ]}
+              selectedValue={
+                getSetting("meeting_call_audio_only") ? "call" : "all"
+              }
+              onSelect={(value) =>
+                updateSetting("meeting_call_audio_only", value === "call")
+              }
+              disabled={
+                recording ||
+                captureMode === "mic_only" ||
+                isUpdating("meeting_call_audio_only")
+              }
+            />
+          </SettingContainer>
+        )}
+        {(systemAudioAvailable || isWindows) && (
+          <SettingContainer
+            title={t("meetings.permission.title")}
+            description={t("meetings.permission.description")}
+            grouped={true}
+          >
+            <Button
+              onClick={() =>
+                void (isWindows
+                  ? commands.openMicrophoneSettings()
+                  : commands.openSystemAudioPrivacySettings())
+              }
+            >
+              {t("meetings.permission.open")}
+            </Button>
+          </SettingContainer>
+        )}
+      </SettingsGroup>
+
+      <SpeakerModels status={models} analysis={analysis} />
 
       <Dialog
         open={confirmDiscard}

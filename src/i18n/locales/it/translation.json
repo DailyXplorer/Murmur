@@ -236,7 +236,6 @@
     "error": "Impossibile caricare i dettati."
   },
   "settings": {
-    "preferences": "Preferenze",
     "recordingSettings": "Impostazioni di registrazione",
     "general": {
       "title": "Scorciatoie e lingua",
@@ -525,6 +524,7 @@
     "history": {
       "title": "Dettati",
       "openFolder": "Apri cartella",
+      "loadMore": "Mostra altro",
       "loading": "Caricamento cronologia...",
       "empty": "Non ci sono ancora trascrizioni. Comincia a registrare per costruire la tua cronologia!",
       "loadError": "Impossibile caricare la tua cronologia.",

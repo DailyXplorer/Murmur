@@ -139,9 +139,6 @@ export const HistorySettings: React.FC = () => {
   const [historyListenerReady, setHistoryListenerReady] = useState(false);
   const [hasQueuedFirstPageRefresh, setHasQueuedFirstPageRefresh] =
     useState(false);
-  const jumpingToPreferences = useRef(false);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
   const historyEventRevisionRef = useRef(0);
   const activeHistoryRequestRevisionRef = useRef<number | null>(null);
@@ -158,18 +155,14 @@ export const HistorySettings: React.FC = () => {
   } = useSearch(query, commands.searchHistory);
   const searching = search.status !== "idle";
 
-  // Keep ref in sync for use in IntersectionObserver callback
-  useEffect(() => {
-    entriesRef.current = entries;
-  }, [entries]);
-
-  const loadPage = useCallback(async (cursor?: number) => {
+  /** False when the page could not be read. */
+  const loadPage = useCallback(async (cursor?: number): Promise<boolean> => {
     const isFirstPage = cursor === undefined;
     if (loadingRef.current) {
       if (isFirstPage) {
         queuedFirstPageRefreshRef.current = true;
       }
-      return;
+      return true;
     }
     loadingRef.current = true;
     const requestRevision = historyEventRevisionRef.current;
@@ -202,9 +195,11 @@ export const HistorySettings: React.FC = () => {
         );
         setHasMore(has_more);
       }
+      return result.status === "ok";
     } catch (error) {
       console.error("Failed to load history entries:", error);
       if (isFirstPage) setLoadFailed(true);
+      return false;
     } finally {
       setLoading(false);
       loadingRef.current = false;
@@ -233,38 +228,12 @@ export const HistorySettings: React.FC = () => {
     void loadPage();
   }, [hasQueuedFirstPageRefresh, loadPage]);
 
+  // Every loaded dictation is gone, deleted one by one or by the retention
+  // setting: read again, to show the older ones left or that there are none.
+  const refilling = entries.length === 0 && hasMore && !loadFailed;
   useEffect(() => {
-    if (loading) return;
-
-    const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore || searching) return;
-
-    const observer = new IntersectionObserver(
-      (observerEntries) => {
-        const first = observerEntries[0];
-        // A jump can expose the sentinel just above preferences. Skip only
-        // that crossing so scrolling back through the list still paginates,
-        // even if keyboard focus stayed on a preference.
-        if (first.isIntersecting && jumpingToPreferences.current) {
-          jumpingToPreferences.current = false;
-          return;
-        }
-        if (first.isIntersecting) {
-          const lastEntry = entriesRef.current[entriesRef.current.length - 1];
-          if (lastEntry) {
-            loadPage(lastEntry.id);
-          }
-        }
-      },
-      { threshold: 0 },
-    );
-
-    observer.observe(sentinel);
-    return () => {
-      observer.disconnect();
-      jumpingToPreferences.current = false;
-    };
-  }, [loading, hasMore, searching, loadPage]);
+    if (refilling && !loading) void loadPage();
+  }, [refilling, loading, loadPage]);
 
   useEffect(() => {
     let disposed = false;
@@ -473,6 +442,12 @@ export const HistorySettings: React.FC = () => {
     </AudioPlayerGroup>
   );
 
+  const showMore = async () => {
+    if (!(await loadPage(entries.at(-1)?.id))) {
+      toast.error(t("settings.history.loadError"));
+    }
+  };
+
   let content: React.ReactNode;
 
   if (search.status === "error") {
@@ -489,7 +464,7 @@ export const HistorySettings: React.FC = () => {
           : t("search.noResults", { query: query.trim() })}
       </div>
     );
-  } else if (loading) {
+  } else if (loading || refilling) {
     content = (
       <div className="py-3 text-center text-text/60">
         {t("settings.history.loading")}
@@ -518,20 +493,7 @@ export const HistorySettings: React.FC = () => {
   }
 
   return (
-    <SettingsPage
-      label={t("sidebar.history")}
-      listLoading={loading}
-      onPreferencesJump={() => {
-        jumpingToPreferences.current = sentinelRef.current !== null;
-      }}
-      preferences={
-        <SettingsGroup title={t("settings.preferences")}>
-          <HistoryLimit grouped={true} />
-          <RecordingRetentionPeriodSelector grouped={true} />
-          <ClearHistory grouped={true} />
-        </SettingsGroup>
-      }
-    >
+    <SettingsPage label={t("sidebar.history")}>
       <SettingsGroup
         title={t("settings.history.title")}
         action={
@@ -550,11 +512,22 @@ export const HistorySettings: React.FC = () => {
           </div>
         )}
         {content}
+        {/* A click, not the scroll position: a page loaded on the way down
+            would push the Storage settings below out of reach each time. */}
+        {!loading && hasMore && entries.length > 0 && !searching && (
+          <div className="flex justify-center py-2.5">
+            <Button variant="secondary" onClick={() => void showMore()}>
+              {t("settings.history.loadMore")}
+            </Button>
+          </div>
+        )}
       </SettingsGroup>
 
-      {!loading && hasMore && entries.length > 0 && !searching && (
-        <div ref={sentinelRef} className="h-1" />
-      )}
+      <SettingsGroup title={t("settings.advanced.groups.storage")}>
+        <HistoryLimit grouped={true} />
+        <RecordingRetentionPeriodSelector grouped={true} />
+        <ClearHistory grouped={true} />
+      </SettingsGroup>
     </SettingsPage>
   );
 };

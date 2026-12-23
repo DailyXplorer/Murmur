@@ -24,6 +24,7 @@ type FixtureMode =
 interface Deferred<T> {
   promise: Promise<T>;
   resolve: (value: T) => void;
+  reject: (error: Error) => void;
 }
 
 interface HistoryRequest {
@@ -36,6 +37,7 @@ interface HistoryRaceFixture {
   addDatabaseEntry: (entry: HistoryEntry) => void;
   emit: (payload: HistoryUpdatePayload) => Promise<void>;
   emitBeforeListener: (payload: HistoryUpdatePayload) => Promise<void>;
+  failHistoryRequest: (requestIndex: number) => void;
   failNextDelete: () => void;
   historyRequestCount: () => number;
   historyRequestCursors: () => (number | null)[];
@@ -52,7 +54,6 @@ interface HistoryRaceFixture {
   ) => void;
   resolveListener: () => void;
   settledCommitCount: () => number;
-  triggerPagination: () => void;
   unhandledRejections: () => number;
   unlistenAttempts: () => number;
   unmount: () => void;
@@ -66,11 +67,13 @@ declare global {
 
 const createDeferred = <T,>(): Deferred<T> => {
   let resolvePromise: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((resolve) => {
+  let rejectPromise: (error: Error) => void = () => undefined;
+  const promise = new Promise<T>((resolve, reject) => {
     resolvePromise = resolve;
+    rejectPromise = reject;
   });
 
-  return { promise, resolve: resolvePromise };
+  return { promise, resolve: resolvePromise, reject: rejectPromise };
 };
 
 const fixtureModeParam = new URLSearchParams(window.location.search).get(
@@ -105,12 +108,6 @@ let inFlightHistoryRequestCount = 0;
 let listenerRequestCount = 0;
 let maxInFlightRequestCount = 0;
 let settledCommitCount = 0;
-type PaginationObserverCallback = (
-  entries: {
-    isIntersecting: boolean;
-  }[],
-) => void;
-let paginationObserverCallback: PaginationObserverCallback | undefined;
 let unhandledRejectionCount = 0;
 let unlistenAttemptCount = 0;
 
@@ -125,22 +122,6 @@ window.addEventListener("unhandledrejection", (event) => {
   unhandledRejectionCount += 1;
   event.preventDefault();
 });
-
-if (fixtureMode === "delete-refresh") {
-  class ControlledIntersectionObserver {
-    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-      paginationObserverCallback = callback;
-    }
-
-    disconnect() {}
-
-    observe() {}
-  }
-
-  Object.defineProperty(window, "IntersectionObserver", {
-    value: ControlledIntersectionObserver,
-  });
-}
 
 const trackHistoryRequest = (cursor: number | null) => {
   const deferred = createDeferred<PaginatedHistory>();
@@ -240,6 +221,13 @@ window.historyRace = {
     }
     return events.historyUpdatePayload.emit(payload);
   },
+  failHistoryRequest: (requestIndex) => {
+    const request = historyRequests[requestIndex];
+    if (!request) {
+      throw new Error(`History request ${requestIndex} was not started`);
+    }
+    request.deferred.reject(new Error("forced history read rejection"));
+  },
   failNextDelete: () => {
     deleteShouldFail = true;
   },
@@ -271,9 +259,6 @@ window.historyRace = {
     delayedListener.resolve(1);
   },
   settledCommitCount: () => settledCommitCount,
-  triggerPagination: () => {
-    paginationObserverCallback?.([{ isIntersecting: true }]);
-  },
   unhandledRejections: () => unhandledRejectionCount,
   unlistenAttempts: () => unlistenAttemptCount,
   unmount: () => root?.unmount(),

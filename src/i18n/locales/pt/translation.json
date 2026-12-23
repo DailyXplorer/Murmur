@@ -236,7 +236,6 @@
     "error": "Não foi possível carregar os ditados."
   },
   "settings": {
-    "preferences": "Preferências",
     "recordingSettings": "Configurações de gravação",
     "general": {
       "title": "Atalhos e idioma",
@@ -525,6 +524,7 @@
     "history": {
       "title": "Ditados",
       "openFolder": "Abrir pasta",
+      "loadMore": "Mostrar mais",
       "loading": "Carregando histórico...",
       "empty": "Nenhuma transcrição ainda. Comece a gravar para construir seu histórico!",
       "loadError": "Não foi possível carregar o seu histórico.",

@@ -72,7 +72,7 @@ test.describe("settings information architecture", () => {
     ["History", "Search dictations", "History limit"],
     ["Meetings", "Search meetings", "Meeting shortcut"],
   ] as const) {
-    test(`${pageName} prioritizes search and links directly to preferences`, async ({
+    test(`${pageName} keeps settings below search without a Preferences shortcut`, async ({
       page,
     }) => {
       await page.setViewportSize(MIN_WINDOW);
@@ -92,12 +92,11 @@ test.describe("settings information architecture", () => {
       expect(preferenceBox!.y).toBeGreaterThan(
         searchBox!.y + searchBox!.height,
       );
-      await main
-        .getByRole("button", { name: "Preferences", exact: true })
-        .click();
+      await expect(main.getByText("Preferences", { exact: true })).toHaveCount(
+        0,
+      );
+      await preference.scrollIntoViewIfNeeded();
       await expect(preference).toBeInViewport();
-      await page.keyboard.press("Tab");
-      await expect(preference.locator("..").getByRole("button")).toBeFocused();
     });
   }
 });
