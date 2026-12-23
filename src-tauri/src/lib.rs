@@ -770,11 +770,8 @@ pub fn run(cli_args: CliArgs) {
                 // A page closed while a field captured keys cannot resume the
                 // hotkeys it suspended. The registrations wait on the main
                 // thread, which runs this handler.
-                #[cfg(target_os = "windows")]
-                {
-                    let app = window.app_handle().clone();
-                    std::thread::spawn(move || shortcut::resume_bindings_if_suspended(&app));
-                }
+                let app = window.app_handle().clone();
+                std::thread::spawn(move || shortcut::resume_bindings_if_suspended(&app));
             }
             tauri::WindowEvent::ThemeChanged(theme) => {
                 log::info!("Theme changed to: {:?}", theme);
