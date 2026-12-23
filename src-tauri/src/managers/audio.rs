@@ -214,7 +214,7 @@ fn can_claim_stop(
         && matches!(state, RecordingState::Recording { binding_id: active } if active == binding_id)
 }
 
-/// Ends a stop: the recording is Idle, then `close` runs (the on-demand
+/// Ends a stop or a cancel: the recording is Idle, then `close` runs (the on-demand
 /// stream) with the state lock still held. A start takes that lock first, so
 /// it waits for the close and opens a stream of its own. Released in between,
 /// a start could find the old stream still open and record on it just as it
