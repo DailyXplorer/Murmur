@@ -123,7 +123,7 @@ fn sync_parent(_path: &Path) -> io::Result<()> {
 
 /// The file `path` finally names, following symlinks even when the last one
 /// points at nothing yet.
-fn resolve_links(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn resolve_links(path: &Path) -> io::Result<PathBuf> {
     let mut current = path.to_path_buf();
     for _ in 0..40 {
         match fs::symlink_metadata(&current) {

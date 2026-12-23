@@ -542,7 +542,7 @@ pub(crate) async fn sign_out(config: &LoginConfig) -> Result<(), String> {
             warn!("Couldn't revoke the ChatGPT session; signing out anyway: {error}");
         }
     }
-    match fs::remove_file(&config.auth_path) {
+    match remove_session(&config.auth_path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!(
             "Couldn't remove {}: {error}",
             config.auth_path.display()
@@ -552,6 +552,21 @@ pub(crate) async fn sign_out(config: &LoginConfig) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Deletes the file a linked `auth.json` points to and keeps the link: a
+/// refresh writes the session there, so without its link it would stay on
+/// disk. The link itself goes when that file cannot be deleted.
+fn remove_session(auth_path: &Path) -> std::io::Result<()> {
+    if let Ok(target) = crate::durable::resolve_links(auth_path) {
+        if target != auth_path {
+            match fs::remove_file(&target) {
+                Ok(()) => return Ok(()),
+                Err(error) => warn!("The session the ChatGPT link points to stays: {error}"),
+            }
+        }
+    }
+    fs::remove_file(auth_path)
 }
 
 fn revoke_body(raw: &str) -> Option<Value> {
