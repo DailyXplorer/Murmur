@@ -43,15 +43,15 @@ impl HistoryManager {
     }
 
     /// Deletes the unstarred entries among `entries` and their recordings, and
-    /// returns the ids of the rows it deleted. `saved` is checked again here:
-    /// the user may have starred an entry since the cleanup selected it.
+    /// adds the ids of the rows it deleted to `deleted`, which holds the ones
+    /// before a row that could not be. `saved` is checked again here: the user
+    /// may have starred an entry since the cleanup selected it.
     pub(super) fn delete_entries_and_files_with_conn(
         conn: &Connection,
         recordings_dir: &Path,
         entries: &[(i64, String)],
-    ) -> Result<Vec<i64>> {
-        let mut deleted = Vec::new();
-
+        deleted: &mut Vec<i64>,
+    ) -> Result<()> {
         for (id, file_name) in entries {
             let rows = conn.execute(
                 "DELETE FROM transcription_history WHERE id = ?1 AND saved = 0",
@@ -64,21 +64,27 @@ impl HistoryManager {
             deleted.push(*id);
         }
 
-        Ok(deleted)
+        Ok(())
     }
 
     /// Deletes `entries` like `delete_entries_and_files_with_conn` and tells
-    /// the History page which rows went away.
+    /// the History page which rows went away, also when one of them could not
+    /// be deleted.
     fn delete_entries_and_files(&self, entries: &[(i64, String)]) -> Result<usize> {
         let conn = self.get_connection()?;
-        let deleted =
-            Self::delete_entries_and_files_with_conn(&conn, &self.recordings_dir, entries)?;
+        let mut deleted = Vec::new();
+        let result = Self::delete_entries_and_files_with_conn(
+            &conn,
+            &self.recordings_dir,
+            entries,
+            &mut deleted,
+        );
         for &id in &deleted {
             if let Err(e) = (HistoryUpdatePayload::Deleted { id }).emit(&self.app_handle) {
                 error!("Failed to emit history-updated event: {}", e);
             }
         }
-        Ok(deleted.len())
+        result.map(|()| deleted.len())
     }
 
     fn cleanup_by_count(&self, limit: usize) -> Result<()> {

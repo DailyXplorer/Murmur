@@ -108,6 +108,60 @@ test("keeps an update that arrives while the first page is in flight", async ({
   ).toHaveCount(0);
 });
 
+// A search finds old dictations: transcribing one again must not put it above
+// the newest ones.
+for (const when of ["after", "during"] as const) {
+  test(`keeps an update to an entry further down out of the list ${when} a page request`, async ({
+    page,
+  }) => {
+    await openRaceFixture(page);
+    const shown = historyEntry({ id: 900, transcription_text: "Newest" });
+    const older = historyEntry({ id: 5, transcription_text: "Much older" });
+    const load = () =>
+      page.evaluate(
+        (entry) => window.historyRace.resolveFirstPage([entry]),
+        shown,
+      );
+
+    if (when === "after") {
+      await load();
+      await expect(page.getByText("Newest", { exact: true })).toBeVisible();
+    }
+    await page.evaluate(
+      (entry) => window.historyRace.emit({ action: "updated", entry }),
+      older,
+    );
+    if (when === "during") await load();
+
+    await expect(page.getByText("Newest", { exact: true })).toBeVisible();
+    await expect(page.getByText("Much older", { exact: true })).toHaveCount(0);
+  });
+}
+
+test("keeps an entry added then updated while the first page is in flight", async ({
+  page,
+}) => {
+  await openRaceFixture(page);
+
+  await page.evaluate(
+    async ([added, updated]) => {
+      await window.historyRace.emit({ action: "added", entry: added });
+      await window.historyRace.emit({ action: "updated", entry: updated });
+    },
+    [
+      historyEntry({ id: 901, transcription_text: "First text" }),
+      historyEntry({ id: 901, transcription_text: "Second text" }),
+    ],
+  );
+  await page.evaluate(
+    (entry) => window.historyRace.resolveFirstPage([entry]),
+    historyEntry({ id: 900, transcription_text: "Newest" }),
+  );
+
+  await expect(page.getByText("Newest", { exact: true })).toBeVisible();
+  await expect(page.getByText("Second text", { exact: true })).toBeVisible();
+});
+
 test("removes an entry the backend deleted", async ({ page }) => {
   await openRaceFixture(page);
 
@@ -335,6 +389,9 @@ test("queues a first-page refresh after a delete rollback during pagination", as
   await page.waitForFunction(
     () => window.historyRace.historyRequestCount() === 3,
   );
+  await expect(
+    page.getByText("Failed to delete entry. Please try again."),
+  ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
     .toEqual([null, 505, null]);
