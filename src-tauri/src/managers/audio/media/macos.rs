@@ -23,6 +23,7 @@ use std::ptr;
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
+use super::super::output_device::{self, AudioObjectId};
 use super::{
     is_ignored_output_process, resume_wait, should_resume_after_pause, MediaBackend, PausedMedia,
     PlaybackProbe,
@@ -32,8 +33,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Counts the pauses Murmur sent, so a delayed resume check that a newer pause
 /// overtook does nothing.
 static PAUSE_GENERATION: AtomicU64 = AtomicU64::new(0);
-
-type AudioObjectId = u32;
 
 const SYSTEM_OBJECT: AudioObjectId = 1;
 const UNKNOWN_OBJECT: AudioObjectId = 0;
@@ -56,12 +55,6 @@ struct AudioObjectPropertyAddress {
 const fn four_cc(code: &[u8; 4]) -> u32 {
     u32::from_be_bytes(*code)
 }
-
-const DEFAULT_OUTPUT_DEVICE: AudioObjectPropertyAddress = AudioObjectPropertyAddress {
-    selector: four_cc(b"dOut"),
-    scope: four_cc(b"glob"),
-    element: 0,
-};
 
 /// `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, output scope.
 const VIRTUAL_MAIN_VOLUME: AudioObjectPropertyAddress = AudioObjectPropertyAddress {
@@ -348,22 +341,19 @@ fn running_output_pids() -> Option<Vec<u32>> {
     Some(pids)
 }
 
-fn default_output_with_volume() -> Option<AudioObjectId> {
-    let device = read_u32(SYSTEM_OBJECT, &DEFAULT_OUTPUT_DEVICE)?;
-    if device == UNKNOWN_OBJECT {
-        return None;
-    }
+fn output_with_volume(output: Option<&str>) -> Option<AudioObjectId> {
+    let device = output_device::device(output)?;
     // SAFETY: `VIRTUAL_MAIN_VOLUME` is a static constant.
     let has_vol = unsafe { AudioObjectHasProperty(device, &VIRTUAL_MAIN_VOLUME) } != 0;
     has_vol.then_some(device)
 }
 
-fn core_audio_volume() -> Option<f32> {
-    read_f32(default_output_with_volume()?, &VIRTUAL_MAIN_VOLUME)
+fn core_audio_volume(output: Option<&str>) -> Option<f32> {
+    read_f32(output_with_volume(output)?, &VIRTUAL_MAIN_VOLUME)
 }
 
-fn set_core_audio_volume(volume: f32) -> bool {
-    let Some(device) = default_output_with_volume() else {
+fn set_core_audio_volume(output: Option<&str>, volume: f32) -> bool {
+    let Some(device) = output_with_volume(output) else {
         return false;
     };
     let mut settable: u8 = 0;
@@ -406,7 +396,7 @@ fn osascript_volume() -> Option<f32> {
 fn set_osascript_volume(volume: f32) -> bool {
     // `set volume output volume` can unmute a muted Mac, so skip the fallback
     // when output is already muted.
-    if crate::managers::audio::mute::get_mute() == Some(true) {
+    if crate::managers::audio::mute::get_mute(None) == Some(true) {
         return false;
     }
     let percent = (volume.clamp(0.0, 1.0) * 100.0).round() as u32;
@@ -479,11 +469,22 @@ impl MediaBackend for MacosMedia {
         });
     }
 
-    fn read_volume(&self) -> Option<f32> {
-        core_audio_volume().or_else(osascript_volume)
+    fn default_output(&self) -> Option<String> {
+        output_device::default_output()
     }
 
-    fn set_volume(&self, volume: f32) -> bool {
-        set_core_audio_volume(volume) || set_osascript_volume(volume)
+    // `osascript` only knows the default output, so it stands in for Core Audio
+    // as long as `output` is that one.
+    fn read_volume(&self, output: Option<&str>) -> Option<f32> {
+        core_audio_volume(output).or_else(|| {
+            output_device::is_default(output)
+                .then(osascript_volume)
+                .flatten()
+        })
+    }
+
+    fn set_volume(&self, output: Option<&str>, volume: f32) -> bool {
+        set_core_audio_volume(output, volume)
+            || (output_device::is_default(output) && set_osascript_volume(volume))
     }
 }

@@ -8,6 +8,7 @@ mod input_transport;
 mod media;
 mod microphone;
 mod mute;
+mod output_device;
 mod recording;
 
 use media::MediaState;
