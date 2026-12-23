@@ -524,6 +524,7 @@
     "history": {
       "title": "Dictées",
       "openFolder": "Ouvrir le dossier",
+      "loadMore": "Afficher plus",
       "loading": "Chargement de l'historique...",
       "empty": "Pas encore de transcriptions. Commencez à enregistrer pour créer votre historique !",
       "loadError": "Impossible de charger votre historique.",

@@ -376,7 +376,7 @@ test("queues a first-page refresh after a delete rollback during pagination", as
     () => window.historyRace.inFlightHistoryRequests() === 0,
   );
 
-  await page.evaluate(() => window.historyRace.triggerPagination());
+  await page.getByRole("button", { name: "Show more" }).click();
   await page.waitForFunction(
     () => window.historyRace.historyRequestCount() === 2,
   );
@@ -457,4 +457,79 @@ test("cleans up a listener that registers after the component unmounts", async (
   await expect
     .poll(() => page.evaluate(() => window.historyRace.unhandledRejections()))
     .toBe(0);
+});
+
+test("older dictations load on a click, so the settings below stay in reach", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 780, height: 600 });
+  await page.goto(
+    "/tests/fixtures/history-settings-race.html?mode=delete-refresh",
+  );
+  await page.waitForFunction(() => window.historyRace?.ready === true);
+  const page1 = Array.from({ length: 30 }, (_, index) =>
+    historyEntry({
+      id: 100 - index,
+      transcription_text: `Dictation ${100 - index}`,
+    }),
+  );
+  await page.evaluate(
+    (rows) => window.historyRace.resolveHistoryRequest(0, rows, true),
+    page1,
+  );
+  await expect(page.getByText("Dictation 71", { exact: true })).toBeVisible();
+
+  // Going down to the settings passes the end of the list.
+  const limit = page.getByText("History limit", { exact: true });
+  await limit.scrollIntoViewIfNeeded();
+  // Two frames: an observer on the end of the list would have fired by then.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
+  expect(
+    await page.evaluate(() => window.historyRace.historyRequestCount()),
+  ).toBe(1);
+  await expect(limit).toBeInViewport();
+
+  const showMore = page.getByRole("button", { name: "Show more" });
+  await showMore.click();
+  await expect
+    .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
+    .toEqual([null, 71]);
+  await page.evaluate(
+    (rows) => window.historyRace.resolveHistoryRequest(1, rows, false),
+    [historyEntry({ id: 70, transcription_text: "Dictation 70" })],
+  );
+  await expect(page.getByText("Dictation 70", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dictation 71", { exact: true })).toBeVisible();
+  await expect(showMore).toHaveCount(0);
+});
+
+test("deleting every loaded dictation leaves the older ones one click away", async ({
+  page,
+}) => {
+  await page.goto(
+    "/tests/fixtures/history-settings-race.html?mode=delete-refresh",
+  );
+  await page.waitForFunction(() => window.historyRace?.ready === true);
+  await page.evaluate(
+    (entry) => window.historyRace.resolveHistoryRequest(0, [entry], true),
+    historyEntry({ id: 71, transcription_text: "Dictation 71" }),
+  );
+  await page.getByRole("button", { name: "Delete entry" }).click();
+  await expect(page.getByText("Dictation 71", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("No transcriptions yet")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
+    .toEqual([null, null]);
+  await page.evaluate(
+    (rows) => window.historyRace.resolveHistoryRequest(1, rows, false),
+    [historyEntry({ id: 70, transcription_text: "Dictation 70" })],
+  );
+  await expect(page.getByText("Dictation 70", { exact: true })).toBeVisible();
 });

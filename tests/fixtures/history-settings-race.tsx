@@ -52,7 +52,6 @@ interface HistoryRaceFixture {
   ) => void;
   resolveListener: () => void;
   settledCommitCount: () => number;
-  triggerPagination: () => void;
   unhandledRejections: () => number;
   unlistenAttempts: () => number;
   unmount: () => void;
@@ -105,12 +104,6 @@ let inFlightHistoryRequestCount = 0;
 let listenerRequestCount = 0;
 let maxInFlightRequestCount = 0;
 let settledCommitCount = 0;
-type PaginationObserverCallback = (
-  entries: {
-    isIntersecting: boolean;
-  }[],
-) => void;
-let paginationObserverCallback: PaginationObserverCallback | undefined;
 let unhandledRejectionCount = 0;
 let unlistenAttemptCount = 0;
 
@@ -125,22 +118,6 @@ window.addEventListener("unhandledrejection", (event) => {
   unhandledRejectionCount += 1;
   event.preventDefault();
 });
-
-if (fixtureMode === "delete-refresh") {
-  class ControlledIntersectionObserver {
-    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-      paginationObserverCallback = callback;
-    }
-
-    disconnect() {}
-
-    observe() {}
-  }
-
-  Object.defineProperty(window, "IntersectionObserver", {
-    value: ControlledIntersectionObserver,
-  });
-}
 
 const trackHistoryRequest = (cursor: number | null) => {
   const deferred = createDeferred<PaginatedHistory>();
@@ -271,9 +248,6 @@ window.historyRace = {
     delayedListener.resolve(1);
   },
   settledCommitCount: () => settledCommitCount,
-  triggerPagination: () => {
-    paginationObserverCallback?.([{ isIntersecting: true }]);
-  },
   unhandledRejections: () => unhandledRejectionCount,
   unlistenAttempts: () => unlistenAttemptCount,
   unmount: () => root?.unmount(),

@@ -524,6 +524,7 @@
     "history": {
       "title": "Dictations",
       "openFolder": "Open folder",
+      "loadMore": "Show more",
       "loading": "Loading history...",
       "empty": "No transcriptions yet. Start recording to build your history!",
       "loadError": "Couldn't load your history.",

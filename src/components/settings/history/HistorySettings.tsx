@@ -139,8 +139,6 @@ export const HistorySettings: React.FC = () => {
   const [historyListenerReady, setHistoryListenerReady] = useState(false);
   const [hasQueuedFirstPageRefresh, setHasQueuedFirstPageRefresh] =
     useState(false);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const entriesRef = useRef<HistoryEntry[]>([]);
   const loadingRef = useRef(false);
   const historyEventRevisionRef = useRef(0);
   const activeHistoryRequestRevisionRef = useRef<number | null>(null);
@@ -156,11 +154,6 @@ export const HistorySettings: React.FC = () => {
     refresh: searchAgain,
   } = useSearch(query, commands.searchHistory);
   const searching = search.status !== "idle";
-
-  // Keep ref in sync for use in IntersectionObserver callback
-  useEffect(() => {
-    entriesRef.current = entries;
-  }, [entries]);
 
   const loadPage = useCallback(async (cursor?: number) => {
     const isFirstPage = cursor === undefined;
@@ -231,29 +224,6 @@ export const HistorySettings: React.FC = () => {
     setHasQueuedFirstPageRefresh(false);
     void loadPage();
   }, [hasQueuedFirstPageRefresh, loadPage]);
-
-  useEffect(() => {
-    if (loading) return;
-
-    const sentinel = sentinelRef.current;
-    if (!sentinel || !hasMore || searching) return;
-
-    const observer = new IntersectionObserver(
-      (observerEntries) => {
-        const first = observerEntries[0];
-        if (first.isIntersecting) {
-          const lastEntry = entriesRef.current[entriesRef.current.length - 1];
-          if (lastEntry) {
-            loadPage(lastEntry.id);
-          }
-        }
-      },
-      { threshold: 0 },
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [loading, hasMore, searching, loadPage]);
 
   useEffect(() => {
     let disposed = false;
@@ -462,6 +432,10 @@ export const HistorySettings: React.FC = () => {
     </AudioPlayerGroup>
   );
 
+  // A first page that failed has its own Retry.
+  const showMore =
+    !loading && hasMore && !searching && (entries.length > 0 || !loadFailed);
+
   let content: React.ReactNode;
 
   if (search.status === "error") {
@@ -496,6 +470,9 @@ export const HistorySettings: React.FC = () => {
         }
       />
     );
+  } else if (entries.length === 0 && hasMore) {
+    // Every loaded dictation was deleted, and older ones are left.
+    content = null;
   } else if (entries.length === 0) {
     content = (
       <div className="py-3 text-center text-text/60">
@@ -526,11 +503,19 @@ export const HistorySettings: React.FC = () => {
           </div>
         )}
         {content}
+        {/* A click, not the scroll position: a page loaded on the way down
+            would push the Storage settings below out of reach each time. */}
+        {showMore && (
+          <div className="flex justify-center py-2.5">
+            <Button
+              variant="secondary"
+              onClick={() => void loadPage(entries.at(-1)?.id)}
+            >
+              {t("settings.history.loadMore")}
+            </Button>
+          </div>
+        )}
       </SettingsGroup>
-
-      {!loading && hasMore && entries.length > 0 && !searching && (
-        <div ref={sentinelRef} className="h-1" />
-      )}
 
       <SettingsGroup title={t("settings.advanced.groups.storage")}>
         <HistoryLimit grouped={true} />
