@@ -36,6 +36,41 @@ fn a_chunk_plan_is_stored_once_and_keeps_its_results() {
     );
 }
 
+/// A rename, or a meeting that starts, writes on its own connection while
+/// another meeting is processed. That must not fail the processing.
+#[test]
+fn a_plan_and_a_transcript_wait_for_another_writer() {
+    /// Runs `write` while another connection holds the write lock.
+    fn while_locked(store: &MeetingsStore, write: impl FnOnce()) {
+        let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let conn = store.connection().unwrap();
+                conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+                locked_tx.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                conn.execute_batch("COMMIT").unwrap();
+            });
+            locked_rx.recv().unwrap();
+            write();
+        });
+    }
+
+    let (_dir, store) = store();
+    let id = recorded(&store);
+    while_locked(&store, || {
+        store
+            .plan_chunks(id, Track::Mic, &plan(&[(0, 60_000, 30_000)]))
+            .unwrap();
+    });
+    while_locked(&store, || {
+        store
+            .save_transcript(id, &[], &[], SpeakerAnalysis::NoModels, None, None)
+            .unwrap();
+    });
+    assert_eq!(store.chunks(id).unwrap().len(), 1);
+}
+
 /// A run of a deleted meeting must not write into a meeting that is
 /// still recording.
 #[test]
