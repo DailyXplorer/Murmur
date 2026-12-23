@@ -655,6 +655,8 @@ export const useSettingsStore = create<SettingsStore>()(
         await refreshSettings();
       } catch (error) {
         console.error(`Failed to reset binding ${id}:`, error);
+        // The backend may have saved the keys before the step that failed.
+        await refreshSettings();
         throw error;
       } finally {
         setUpdating(updateKey, false);
