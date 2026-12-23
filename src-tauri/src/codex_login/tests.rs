@@ -727,6 +727,25 @@ async fn signing_out_deletes_the_file_even_when_the_revoke_fails() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn signing_out_through_a_link_deletes_the_session_it_points_to() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut config = session_file(directory.path(), json!({"refresh_token": "rt-1"}));
+    config.issuer = unreachable_issuer();
+    let session = directory.path().join("dotfiles-auth.json");
+    std::fs::rename(&config.auth_path, &session).unwrap();
+    std::os::unix::fs::symlink(&session, &config.auth_path).unwrap();
+
+    assert_eq!(sign_out(&config).await, Ok(()));
+
+    assert!(!session.exists());
+    // The next sign-in writes through the link again.
+    assert!(std::fs::symlink_metadata(&config.auth_path)
+        .unwrap()
+        .is_symlink());
+}
+
 #[tokio::test]
 async fn signing_out_without_a_session_is_fine() {
     let directory = tempfile::tempdir().unwrap();

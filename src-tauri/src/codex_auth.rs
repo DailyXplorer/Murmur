@@ -657,9 +657,9 @@ fn classify_refresh_failure(status: u16, body: &str) -> RefreshFailure {
 /// Writes through a temporary file in the same directory, then renames it
 /// over the target, so readers never see a partial file. Mode 0600 like Codex;
 /// on Windows the file keeps the access rules of the user's profile folder.
-/// When `path` is a symlink, the file it points to is replaced, as Codex does:
-/// a link turned into a file would leave whoever reads the other end with a
-/// refresh token that no longer works.
+/// When `path` is a symlink, the file it points to is replaced, as Codex also
+/// writes there: a link turned into a file would leave whoever reads the other
+/// end with a refresh token that no longer works.
 pub(crate) fn write_atomically(path: &Path, content: &str) -> std::io::Result<()> {
     if let Ok(target) = crate::durable::resolve_links(path) {
         if target != path {
