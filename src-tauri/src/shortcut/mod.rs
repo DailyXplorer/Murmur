@@ -402,6 +402,15 @@ pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     mouse::start_capture(&app, capture_token);
     BINDINGS_SUSPENDED.store(true, Ordering::SeqCst);
+    // The page may have gone before this got the lock. Then
+    // `resume_bindings_if_suspended` already looked, and nobody else would
+    // turn the hotkeys on again.
+    if app
+        .get_webview_window(crate::settings_window::MAIN_WINDOW)
+        .is_none()
+    {
+        resume_registrations(&app);
+    }
     Ok(())
 }
 
