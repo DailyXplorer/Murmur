@@ -295,7 +295,11 @@ private final class SystemTap: @unchecked Sendable {
     private var tapUID = ""
     private var tapDescription: CATapDescription?
     /// Waits for Murmur's own audio object when the tap started without it.
-    private var processListener: AudioObjectPropertyListenerBlock?
+    private var watchingProcesses = false
+    /// The listener is there. It stays until the process ends: Core Audio gets
+    /// a new block from Swift at each call, so it never finds the one to
+    /// remove. A second one would do the work of each change twice.
+    private var listensToProcesses = false
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
     private var rateListener: AudioObjectPropertyListenerBlock?
@@ -394,15 +398,10 @@ private final class SystemTap: @unchecked Sendable {
         stopWatchingProcesses()
         stopDevice()
         destroyTap()
-        // Core Audio's server forgets its listeners when it restarts.
-        stopListeningForOutputChanges()
-        listenForOutputChanges()
         guard let own = createTap() else {
             if !tapMissing { NSLog("Murmur: cannot rebuild the meeting tap yet") }
             tapMissing = true
-            // Without a call process there is nothing to miss.
-            let expected = select == nil || !included.isEmpty
-            if expected, downSince == nil { downSince = Date() }
+            if downSince == nil { downSince = Date() }
             return
         }
         tapMissing = false
@@ -446,15 +445,15 @@ private final class SystemTap: @unchecked Sendable {
     private func watchProcesses(_ own: [AudioObjectID]) {
         guard select != nil || own.isEmpty else { return }
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            guard let self, !self.stopped, self.processListener != nil else { return }
+            guard let self, !self.stopped, self.watchingProcesses else { return }
             if self.select != nil { self.refreshCalls(); return }
             if self.excludeOwnProcess() { self.stopWatchingProcesses() }
         }
-        var address = processListAddress
-        if AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject), &address, control, listener) == noErr
-        {
-            processListener = listener
+        watchingProcesses = true
+        if !listensToProcesses {
+            var address = processListAddress
+            listensToProcesses = AudioObjectAddPropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject), &address, control, listener) == noErr
         }
         // It may have appeared between the first look and the listener.
         if select != nil { refreshCalls() }
@@ -513,11 +512,7 @@ private final class SystemTap: @unchecked Sendable {
     }
 
     private func stopWatchingProcesses() {
-        guard let listener = processListener else { return }
-        var address = processListAddress
-        AudioObjectRemovePropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
-        processListener = nil
+        watchingProcesses = false
     }
 
     /// Returns whether another process played sound while the tap ran.
@@ -527,7 +522,12 @@ private final class SystemTap: @unchecked Sendable {
             playbackWatch?.cancel()
             playbackWatch = nil
             if !othersPlayed { othersPlayed = otherProcessPlaysOutput(select == nil ? nil : included) }
-            stopListeningForOutputChanges()
+            if let listener = outputListener {
+                var address = defaultOutputAddress
+                AudioObjectRemovePropertyListenerBlock(
+                    AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
+                outputListener = nil
+            }
             stopWatchingProcesses()
             stopDevice()
             destroyTap()
@@ -718,14 +718,6 @@ private final class SystemTap: @unchecked Sendable {
         {
             outputListener = listener
         }
-    }
-
-    private func stopListeningForOutputChanges() {
-        guard let listener = outputListener else { return }
-        var address = defaultOutputAddress
-        AudioObjectRemovePropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
-        outputListener = nil
     }
 
     /// Starts the device, and while that fails (no default output yet, or
