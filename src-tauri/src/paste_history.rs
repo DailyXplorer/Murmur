@@ -3,6 +3,7 @@
 use crate::actions::ShortcutAction;
 use crate::clipboard::{self, FrontmostTarget, PasteOutcome};
 use crate::managers::history::HistoryManager;
+use crate::paste_last::FinishGuard;
 use crate::user_alert::{self, Alert};
 use crate::{ProcessingOperation, TranscriptionCoordinator};
 use std::sync::{Arc, Mutex};
@@ -348,11 +349,10 @@ async fn run(app: &AppHandle, operation: ProcessingOperation) {
 pub(super) fn spawn(app: &AppHandle, operation: ProcessingOperation) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let id = operation.id();
+        // Also when `run` panics: until told, the coordinator admits no
+        // dictation.
+        let _finished = FinishGuard::new(&app, &operation);
         run(&app, operation).await;
-        if let Some(coordinator) = app.try_state::<TranscriptionCoordinator>() {
-            coordinator.notify_processing_finished(id);
-        }
     });
 }
 

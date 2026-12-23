@@ -285,16 +285,7 @@ impl AudioRecordingManager {
                         Capture::default()
                     };
 
-                *self.is_recording.lock().unwrap() = false;
-                self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
-
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        self.stop_microphone_stream();
-                    }
-                }
+                self.settle_idle();
 
                 // A cancelled stop still returns what it captured: the
                 // pipeline's cancel check keeps it for Restore.
@@ -302,6 +293,24 @@ impl AudioRecordingManager {
             }
             _ => None,
         }
+    }
+
+    /// Ends a stop or a cancel, see `settle_idle`.
+    fn settle_idle(&self) {
+        *self.is_recording.lock().unwrap() = false;
+        settle_idle(
+            &self.state,
+            |state| self.set_state(state, RecordingState::Idle),
+            || {
+                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
+                    if get_settings(&self.app_handle).lazy_stream_close {
+                        self.schedule_lazy_close();
+                    } else {
+                        self.stop_microphone_stream();
+                    }
+                }
+            },
+        );
     }
 
     /// The tail of a release: the debug buffer is its minimum, and the stop
@@ -335,7 +344,9 @@ impl AudioRecordingManager {
         match &*state {
             RecordingState::Recording { binding_id } => {
                 let binding_id = binding_id.clone();
-                self.set_state(&mut state, RecordingState::Idle);
+                // Not Idle yet: a microphone change in Settings would close
+                // the stream and lose the audio kept for Restore.
+                self.set_state(&mut state, RecordingState::Stopping);
                 drop(state);
 
                 let captured = self
@@ -346,15 +357,7 @@ impl AudioRecordingManager {
                     .and_then(|rec| rec.stop().ok())
                     .map(|capture| capture.samples);
 
-                *self.is_recording.lock().unwrap() = false;
-
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        self.stop_microphone_stream();
-                    }
-                }
+                self.settle_idle();
                 captured.map(|samples| (samples, binding_id))
             }
             RecordingState::Stopping => {

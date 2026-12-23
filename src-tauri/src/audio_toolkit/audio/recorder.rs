@@ -453,10 +453,14 @@ impl AudioRecorder {
         &self,
         tail: Option<ReleaseTailRequest>,
     ) -> Result<Capture, Box<dyn std::error::Error>> {
+        // With no worker to answer, waiting for a reply would last forever and
+        // keep every later recording waiting on this recorder.
+        let tx = self
+            .cmd_tx
+            .as_ref()
+            .ok_or_else(|| Error::other("Recorder is not open"))?;
         let (resp_tx, resp_rx) = mpsc::channel();
-        if let Some(tx) = &self.cmd_tx {
-            tx.send(Cmd::Stop(resp_tx, tail))?;
-        }
+        tx.send(Cmd::Stop(resp_tx, tail))?;
         let mut capture = resp_rx.recv()?;
         capture.mic_lost |= self
             .health

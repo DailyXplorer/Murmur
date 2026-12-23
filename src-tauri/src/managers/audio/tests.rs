@@ -46,6 +46,26 @@ fn late_stop_cannot_claim_a_new_recording_with_the_same_binding() {
 }
 
 #[test]
+fn no_start_can_slip_in_before_a_stop_closed_its_stream() {
+    let state = Mutex::new(RecordingState::Stopping);
+    let mut closed = false;
+    settle_idle(
+        &state,
+        |state| *state = RecordingState::Idle,
+        || {
+            // What `try_start_recording` does first.
+            assert!(
+                state.try_lock().is_err(),
+                "a start could take the closing stream"
+            );
+            closed = true;
+        },
+    );
+    assert!(closed);
+    assert!(matches!(*state.lock().unwrap(), RecordingState::Idle));
+}
+
+#[test]
 fn only_headphones_are_spared_the_mute() {
     use crate::meetings::capture::route::OutputRoute;
 
