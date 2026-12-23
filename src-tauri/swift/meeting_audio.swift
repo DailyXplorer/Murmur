@@ -254,6 +254,9 @@ private func processBundleID(_ object: AudioObjectID) -> String? {
     return bundleID.takeRetainedValue() as String
 }
 
+/// Looks, one a second, without a buffer before a rebuild.
+private let shortestStall = 5
+
 private let permissionGranted: Int32 = 0
 private let permissionDenied: Int32 = 1
 private let permissionUnknown: Int32 = 2
@@ -295,12 +298,25 @@ private final class SystemTap: @unchecked Sendable {
     private var processListener: AudioObjectPropertyListenerBlock?
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
+    private var rateListener: AudioObjectPropertyListenerBlock?
+    /// The rate of the frames the IOProc gets. Only touched on `ioQueue`.
+    private var frameRate: Double = 0
+    /// Buffers the IOProc got. Only touched on `ioQueue`.
+    private var buffersHeard = 0
+    /// `buffersHeard` at the last look, the looks since then that found no new
+    /// buffer while an app played, and how many of those call for a rebuild.
+    private var lastHeard = 0
+    private var stalledLooks = 0
+    private var stallLimit = shortestStall
     private var outputListener: AudioObjectPropertyListenerBlock?
     private var playbackWatch: DispatchSourceTimer?
     /// Another process had its audio output running at some point.
     private var othersPlayed = false
-    /// The tap was made before System Audio Recording was allowed.
+    /// The tap was made before System Audio Recording was allowed. It keeps
+    /// delivering zeros, so it is made again once the grant lands.
     private var awaitingPermission = false
+    /// There is no tap to read: `rebuildTap` could not make one, or it ended.
+    private var tapMissing = false
     private var stopped = false
     /// The speakers stay silent while the tap is read.
     private var muted = false
@@ -370,19 +386,21 @@ private final class SystemTap: @unchecked Sendable {
         return own
     }
 
-    /// A tap that was running when the user allowed System Audio Recording
-    /// keeps delivering zeros, so it is built again once the grant lands.
-    private func rebuildTapWithPermission() {
-        NSLog("Murmur: System Audio Recording allowed, rebuilding the meeting tap")
+    /// Makes the tap and its device again. Without a tap (no call process at
+    /// this instant, or a refusal by Core Audio), nothing else would make one:
+    /// `tapMissing` has the one-second watch try again until it works or the
+    /// meeting stops.
+    private func rebuildTap() {
         stopWatchingProcesses()
         stopDevice()
         destroyTap()
         guard let own = createTap() else {
-            NSLog("Murmur: cannot rebuild the meeting tap")
-            awaitingPermission = false
+            if !tapMissing { NSLog("Murmur: cannot rebuild the meeting tap yet") }
+            tapMissing = true
             if downSince == nil { downSince = Date() }
             return
         }
+        tapMissing = false
         watchProcesses(own)
         rebuilds += 1
         rebuild(rebuilds, retryIn: 0.5)
@@ -514,7 +532,8 @@ private final class SystemTap: @unchecked Sendable {
     /// does. The process list is readable without the System Audio Recording
     /// permission, so it tells a denied tap from a Mac that played nothing.
     /// Meanwhile a tap made before the permission was allowed (the first
-    /// meeting, whose start shows the prompt) is rebuilt once it is.
+    /// meeting, whose start shows the prompt) is rebuilt once it is, and
+    /// until Stop a device that went quiet on its own is started again.
     private func watchPlayback() {
         let timer = DispatchSource.makeTimerSource(queue: control)
         timer.schedule(deadline: .now(), repeating: .seconds(1), leeway: .milliseconds(250))
@@ -524,15 +543,40 @@ private final class SystemTap: @unchecked Sendable {
             if !self.othersPlayed {
                 self.othersPlayed = otherProcessPlaysOutput(self.select == nil ? nil : self.included)
             }
-            if self.awaitingPermission, audioCapturePermission() == permissionGranted {
-                self.rebuildTapWithPermission()
+            if self.tapMissing {
+                self.rebuildTap()
+            } else if self.awaitingPermission, audioCapturePermission() == permissionGranted {
+                NSLog("Murmur: System Audio Recording allowed, rebuilding the meeting tap")
+                self.rebuildTap()
             }
-            guard self.select == nil, self.othersPlayed, !self.awaitingPermission else { return }
-            self.playbackWatch?.cancel()
-            self.playbackWatch = nil
+            self.rebuildIfStalled()
         }
         timer.resume()
         playbackWatch = timer
+    }
+
+    /// Core Audio can stop calling a running device without any event, as when
+    /// the volume of a Bluetooth headset changes during a call. The other side
+    /// would then be missing until the end of the meeting. A device that
+    /// nothing plays to is not called either, so it counts only while an app
+    /// plays. A rebuild that brings nothing back makes the next one wait twice
+    /// as long, up to a minute.
+    private func rebuildIfStalled() {
+        let heard = ioQueue.sync { buffersHeard }
+        guard heard == lastHeard else {
+            lastHeard = heard
+            stalledLooks = 0
+            stallLimit = shortestStall
+            return
+        }
+        guard procID != nil, otherProcessPlaysOutput(select == nil ? nil : included)
+        else { return }
+        stalledLooks += 1
+        guard stalledLooks >= stallLimit else { return }
+        NSLog("Murmur: the meeting tap went quiet, starting it again")
+        stalledLooks = 0
+        stallLimit = min(stallLimit * 2, 60)
+        rebuildTap()
     }
 
     /// Builds the aggregate device around the current default output, which
@@ -567,12 +611,12 @@ private final class SystemTap: @unchecked Sendable {
         }
         let channels = Int(format.mChannelsPerFrame)
         let interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
-        let sampleRate = format.mSampleRate
+        followRate(of: aggregate, tapRate: format.mSampleRate)
 
         var proc: AudioDeviceIOProcID?
         let status = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregate, ioQueue) {
             [weak self] _, input, _, _, _ in
-            self?.deliver(input, channels: channels, interleaved: interleaved, sampleRate: sampleRate)
+            self?.deliver(input, channels: channels, interleaved: interleaved)
         }
         guard status == noErr, let proc else {
             stopDevice()
@@ -586,7 +630,40 @@ private final class SystemTap: @unchecked Sendable {
         return ok
     }
 
+    /// Keeps `frameRate` at the rate `aggregate` runs at, which is the output
+    /// device's and not the tap's: a Bluetooth headset drops from 48 kHz to 24
+    /// or 16 when an app opens its microphone, before the meeting or during
+    /// it, while the tap's own format goes on saying 48. Frames named after
+    /// the tap would then play two or three times too fast, with silence
+    /// between them. The device keeps running through the change, so naming
+    /// the new rate is enough and no audio is lost.
+    private func followRate(of aggregate: AudioObjectID, tapRate: Double) {
+        let update = { [weak self] in
+            guard let self else { return }
+            let rate = property(aggregate, kAudioDevicePropertyNominalSampleRate, as: Float64.self)
+            // Handed over in order with the buffers, without a lock.
+            self.ioQueue.async { self.frameRate = rate.flatMap { $0 > 0 ? $0 : nil } ?? tapRate }
+        }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            // One already queued when its device was replaced says nothing of
+            // the new one.
+            guard let self, !self.stopped, self.aggregateID == aggregate else { return }
+            update()
+        }
+        // Listening before the first look, so no change falls in between.
+        var address = nominalRateAddress
+        if AudioObjectAddPropertyListenerBlock(aggregate, &address, control, listener) == noErr {
+            rateListener = listener
+        }
+        update()
+    }
+
     private func stopDevice() {
+        if let listener = rateListener {
+            var address = nominalRateAddress
+            AudioObjectRemovePropertyListenerBlock(aggregateID, &address, control, listener)
+            rateListener = nil
+        }
         if let proc = procID {
             AudioDeviceStop(aggregateID, proc)
             AudioDeviceDestroyIOProcID(aggregateID, proc)
@@ -602,6 +679,7 @@ private final class SystemTap: @unchecked Sendable {
         if tapID != kAudioObjectUnknown {
             AudioHardwareDestroyProcessTap(tapID)
             tapID = AudioObjectID(kAudioObjectUnknown)
+            tapDescription = nil
         }
     }
 
@@ -636,11 +714,18 @@ private final class SystemTap: @unchecked Sendable {
     /// `control`; a later output change replaces the retries of `attempt`.
     private func rebuild(_ attempt: Int, retryIn delay: TimeInterval) {
         guard !stopped, attempt == rebuilds else { return }
-        if startDevice() == ok {
+        let status = startDevice()
+        if status == ok {
             downSince = nil
             return
         }
         if downSince == nil { downSince = Date() }
+        // The tap itself is gone, as when Core Audio's server restarts: no
+        // retry around it can work, so the watch makes a new one.
+        if status == formatUnsupported {
+            tapMissing = true
+            return
+        }
         control.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.rebuild(attempt, retryIn: min(delay * 2, 5))
         }
@@ -652,14 +737,16 @@ private final class SystemTap: @unchecked Sendable {
     private func deliver(
         _ input: UnsafePointer<AudioBufferList>,
         channels: Int,
-        interleaved: Bool,
-        sampleRate: Double
+        interleaved: Bool
     ) {
+        buffersHeard += 1
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let tapBuffers = interleaved ? 1 : channels
         guard buffers.count >= tapBuffers else { return }
         let tap = buffers.suffix(tapBuffers)
         guard let first = tap.first else { return }
+        // As this buffer says, since the count can change with the device.
+        let channels = interleaved ? max(Int(first.mNumberChannels), 1) : channels
         let samplesPerBuffer = Int(first.mDataByteSize) / MemoryLayout<Float>.size
         let frames = interleaved ? samplesPerBuffer / channels : samplesPerBuffer
         guard frames > 0 else { return }
@@ -683,7 +770,7 @@ private final class SystemTap: @unchecked Sendable {
             }
         }
         mono.withUnsafeBufferPointer { pointer in
-            callback(context, pointer.baseAddress, Int32(frames), sampleRate)
+            callback(context, pointer.baseAddress, Int32(frames), frameRate)
         }
     }
 
@@ -702,6 +789,11 @@ private final class SystemTap: @unchecked Sendable {
 
 private var processListAddress = AudioObjectPropertyAddress(
     mSelector: kAudioHardwarePropertyProcessObjectList,
+    mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: kAudioObjectPropertyElementMain)
+
+private var nominalRateAddress = AudioObjectPropertyAddress(
+    mSelector: kAudioDevicePropertyNominalSampleRate,
     mScope: kAudioObjectPropertyScopeGlobal,
     mElement: kAudioObjectPropertyElementMain)
 
