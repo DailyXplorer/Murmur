@@ -24,6 +24,7 @@ type FixtureMode =
 interface Deferred<T> {
   promise: Promise<T>;
   resolve: (value: T) => void;
+  reject: (error: Error) => void;
 }
 
 interface HistoryRequest {
@@ -36,6 +37,7 @@ interface HistoryRaceFixture {
   addDatabaseEntry: (entry: HistoryEntry) => void;
   emit: (payload: HistoryUpdatePayload) => Promise<void>;
   emitBeforeListener: (payload: HistoryUpdatePayload) => Promise<void>;
+  failHistoryRequest: (requestIndex: number) => void;
   failNextDelete: () => void;
   historyRequestCount: () => number;
   historyRequestCursors: () => (number | null)[];
@@ -65,11 +67,13 @@ declare global {
 
 const createDeferred = <T,>(): Deferred<T> => {
   let resolvePromise: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((resolve) => {
+  let rejectPromise: (error: Error) => void = () => undefined;
+  const promise = new Promise<T>((resolve, reject) => {
     resolvePromise = resolve;
+    rejectPromise = reject;
   });
 
-  return { promise, resolve: resolvePromise };
+  return { promise, resolve: resolvePromise, reject: rejectPromise };
 };
 
 const fixtureModeParam = new URLSearchParams(window.location.search).get(
@@ -216,6 +220,13 @@ window.historyRace = {
       addDatabaseEntry(payload.entry);
     }
     return events.historyUpdatePayload.emit(payload);
+  },
+  failHistoryRequest: (requestIndex) => {
+    const request = historyRequests[requestIndex];
+    if (!request) {
+      throw new Error(`History request ${requestIndex} was not started`);
+    }
+    request.deferred.reject(new Error("forced history read rejection"));
   },
   failNextDelete: () => {
     deleteShouldFail = true;

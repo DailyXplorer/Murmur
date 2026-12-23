@@ -155,13 +155,14 @@ export const HistorySettings: React.FC = () => {
   } = useSearch(query, commands.searchHistory);
   const searching = search.status !== "idle";
 
-  const loadPage = useCallback(async (cursor?: number) => {
+  /** False when the page could not be read. */
+  const loadPage = useCallback(async (cursor?: number): Promise<boolean> => {
     const isFirstPage = cursor === undefined;
     if (loadingRef.current) {
       if (isFirstPage) {
         queuedFirstPageRefreshRef.current = true;
       }
-      return;
+      return true;
     }
     loadingRef.current = true;
     const requestRevision = historyEventRevisionRef.current;
@@ -194,9 +195,11 @@ export const HistorySettings: React.FC = () => {
         );
         setHasMore(has_more);
       }
+      return result.status === "ok";
     } catch (error) {
       console.error("Failed to load history entries:", error);
       if (isFirstPage) setLoadFailed(true);
+      return false;
     } finally {
       setLoading(false);
       loadingRef.current = false;
@@ -224,6 +227,13 @@ export const HistorySettings: React.FC = () => {
     setHasQueuedFirstPageRefresh(false);
     void loadPage();
   }, [hasQueuedFirstPageRefresh, loadPage]);
+
+  // Every loaded dictation is gone, deleted one by one or by the retention
+  // setting: read again, to show the older ones left or that there are none.
+  const refilling = entries.length === 0 && hasMore && !loadFailed;
+  useEffect(() => {
+    if (refilling && !loading) void loadPage();
+  }, [refilling, loading, loadPage]);
 
   useEffect(() => {
     let disposed = false;
@@ -432,9 +442,11 @@ export const HistorySettings: React.FC = () => {
     </AudioPlayerGroup>
   );
 
-  // A first page that failed has its own Retry.
-  const showMore =
-    !loading && hasMore && !searching && (entries.length > 0 || !loadFailed);
+  const showMore = async () => {
+    if (!(await loadPage(entries.at(-1)?.id))) {
+      toast.error(t("settings.history.loadError"));
+    }
+  };
 
   let content: React.ReactNode;
 
@@ -452,7 +464,7 @@ export const HistorySettings: React.FC = () => {
           : t("search.noResults", { query: query.trim() })}
       </div>
     );
-  } else if (loading) {
+  } else if (loading || refilling) {
     content = (
       <div className="py-3 text-center text-text/60">
         {t("settings.history.loading")}
@@ -470,9 +482,6 @@ export const HistorySettings: React.FC = () => {
         }
       />
     );
-  } else if (entries.length === 0 && hasMore) {
-    // Every loaded dictation was deleted, and older ones are left.
-    content = null;
   } else if (entries.length === 0) {
     content = (
       <div className="py-3 text-center text-text/60">
@@ -505,12 +514,9 @@ export const HistorySettings: React.FC = () => {
         {content}
         {/* A click, not the scroll position: a page loaded on the way down
             would push the Storage settings below out of reach each time. */}
-        {showMore && (
+        {!loading && hasMore && entries.length > 0 && !searching && (
           <div className="flex justify-center py-2.5">
-            <Button
-              variant="secondary"
-              onClick={() => void loadPage(entries.at(-1)?.id)}
-            >
+            <Button variant="secondary" onClick={() => void showMore()}>
               {t("settings.history.loadMore")}
             </Button>
           </div>

@@ -508,7 +508,7 @@ test("older dictations load on a click, so the settings below stay in reach", as
   await expect(showMore).toHaveCount(0);
 });
 
-test("deleting every loaded dictation leaves the older ones one click away", async ({
+test("deleting every loaded dictation shows the older ones that are left", async ({
   page,
 }) => {
   await page.goto(
@@ -521,15 +521,39 @@ test("deleting every loaded dictation leaves the older ones one click away", asy
   );
   await page.getByRole("button", { name: "Delete entry" }).click();
   await expect(page.getByText("Dictation 71", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("No transcriptions yet")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Show more" }).click();
   await expect
     .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
     .toEqual([null, null]);
+  await expect(page.getByText("No transcriptions yet")).toHaveCount(0);
   await page.evaluate(
     (rows) => window.historyRace.resolveHistoryRequest(1, rows, false),
     [historyEntry({ id: 70, transcription_text: "Dictation 70" })],
   );
   await expect(page.getByText("Dictation 70", { exact: true })).toBeVisible();
+});
+
+test("says when older dictations could not be loaded, and loads them on the next click", async ({
+  page,
+}) => {
+  await page.goto(
+    "/tests/fixtures/history-settings-race.html?mode=delete-refresh",
+  );
+  await page.waitForFunction(() => window.historyRace?.ready === true);
+  await page.evaluate(
+    (entry) => window.historyRace.resolveHistoryRequest(0, [entry], true),
+    historyEntry({ id: 71, transcription_text: "Dictation 71" }),
+  );
+  const showMore = page.getByRole("button", { name: "Show more" });
+  await showMore.click();
+  await page.waitForFunction(
+    () => window.historyRace.historyRequestCount() === 2,
+  );
+  await page.evaluate(() => window.historyRace.failHistoryRequest(1));
+  await expect(page.getByText("Couldn't load your history.")).toBeVisible();
+  await expect(page.getByText("Dictation 71", { exact: true })).toBeVisible();
+
+  await showMore.click();
+  await expect
+    .poll(() => page.evaluate(() => window.historyRace.historyRequestCursors()))
+    .toEqual([null, 71, 71]);
 });
