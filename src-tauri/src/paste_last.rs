@@ -40,10 +40,7 @@ fn text_to_paste(entry: Option<HistoryEntry>) -> Option<String> {
 pub(crate) fn spawn(app: &AppHandle, operation: ProcessingOperation) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _finished = FinishGuard {
-            app: app.clone(),
-            operation: operation.clone(),
-        };
+        let _finished = FinishGuard::new(&app, &operation);
         let latest = match app
             .state::<Arc<HistoryManager>>()
             .get_latest_completed_entry()
@@ -75,9 +72,19 @@ pub(crate) fn spawn(app: &AppHandle, operation: ProcessingOperation) {
     });
 }
 
-struct FinishGuard {
+/// Tells the coordinator that a paste of its own is over, however it ends.
+pub(crate) struct FinishGuard {
     app: AppHandle,
     operation: ProcessingOperation,
+}
+
+impl FinishGuard {
+    pub(crate) fn new(app: &AppHandle, operation: &ProcessingOperation) -> Self {
+        Self {
+            app: app.clone(),
+            operation: operation.clone(),
+        }
+    }
 }
 
 impl Drop for FinishGuard {

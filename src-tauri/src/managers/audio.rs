@@ -214,5 +214,20 @@ fn can_claim_stop(
         && matches!(state, RecordingState::Recording { binding_id: active } if active == binding_id)
 }
 
+/// Ends a stop: the recording is Idle, then `close` runs (the on-demand
+/// stream) with the state lock still held. A start takes that lock first, so
+/// it waits for the close and opens a stream of its own. Released in between,
+/// a start could find the old stream still open and record on it just as it
+/// closes. `close` must not take the state lock.
+fn settle_idle(
+    state: &Mutex<RecordingState>,
+    set_idle: impl FnOnce(&mut RecordingState),
+    close: impl FnOnce(),
+) {
+    let mut state = state.lock().unwrap();
+    set_idle(&mut state);
+    close();
+}
+
 #[cfg(test)]
 mod tests;

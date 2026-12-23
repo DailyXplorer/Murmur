@@ -286,15 +286,19 @@ impl AudioRecordingManager {
                     };
 
                 *self.is_recording.lock().unwrap() = false;
-                self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
-
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        self.stop_microphone_stream();
-                    }
-                }
+                settle_idle(
+                    &self.state,
+                    |state| self.set_state(state, RecordingState::Idle),
+                    || {
+                        if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
+                            if get_settings(&self.app_handle).lazy_stream_close {
+                                self.schedule_lazy_close();
+                            } else {
+                                self.stop_microphone_stream();
+                            }
+                        }
+                    },
+                );
 
                 // A cancelled stop still returns what it captured: the
                 // pipeline's cancel check keeps it for Restore.
