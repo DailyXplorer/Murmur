@@ -75,6 +75,8 @@ export const slowLanguageSave = params.get("languageSave") === "slow";
 export const cardShown = params.get("card") === "1";
 /** `history=fallback`: entries transcribed by the engine not chosen. */
 export const historyFallback = params.get("history") === "fallback";
+/** `historyDelete=fail`: the backend cannot delete an entry. */
+export const historyDeleteFails = params.get("historyDelete") === "fail";
 /** `history=raw`: includes an entry dictated with the raw shortcut. */
 export const historyRaw = params.get("history") === "raw";
 /** `localFallback=1`: part of a meeting was transcribed on this Mac. */

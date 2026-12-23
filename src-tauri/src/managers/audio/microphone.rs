@@ -429,9 +429,9 @@ impl AudioRecordingManager {
         let start_time = Instant::now();
 
         // Don't mute immediately - caller will handle muting after audio feedback.
-        // The previous stream restored audio on close, so did_mute should already
-        // be false here; if it somehow isn't, restore rather than just clearing the
-        // flag, which would strand system audio muted.
+        // The previous stream restored audio on close, so no mute should be left
+        // here; if one somehow is, restore rather than just clearing it, which
+        // would strand system audio muted.
         self.mute_state.lock().unwrap().release(restore_mute);
 
         // No pre-flight enumeration here: when nothing is configured the

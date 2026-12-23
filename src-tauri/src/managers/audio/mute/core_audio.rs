@@ -1,4 +1,4 @@
-//! The mute of the default output device through the Core Audio HAL. It is
+//! The mute of an output device through the Core Audio HAL. It is
 //! the switch `set volume output muted` flips, read and written without the
 //! 0.13 s or so an `osascript` process takes to start.
 
@@ -6,12 +6,8 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr;
 
-type AudioObjectId = u32;
+use super::output_device::AudioObjectId;
 
-/// `kAudioObjectSystemObject`.
-const SYSTEM_OBJECT: AudioObjectId = 1;
-/// `kAudioObjectUnknown`, the default output of a Mac with no output device.
-const UNKNOWN_OBJECT: AudioObjectId = 0;
 const NO_ERROR: i32 = 0;
 
 #[repr(C)]
@@ -20,13 +16,6 @@ struct AudioObjectPropertyAddress {
     scope: u32,
     element: u32,
 }
-
-/// `kAudioHardwarePropertyDefaultOutputDevice`, global scope, main element.
-const DEFAULT_OUTPUT_DEVICE: AudioObjectPropertyAddress = AudioObjectPropertyAddress {
-    selector: four_cc(b"dOut"),
-    scope: four_cc(b"glob"),
-    element: 0,
-};
 
 /// `kAudioDevicePropertyMute`, output scope, main element.
 const OUTPUT_MUTE: AudioObjectPropertyAddress = AudioObjectPropertyAddress {
@@ -86,29 +75,27 @@ fn read_u32(object: AudioObjectId, address: &AudioObjectPropertyAddress) -> Opti
     (status == NO_ERROR && size == size_of::<u32>() as u32).then_some(value)
 }
 
-/// The default output device, when it has a mute of its own. A display or an
-/// aggregate device often has none.
-fn output_with_mute() -> Option<AudioObjectId> {
-    let device = read_u32(SYSTEM_OBJECT, &DEFAULT_OUTPUT_DEVICE)?;
-    if device == UNKNOWN_OBJECT {
+/// Whether `device` has a mute of its own. A display or an aggregate device
+/// often has none.
+fn has_mute(device: AudioObjectId) -> bool {
+    // SAFETY: the address is a constant, which the call only reads.
+    unsafe { AudioObjectHasProperty(device, &OUTPUT_MUTE) != 0 }
+}
+
+/// Whether `device` is muted. `None` when Core Audio cannot tell.
+pub(super) fn muted(device: AudioObjectId) -> Option<bool> {
+    if !has_mute(device) {
         return None;
     }
-    // SAFETY: the address is a constant, which the call only reads.
-    let has_mute = unsafe { AudioObjectHasProperty(device, &OUTPUT_MUTE) } != 0;
-    has_mute.then_some(device)
+    read_u32(device, &OUTPUT_MUTE).map(|muted| muted != 0)
 }
 
-/// Whether the default output is muted. `None` when Core Audio cannot tell.
-pub(super) fn muted() -> Option<bool> {
-    read_u32(output_with_mute()?, &OUTPUT_MUTE).map(|muted| muted != 0)
-}
-
-/// Mutes or unmutes the default output. `false` when Core Audio could not.
+/// Mutes or unmutes `device`. `false` when Core Audio could not.
 #[must_use]
-pub(super) fn set_muted(mute: bool) -> bool {
-    let Some(device) = output_with_mute() else {
+pub(super) fn set_muted(device: AudioObjectId, mute: bool) -> bool {
+    if !has_mute(device) {
         return false;
-    };
+    }
     let mut settable: u8 = 0;
     // SAFETY: the address is a constant and `settable` outlives the call,
     // which writes one byte to it.

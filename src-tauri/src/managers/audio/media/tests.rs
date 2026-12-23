@@ -3,7 +3,11 @@ use std::cell::RefCell;
 
 struct FakeBackend {
     playing: bool,
+    /// The default output: its name and its volume.
+    output: RefCell<String>,
     volume: RefCell<Option<f32>>,
+    /// An output that is no longer the default one, `None` once unplugged.
+    former: RefCell<Option<(String, f32)>>,
     events: RefCell<Vec<String>>,
 }
 
@@ -11,13 +15,22 @@ impl FakeBackend {
     fn new(playing: bool, volume: Option<f32>) -> Self {
         Self {
             playing,
+            output: RefCell::new("speakers".into()),
             volume: RefCell::new(volume),
+            former: RefCell::new(None),
             events: RefCell::new(Vec::new()),
         }
     }
 
     fn events(&self) -> Vec<String> {
         self.events.borrow().clone()
+    }
+
+    /// Another output becomes the default one.
+    fn switch_output(&self, name: &str, volume: f32) {
+        let former = self.output.replace(name.into());
+        let former_volume = self.volume.replace(Some(volume)).unwrap();
+        self.former.replace(Some((former, former_volume)));
     }
 }
 
@@ -40,12 +53,25 @@ impl MediaBackend for FakeBackend {
         self.events.borrow_mut().push("resume".into());
     }
 
-    fn read_volume(&self) -> Option<f32> {
-        *self.volume.borrow()
+    fn default_output(&self) -> Option<String> {
+        Some(self.output.borrow().clone())
     }
 
-    fn set_volume(&self, volume: f32) -> bool {
-        *self.volume.borrow_mut() = Some(volume);
+    fn read_volume(&self, output: Option<&str>) -> Option<f32> {
+        if output.is_none_or(|name| name == *self.output.borrow()) {
+            return *self.volume.borrow();
+        }
+        self.former.borrow().as_ref().map(|(_, volume)| *volume)
+    }
+
+    fn set_volume(&self, output: Option<&str>, volume: f32) -> bool {
+        if output.is_none_or(|name| name == *self.output.borrow()) {
+            *self.volume.borrow_mut() = Some(volume);
+        } else if let Some((_, former)) = self.former.borrow_mut().as_mut() {
+            *former = volume;
+        } else {
+            return false;
+        }
         self.events
             .borrow_mut()
             .push(format!("set_volume({volume:.2})"));
@@ -174,6 +200,34 @@ fn lower_volume_respects_manual_volume_change_during_dictation() {
 
     assert_eq!(backend.events(), ["set_volume(0.10)"]);
     assert_eq!(*backend.volume.borrow(), Some(0.75));
+}
+
+#[test]
+fn the_output_that_was_lowered_gets_its_volume_back_after_another_took_over() {
+    let backend = FakeBackend::new(false, Some(0.5));
+    let mut state = MediaState::default();
+
+    state.engage(true, 1, MediaBehavior::LowerVolume, false, &backend);
+    // Headphones whose own volume is near the lowered one: the restore must
+    // neither raise them nor leave the speakers low.
+    backend.switch_output("headphones", 0.11);
+    state.release_if_owner(1, &backend);
+
+    assert_eq!(*backend.volume.borrow(), Some(0.11));
+    assert_eq!(*backend.former.borrow(), Some(("speakers".into(), 0.5)));
+}
+
+#[test]
+fn a_lowered_output_that_was_unplugged_leaves_the_new_one_alone() {
+    let backend = FakeBackend::new(false, Some(0.5));
+    let mut state = MediaState::default();
+
+    state.engage(true, 1, MediaBehavior::LowerVolume, false, &backend);
+    backend.switch_output("headphones", 0.7);
+    backend.former.replace(None);
+    state.release_if_owner(1, &backend);
+
+    assert_eq!(*backend.volume.borrow(), Some(0.7));
 }
 
 #[test]

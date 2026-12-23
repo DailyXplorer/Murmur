@@ -161,7 +161,9 @@ pub fn compress(dir: &Path, tracks: MeetingTracks) -> Result<u64> {
         if actual.abs_diff(expected) > DURATION_TOLERANCE_MS {
             bail!("The compressed audio lasts {actual} ms instead of {expected} ms");
         }
-        Ok(std::fs::rename(&partial, &output)?)
+        // The tracks are deleted next: a power cut must not leave only a
+        // file whose audio never reached the disk.
+        Ok(crate::durable::publish(&partial, &output)?)
     });
     if written.is_err() {
         let _ = std::fs::remove_file(&partial);
@@ -184,7 +186,8 @@ pub fn restore(dir: &Path, tracks: MeetingTracks) -> Result<()> {
         .collect();
     let restored = decode(&source, &partials).and_then(|()| {
         for (partial, file) in partials.iter().zip(&files) {
-            std::fs::rename(partial, dir.join(file))?;
+            // A track that is there is taken for complete from now on.
+            crate::durable::publish(partial, &dir.join(file))?;
         }
         Ok(())
     });

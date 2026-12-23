@@ -36,6 +36,22 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     finish(&target, &staged, windows::replace(&staged, &target))
 }
 
+/// Moves `staged`, a finished file next to `path` that other code wrote, over
+/// `path`. Its content reaches the disk before its name does, so the file it
+/// was made from can be deleted afterwards. On failure `staged` is removed.
+pub fn publish(staged: &Path, path: &Path) -> io::Result<()> {
+    // Windows flushes only a file open for writing.
+    let synced = OpenOptions::new()
+        .write(true)
+        .open(staged)
+        .and_then(|file| file.sync_all());
+    #[cfg(unix)]
+    let moved = synced.and_then(|()| fs::rename(staged, path));
+    #[cfg(target_os = "windows")]
+    let moved = synced.and_then(|()| windows::replace(staged, path));
+    finish(path, staged, moved)
+}
+
 /// Writes `bytes` to `path` only if nothing is there yet, with `mode`.
 /// On Windows the new file takes its folder's access rules instead.
 /// `Ok(false)` when `path` already exists, which is then left untouched.
@@ -123,7 +139,7 @@ fn sync_parent(_path: &Path) -> io::Result<()> {
 
 /// The file `path` finally names, following symlinks even when the last one
 /// points at nothing yet.
-fn resolve_links(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn resolve_links(path: &Path) -> io::Result<PathBuf> {
     let mut current = path.to_path_buf();
     for _ in 0..40 {
         match fs::symlink_metadata(&current) {
@@ -244,6 +260,32 @@ mod tests {
 
         assert_eq!(fs::read(&path).unwrap(), b"new settings");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn durable_publish_replaces_the_target_with_the_finished_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (staged, path) = (dir.path().join("audio.partial"), dir.path().join("audio"));
+        fs::write(&path, b"old").unwrap();
+        fs::write(&staged, b"new").unwrap();
+
+        publish(&staged, &path).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        assert_eq!(entries(dir.path()), ["audio"]);
+    }
+
+    #[test]
+    fn durable_publish_leaves_no_staged_file_behind_a_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let (staged, path) = (dir.path().join("audio.partial"), dir.path().join("audio"));
+        // The rename fails: a directory stands where the file goes.
+        fs::create_dir(&path).unwrap();
+        fs::write(&staged, b"new").unwrap();
+
+        assert!(publish(&staged, &path).is_err());
+
+        assert_eq!(entries(dir.path()), ["audio"]);
     }
 
     #[test]

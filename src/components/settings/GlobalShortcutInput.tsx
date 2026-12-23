@@ -307,6 +307,16 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     beginCapture(id);
   };
 
+  const handleReset = async () => {
+    try {
+      await resetBinding(shortcutId);
+    } catch (error) {
+      toast.error(
+        t("settings.general.shortcut.errors.set", { error: String(error) }),
+      );
+    }
+  };
+
   const formatCurrentKeys = (): string => {
     if (heldModifiers.length === 0)
       return t("settings.general.shortcut.pressKeys");
@@ -413,7 +423,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
           )}
           <ResetButton
             className="shrink-0"
-            onClick={() => resetBinding(shortcutId)}
+            onClick={handleReset}
             disabled={isUpdating(`binding_${shortcutId}`)}
             ariaLabel={`${t("common.reset")}: ${translatedName}`}
           />

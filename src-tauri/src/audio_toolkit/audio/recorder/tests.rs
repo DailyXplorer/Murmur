@@ -23,6 +23,17 @@ fn unopened_recorder_does_not_need_reopen() {
 }
 
 #[test]
+fn stopping_a_recorder_that_is_not_open_fails_instead_of_waiting_forever() {
+    let (done_tx, done_rx) = mpsc::channel();
+    // On a thread of its own: without the guard, the stop never returns.
+    thread::spawn(move || {
+        let recorder = AudioRecorder::new().expect("recorder");
+        let _ = done_tx.send(recorder.stop().is_err());
+    });
+    assert_eq!(done_rx.recv_timeout(Duration::from_secs(5)), Ok(true));
+}
+
+#[test]
 fn stream_error_requires_reopen() {
     let mut recorder = AudioRecorder::new().expect("recorder");
     let health = Arc::new(StreamHealth::new(Instant::now()));

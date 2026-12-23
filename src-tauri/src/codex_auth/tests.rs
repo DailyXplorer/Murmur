@@ -273,6 +273,42 @@ fn refresh_sends_the_codex_request_and_rewrites_only_token_fields() {
     assert_eq!(leftovers, vec![std::ffi::OsString::from("auth.json")]);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_linked_auth_file_stays_a_link_and_the_file_it_points_to_is_replaced() {
+    let directory = tempfile::tempdir().unwrap();
+    let elsewhere = directory.path().join("dotfiles");
+    fs::create_dir(&elsewhere).unwrap();
+    let real = elsewhere.join("auth.json");
+    fs::write(&real, "old").unwrap();
+    let link = directory.path().join("auth.json");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    write_atomically(&link, "new").unwrap();
+
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&real).unwrap(), "new");
+    assert_eq!(
+        fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 1);
+}
+
+/// The refresh token just spent is the only one the old file has.
+#[cfg(unix)]
+#[test]
+fn a_session_that_cannot_go_where_the_link_points_replaces_the_link() {
+    let directory = tempfile::tempdir().unwrap();
+    let link = directory.path().join("auth.json");
+    std::os::unix::fs::symlink(directory.path().join("gone/auth.json"), &link).unwrap();
+
+    write_atomically(&link, "new").unwrap();
+
+    assert_eq!(fs::read_to_string(&link).unwrap(), "new");
+    assert!(!fs::symlink_metadata(&link).unwrap().is_symlink());
+}
+
 #[test]
 fn refresh_saves_the_tokens_when_the_caller_is_dropped_mid_request() {
     let directory = tempfile::tempdir().unwrap();

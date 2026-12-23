@@ -1,5 +1,5 @@
 /** Lowercase, without accents: "Été" and "ete" compare equal. */
-const fold = (text: string) =>
+export const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /**

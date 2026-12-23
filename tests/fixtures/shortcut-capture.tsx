@@ -5,6 +5,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { Toaster } from "sonner";
 import type { AppSettings, ShortcutBinding } from "../../src/bindings";
 import { GlobalShortcutInput } from "../../src/components/settings/GlobalShortcutInput";
 import { useSettingsStore } from "../../src/stores/settingsStore";
@@ -30,6 +31,8 @@ const SETTINGS: AppSettings = {
       "Start or stop a meeting",
       "ctrl+option+command+m",
     ),
+    // Shipped with no shortcut.
+    meeting_paste_new: binding("meeting_paste_new", "Paste meeting text", ""),
   },
 };
 
@@ -53,6 +56,8 @@ declare global {
 }
 
 const calls: string[] = [];
+/** Keys another action has, as far as the backend says. */
+const refusedKeys = new URLSearchParams(window.location.search).get("refused");
 
 mockIPC(
   (command, args) => {
@@ -65,9 +70,23 @@ mockIPC(
       calls.push(command);
       return null;
     }
-    if (command === "change_binding") {
-      const { id, binding: keys } = args as { id: string; binding: string };
-      calls.push(`change_binding ${id} ${keys}`);
+    if (command === "change_binding" || command === "reset_binding") {
+      const { id, binding: keys = bindings[id]?.default_binding } = args as {
+        id: string;
+        binding?: string;
+      };
+      calls.push(
+        command === "change_binding"
+          ? `change_binding ${id} ${keys}`
+          : `reset_binding ${id}`,
+      );
+      if (keys === refusedKeys) {
+        return {
+          success: false,
+          binding: null,
+          error: `Shortcut '${keys}' is already used by 'Another action'`,
+        };
+      }
       return {
         success: true,
         binding: { ...bindings[id], current_binding: keys },
@@ -81,6 +100,7 @@ mockIPC(
 
 const ShortcutCaptureFixture: React.FC = () => (
   <main className="min-h-screen bg-background px-8 py-10 text-text">
+    <Toaster />
     <section className="mx-auto flex w-[720px] flex-col gap-4">
       {Object.keys(bindings).map((id) => (
         <div key={id} data-testid={`shortcut-${id}`}>

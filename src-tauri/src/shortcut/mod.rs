@@ -22,7 +22,6 @@ use log::{debug, warn};
 use serde::Serialize;
 use specta::Type;
 use std::collections::HashMap;
-#[cfg(target_os = "windows")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager};
@@ -226,7 +225,7 @@ pub struct BindingResponse {
 /// the old keys again. Only async commands take it, never the main thread.
 static REGISTRATIONS: Mutex<()> = Mutex::new(());
 
-fn hold_registrations() -> MutexGuard<'static, ()> {
+pub(crate) fn hold_registrations() -> MutexGuard<'static, ()> {
     REGISTRATIONS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -390,7 +389,7 @@ pub fn resume_all_shortcuts(app: &AppHandle) {
 
 /// True from the settings page's suspend to its resume: a field captures keys
 /// and every hotkey is off. A page destroyed in between never resumes them.
-#[cfg(target_os = "windows")]
+/// Written and read under `REGISTRATIONS`.
 static BINDINGS_SUSPENDED: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command(async)]
@@ -402,8 +401,16 @@ pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
     suspend_all_shortcuts(&app);
     #[cfg(target_os = "macos")]
     mouse::start_capture(&app, capture_token);
-    #[cfg(target_os = "windows")]
     BINDINGS_SUSPENDED.store(true, Ordering::SeqCst);
+    // The page may have gone before this got the lock. Then
+    // `resume_bindings_if_suspended` already looked, and nobody else would
+    // turn the hotkeys on again.
+    if app
+        .get_webview_window(crate::settings_window::MAIN_WINDOW)
+        .is_none()
+    {
+        resume_registrations(&app);
+    }
     Ok(())
 }
 
@@ -411,12 +418,16 @@ pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
 #[specta::specta]
 pub fn resume_all_bindings(app: AppHandle) -> Result<(), String> {
     let _registrations = hold_registrations();
-    #[cfg(target_os = "macos")]
-    mouse::stop_capture(&app);
-    #[cfg(target_os = "windows")]
-    BINDINGS_SUSPENDED.store(false, Ordering::SeqCst);
-    resume_all_shortcuts(&app);
+    resume_registrations(&app);
     Ok(())
+}
+
+/// Call with `hold_registrations` held.
+fn resume_registrations(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    mouse::stop_capture(app);
+    BINDINGS_SUSPENDED.store(false, Ordering::SeqCst);
+    resume_all_shortcuts(app);
 }
 
 /// Removes the local mouse capture monitor if the Settings window closed while
@@ -428,10 +439,12 @@ pub fn stop_mouse_capture(app: &AppHandle) {
 
 /// Puts the hotkeys back if the page that suspended them is gone. Takes the
 /// registration lock, so it runs off the main thread.
-#[cfg(target_os = "windows")]
 pub fn resume_bindings_if_suspended(app: &AppHandle) {
+    // Looked at under the lock: a suspend the page asked for just before it
+    // went may still be running, and says so only at its end.
+    let _registrations = hold_registrations();
     if BINDINGS_SUSPENDED.load(Ordering::SeqCst) {
-        let _ = resume_all_bindings(app.clone());
+        resume_registrations(app);
     }
 }
 

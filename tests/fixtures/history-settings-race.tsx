@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { Toaster } from "sonner";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { events } from "../../src/bindings";
 import type {
@@ -298,6 +299,7 @@ const renderFixture = async () => {
       }}
     >
       <HistorySettings />
+      <Toaster />
     </React.Profiler>,
   );
 };

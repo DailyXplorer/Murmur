@@ -986,6 +986,9 @@ async isLaptop() : Promise<Result<boolean, string>> {
     else return { status: "error", error: String(e) };
 }
 },
+/**
+ * Off the main thread: it reads every dictation counted so far.
+ */
 async getInsights() : Promise<Result<InsightsSummary, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_insights") };
@@ -1265,7 +1268,8 @@ async openSystemAudioPrivacySettings() : Promise<Result<null, string>> {
 },
 /**
  * Turning meetings off stops a meeting in progress (it is kept) and frees
- * the shortcut's keys; turning them on claims them.
+ * the shortcut's keys; turning them on claims them. Off the main thread: the
+ * stop closes the devices and syncs the tracks, up to about a second.
  */
 async changeMeetingsEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {

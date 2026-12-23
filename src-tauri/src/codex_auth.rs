@@ -657,7 +657,26 @@ fn classify_refresh_failure(status: u16, body: &str) -> RefreshFailure {
 /// Writes through a temporary file in the same directory, then renames it
 /// over the target, so readers never see a partial file. Mode 0600 like Codex;
 /// on Windows the file keeps the access rules of the user's profile folder.
+/// When `path` is a symlink, the file it points to is replaced, as Codex also
+/// writes there: a link turned into a file would leave whoever reads the other
+/// end with a refresh token that no longer works.
 pub(crate) fn write_atomically(path: &Path, content: &str) -> std::io::Result<()> {
+    if let Ok(target) = crate::durable::resolve_links(path) {
+        if target != path {
+            match replace_file(&target, content) {
+                Ok(()) => return Ok(()),
+                // The old refresh token is spent, so the new one must be
+                // saved somewhere: in place of the link, then.
+                Err(error) => {
+                    warn!("Cannot write the ChatGPT session where its link points: {error}");
+                }
+            }
+        }
+    }
+    replace_file(path, content)
+}
+
+fn replace_file(path: &Path, content: &str) -> std::io::Result<()> {
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     let temporary = directory.join(format!(".auth.json.murmur-{}.tmp", std::process::id()));
     let result = (|| {

@@ -334,7 +334,8 @@ pub fn record_dictation(app: &AppHandle, text: &str, sample_count: usize, dictio
     });
 }
 
-#[tauri::command]
+/// Off the main thread: it reads every dictation counted so far.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn get_insights(app: AppHandle) -> Result<InsightsSummary, String> {
     app.try_state::<Arc<InsightsManager>>()
