@@ -98,9 +98,10 @@ measure("start")
 if arguments.first == "--stall" {
     print("restart coreaudiod now")
     var gap = false
-    for _ in 0..<40 {
+    // Short looks: the tap can be back within half a second.
+    for _ in 0..<200 {
         lock.lock(); heard = [:]; lock.unlock()
-        Thread.sleep(forTimeInterval: 0.5)
+        Thread.sleep(forTimeInterval: 0.1)
         lock.lock(); gap = gap || heard.isEmpty; lock.unlock()
     }
     if !gap { print("the audio never stopped, so nothing was tested"); wrong += 1 }
