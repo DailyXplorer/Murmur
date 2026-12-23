@@ -62,6 +62,32 @@ fn retention_of_invalid_recording_keeps_external_sentinel_and_removes_database_r
 }
 
 #[test]
+fn retention_stopped_by_an_error_still_returns_the_rows_it_deleted() {
+    let temp = tempfile::tempdir().expect("create temporary directory");
+    let conn = setup_conn();
+    let ids: Vec<i64> = (0..3)
+        .map(|index| insert_entry_with_file_name(&conn, &format!("murmur-{index}.wav")))
+        .collect();
+    conn.execute_batch(&format!(
+        "CREATE TRIGGER refuse BEFORE DELETE ON transcription_history WHEN OLD.id = {}
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        ids[1]
+    ))
+    .expect("create trigger");
+    let entries: Vec<(i64, String)> = ids.iter().map(|id| (*id, String::new())).collect();
+
+    let deleted =
+        HistoryManager::delete_entries_and_files_with_conn(&conn, temp.path(), &entries).unwrap();
+    assert_eq!(deleted, vec![ids[0]]);
+
+    // Nothing deleted: the error is all there is to report.
+    assert!(
+        HistoryManager::delete_entries_and_files_with_conn(&conn, temp.path(), &entries[1..])
+            .is_err()
+    );
+}
+
+#[test]
 fn retention_deletes_valid_recording_and_database_row() {
     let temp = tempfile::tempdir().expect("create temporary directory");
     let recordings_dir = temp.path().join("recordings");

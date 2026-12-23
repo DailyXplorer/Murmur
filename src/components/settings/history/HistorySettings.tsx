@@ -35,28 +35,30 @@ const PAGE_SIZE = 30;
 interface PendingHistoryEntry {
   entry: HistoryEntry;
   revision: number;
+  /** A new dictation, not a change to one that may be further down. */
+  added: boolean;
 }
 
-const upsertHistoryEntry = (
+const addHistoryEntry = (
   entries: HistoryEntry[],
   entry: HistoryEntry,
-  moveToStart: boolean,
-): HistoryEntry[] => {
-  const existingIndex = entries.findIndex(
-    (existingEntry) => existingEntry.id === entry.id,
-  );
+): HistoryEntry[] => [
+  entry,
+  ...entries.filter((existingEntry) => existingEntry.id !== entry.id),
+];
 
-  if (existingIndex === -1 || moveToStart) {
-    return [
-      entry,
-      ...entries.filter((existingEntry) => existingEntry.id !== entry.id),
-    ];
-  }
-
-  return entries.map((existingEntry) =>
+/**
+ * The list with `entry`'s new data. An entry that is not in it (a search found
+ * it) is older than the last one loaded, and comes with its own page: put in
+ * now, at either end, it would be out of order or make the next page skip rows.
+ */
+const updateHistoryEntry = (
+  entries: HistoryEntry[],
+  entry: HistoryEntry,
+): HistoryEntry[] =>
+  entries.map((existingEntry) =>
     existingEntry.id === entry.id ? entry : existingEntry,
   );
-};
 
 const mergeHistoryPage = ({
   currentEntries,
@@ -74,7 +76,7 @@ const mergeHistoryPage = ({
   );
   const pageEntryIds = new Set(pageEntries.map((entry) => entry.id));
   const pendingEntriesOutsidePage = pendingEntries
-    .filter(({ entry }) => !pageEntryIds.has(entry.id))
+    .filter(({ entry, added }) => added && !pageEntryIds.has(entry.id))
     .sort((left, right) => right.revision - left.revision)
     .map(({ entry }) => entry);
   const pageEntriesWithPendingUpdates = pageEntries.map(
@@ -275,19 +277,22 @@ export const HistorySettings: React.FC = () => {
             pendingHistoryEntriesByIdRef.current.set(payload.entry.id, {
               entry: payload.entry,
               revision,
+              added: true,
             });
           }
-          setEntries((prev) => upsertHistoryEntry(prev, payload.entry, true));
+          setEntries((prev) => addHistoryEntry(prev, payload.entry));
         } else if (payload.action === "updated") {
           const revision = historyEventRevisionRef.current + 1;
           historyEventRevisionRef.current = revision;
           if (activeHistoryRequestRevisionRef.current !== null) {
-            pendingHistoryEntriesByIdRef.current.set(payload.entry.id, {
+            const pending = pendingHistoryEntriesByIdRef.current;
+            pending.set(payload.entry.id, {
               entry: payload.entry,
               revision,
+              added: pending.get(payload.entry.id)?.added ?? false,
             });
           }
-          setEntries((prev) => upsertHistoryEntry(prev, payload.entry, false));
+          setEntries((prev) => updateHistoryEntry(prev, payload.entry));
           updateHits((hits) => withEntry(hits, payload.entry));
         } else if (payload.action === "deleted") {
           // Retention deletes rows the page still shows. Removing an id that
@@ -398,11 +403,12 @@ export const HistorySettings: React.FC = () => {
     try {
       const result = await commands.deleteHistoryEntry(id);
       if (result.status !== "ok") {
-        loadPage();
+        throw new Error(String(result.error));
       }
     } catch (error) {
-      console.error("Failed to delete entry:", error);
-      loadPage();
+      // The entry comes back, and its row says that it was not deleted.
+      void loadPage();
+      throw error;
     }
   };
 
@@ -414,7 +420,7 @@ export const HistorySettings: React.FC = () => {
     if (result.status !== "ok") {
       throw new Error(String(result.error));
     }
-    setEntries((prev) => upsertHistoryEntry(prev, result.data, false));
+    setEntries((prev) => updateHistoryEntry(prev, result.data));
     updateHits((hits) => withEntry(hits, result.data));
     return result.data;
   };
@@ -427,7 +433,7 @@ export const HistorySettings: React.FC = () => {
     if (result.status !== "ok") {
       throw new Error(String(result.error));
     }
-    setEntries((prev) => upsertHistoryEntry(prev, result.data, false));
+    setEntries((prev) => updateHistoryEntry(prev, result.data));
     updateHits((hits) => withEntry(hits, result.data));
   };
 

@@ -44,7 +44,9 @@ impl HistoryManager {
 
     /// Deletes the unstarred entries among `entries` and their recordings, and
     /// returns the ids of the rows it deleted. `saved` is checked again here:
-    /// the user may have starred an entry since the cleanup selected it.
+    /// the user may have starred an entry since the cleanup selected it. When
+    /// a row cannot be deleted, the ones before it are still returned, since
+    /// the History page has to drop them.
     pub(super) fn delete_entries_and_files_with_conn(
         conn: &Connection,
         recordings_dir: &Path,
@@ -53,10 +55,17 @@ impl HistoryManager {
         let mut deleted = Vec::new();
 
         for (id, file_name) in entries {
-            let rows = conn.execute(
+            let rows = match conn.execute(
                 "DELETE FROM transcription_history WHERE id = ?1 AND saved = 0",
                 params![id],
-            )?;
+            ) {
+                Ok(rows) => rows,
+                Err(error) if deleted.is_empty() => return Err(error.into()),
+                Err(error) => {
+                    error!("History cleanup stopped early: {error}");
+                    break;
+                }
+            };
             if rows == 0 {
                 continue;
             }
