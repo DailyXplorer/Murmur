@@ -1,5 +1,5 @@
 use anyhow::Result;
-use rusqlite::params;
+use rusqlite::{params, TransactionBehavior};
 
 use super::types::{
     track_db, track_from_db, ChunkRow, ChunkStatus, MeetingSpeaker, MeetingTurn, SpeakerAnalysis,
@@ -14,7 +14,9 @@ impl MeetingsStore {
     /// processed gets one: a deleted meeting's id goes to the next meeting.
     pub fn plan_chunks(&self, id: i64, track: Track, plan: &[ChunkPlan]) -> Result<()> {
         let mut conn = self.connection()?;
-        let tx = conn.transaction()?;
+        // SQLite does not wait for another writer once a transaction has
+        // read: taking the write lock first makes this one wait.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let unplanned: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND status = 'processing')
                  AND NOT EXISTS (SELECT 1 FROM meeting_chunks WHERE meeting_id = ?1 AND track = ?2)",
@@ -134,7 +136,9 @@ impl MeetingsStore {
         alignment_score: Option<f32>,
     ) -> Result<()> {
         let mut conn = self.connection()?;
-        let tx = conn.transaction()?;
+        // SQLite does not wait for another writer once a transaction has
+        // read: taking the write lock first makes this one wait.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let processing: bool = tx.query_row(
             "SELECT EXISTS (SELECT 1 FROM meetings WHERE id = ?1 AND status = 'processing')",
             params![id],
