@@ -9,6 +9,7 @@ import React, {
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { useTranslation } from "react-i18next";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { fold } from "@/lib/meetings/search";
 import { FloatingPanel } from "../ui/FloatingPanel";
 import { Input } from "../ui/Input";
 import {
@@ -60,12 +61,22 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
   }, [isMenuOpen]);
 
   const filtered = useMemo(() => {
-    const query = searchQuery.toLowerCase();
-    return options.filter(
+    const query = fold(searchQuery.trim());
+    const matches = options.filter(
       (option) =>
-        option.name.toLowerCase().includes(query) ||
-        option.label.toLowerCase().includes(query),
+        fold(option.name).includes(query) || fold(option.label).includes(query),
     );
+    // Enter takes the first match, so a language whose name starts with what
+    // was typed goes before one that has it further in ("danes" in Spanish:
+    // Danés, then Sundanés), and first of all one with the same accents
+    // ("gale" in Portuguese: Galego, then Galês).
+    const typed = searchQuery.trim().toLowerCase();
+    const rank = ({ name, label }: LanguageMenuOption) => {
+      if ([name, label].some((text) => text.toLowerCase().startsWith(typed)))
+        return 0;
+      return [name, label].some((text) => fold(text).startsWith(query)) ? 1 : 2;
+    };
+    return matches.sort((a, b) => rank(a) - rank(b));
   }, [searchQuery, options]);
   const initialTabStopValue =
     filtered.find((option) => option.value === selected)?.value ??
