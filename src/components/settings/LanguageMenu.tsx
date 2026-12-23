@@ -62,10 +62,20 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
 
   const filtered = useMemo(() => {
     const query = fold(searchQuery.trim());
-    return options.filter(
+    const matches = options.filter(
       (option) =>
         fold(option.name).includes(query) || fold(option.label).includes(query),
     );
+    // Enter takes the first match, so one spelled as typed goes before one
+    // that only matches without its accents ("lao": Laosiano, then Catalão).
+    const typed = searchQuery.trim().toLowerCase();
+    const asTyped = (option: LanguageMenuOption) =>
+      option.name.toLowerCase().includes(typed) ||
+      option.label.toLowerCase().includes(typed);
+    return [
+      ...matches.filter(asTyped),
+      ...matches.filter((option) => !asTyped(option)),
+    ];
   }, [searchQuery, options]);
   const initialTabStopValue =
     filtered.find((option) => option.value === selected)?.value ??

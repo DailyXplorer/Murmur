@@ -151,3 +151,19 @@ test("the language search ignores accents and case", async ({ page }) => {
     await expect(page.getByRole("option", { name })).toBeVisible();
   }
 });
+
+test("a language spelled as typed comes before one matched without accents", async ({
+  page,
+}) => {
+  await page.goto("/tests/fixtures/settings-pages.html?lang=pt");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Transcrição", exact: true })
+    .click();
+  await openByApp(page, "Personalizar…");
+  await kindLanguage(page, "coding").click();
+
+  // Enter takes the first one.
+  await page.getByPlaceholder("Buscar idiomas").fill("lao");
+  await expect(page.getByRole("option")).toHaveText([/^Laosiano/, /^Catalão/]);
+});
