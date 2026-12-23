@@ -392,10 +392,14 @@ fn toggle_meetings(mut settings: AppSettings, enabled: bool) -> Option<MeetingsT
 }
 
 /// Turning meetings off stops a meeting in progress (it is kept) and frees
-/// the shortcut's keys; turning them on claims them.
-#[tauri::command]
+/// the shortcut's keys; turning them on claims them. Off the main thread: the
+/// stop closes the devices and syncs the tracks, up to about a second.
+#[tauri::command(async)]
 #[specta::specta]
 pub fn change_meetings_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    // From the first look at the bindings to the last registration, so a
+    // rebind cannot land between the two.
+    let _registrations = crate::shortcut::hold_registrations();
     let Some(toggle) = toggle_meetings(get_settings(&app), enabled) else {
         return Ok(());
     };

@@ -226,7 +226,7 @@ pub struct BindingResponse {
 /// the old keys again. Only async commands take it, never the main thread.
 static REGISTRATIONS: Mutex<()> = Mutex::new(());
 
-fn hold_registrations() -> MutexGuard<'static, ()> {
+pub(crate) fn hold_registrations() -> MutexGuard<'static, ()> {
     REGISTRATIONS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
