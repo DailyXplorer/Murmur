@@ -130,3 +130,24 @@ test("a slow save does not take the focus back from where the user went", async 
 
   await expect(style).toBeFocused();
 });
+
+test("the language search ignores accents and case", async ({ page }) => {
+  await page.goto("/tests/fixtures/settings-pages.html?lang=fr");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Transcription", exact: true })
+    .click();
+  await openByApp(page, "Personnaliser…");
+  await kindLanguage(page, "coding").click();
+
+  for (const [typed, name] of [
+    ["francais", "Français"],
+    ["TCHEQUE", "Tchèque"],
+    ["Français ", "Français"],
+    // The English name still finds a language.
+    ["czech", "Tchèque"],
+  ]) {
+    await page.getByPlaceholder("Rechercher des langues").fill(typed);
+    await expect(page.getByRole("option", { name })).toBeVisible();
+  }
+});

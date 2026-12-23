@@ -9,6 +9,7 @@ import React, {
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { useTranslation } from "react-i18next";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { fold } from "@/lib/meetings/search";
 import { FloatingPanel } from "../ui/FloatingPanel";
 import { Input } from "../ui/Input";
 import {
@@ -60,11 +61,10 @@ export const LanguageMenu: React.FC<LanguageMenuProps> = ({
   }, [isMenuOpen]);
 
   const filtered = useMemo(() => {
-    const query = searchQuery.toLowerCase();
+    const query = fold(searchQuery.trim());
     return options.filter(
       (option) =>
-        option.name.toLowerCase().includes(query) ||
-        option.label.toLowerCase().includes(query),
+        fold(option.name).includes(query) || fold(option.label).includes(query),
     );
   }, [searchQuery, options]);
   const initialTabStopValue =
