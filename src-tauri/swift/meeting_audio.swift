@@ -394,10 +394,15 @@ private final class SystemTap: @unchecked Sendable {
         stopWatchingProcesses()
         stopDevice()
         destroyTap()
+        // Core Audio's server forgets its listeners when it restarts.
+        stopListeningForOutputChanges()
+        listenForOutputChanges()
         guard let own = createTap() else {
             if !tapMissing { NSLog("Murmur: cannot rebuild the meeting tap yet") }
             tapMissing = true
-            if downSince == nil { downSince = Date() }
+            // Without a call process there is nothing to miss.
+            let expected = select == nil || !included.isEmpty
+            if expected, downSince == nil { downSince = Date() }
             return
         }
         tapMissing = false
@@ -430,6 +435,9 @@ private final class SystemTap: @unchecked Sendable {
         } else {
             description.processes = Array(included)
             NSLog("Murmur: cannot update the call audio tap")
+            // The processes in `included` ended with the tap, so waiting for
+            // them to play (`rebuildIfStalled`) would never make a new one.
+            if tapEnded() { tapMissing = true }
         }
     }
 
@@ -466,10 +474,18 @@ private final class SystemTap: @unchecked Sendable {
         return true
     }
 
-    /// Mutes or unmutes the speakers while the tap keeps capturing.
+    /// Whether the tap is gone, as after Core Audio's server restarted.
+    private func tapEnded() -> Bool { tapFormat() == nil }
+
+    /// Mutes or unmutes the speakers while the tap keeps capturing. Without a
+    /// tap the sound plays, and the next tap is made as asked here.
     func setMuted(_ on: Bool) -> Int32 {
         control.sync { () -> Int32 in
-            guard !stopped, let description = tapDescription else { return 1 }
+            guard !stopped else { return 1 }
+            guard let description = tapDescription, !tapEnded() else {
+                muted = on
+                return ok
+            }
             // The description is the tap's own object: a refused change must
             // not stay in it, or the next update would apply it unseen.
             let previous = description.muteBehavior
@@ -511,12 +527,7 @@ private final class SystemTap: @unchecked Sendable {
             playbackWatch?.cancel()
             playbackWatch = nil
             if !othersPlayed { othersPlayed = otherProcessPlaysOutput(select == nil ? nil : included) }
-            if let listener = outputListener {
-                var address = defaultOutputAddress
-                AudioObjectRemovePropertyListenerBlock(
-                    AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
-                outputListener = nil
-            }
+            stopListeningForOutputChanges()
             stopWatchingProcesses()
             stopDevice()
             destroyTap()
@@ -548,8 +559,9 @@ private final class SystemTap: @unchecked Sendable {
             } else if self.awaitingPermission, audioCapturePermission() == permissionGranted {
                 NSLog("Murmur: System Audio Recording allowed, rebuilding the meeting tap")
                 self.rebuildTap()
+            } else {
+                self.rebuildIfStalled()
             }
-            self.rebuildIfStalled()
         }
         timer.resume()
         playbackWatch = timer
@@ -574,7 +586,6 @@ private final class SystemTap: @unchecked Sendable {
         stalledLooks += 1
         guard stalledLooks >= stallLimit else { return }
         NSLog("Murmur: the meeting tap went quiet, starting it again")
-        stalledLooks = 0
         stallLimit = min(stallLimit * 2, 60)
         rebuildTap()
     }
@@ -633,10 +644,11 @@ private final class SystemTap: @unchecked Sendable {
     /// Keeps `frameRate` at the rate `aggregate` runs at, which is the output
     /// device's and not the tap's: a Bluetooth headset drops from 48 kHz to 24
     /// or 16 when an app opens its microphone, before the meeting or during
-    /// it, while the tap's own format goes on saying 48. Frames named after
-    /// the tap would then play two or three times too fast, with silence
-    /// between them. The device keeps running through the change, so naming
-    /// the new rate is enough and no audio is lost.
+    /// it, while the tap's own format goes on saying the rate it started with
+    /// (always 48 on macOS 26). Frames named after the tap would then play two
+    /// or three times too fast, with silence between them. The device keeps
+    /// running through the change, so naming the new rate is enough and no
+    /// audio is lost.
     private func followRate(of aggregate: AudioObjectID, tapRate: Double) {
         let update = { [weak self] in
             guard let self else { return }
@@ -708,6 +720,14 @@ private final class SystemTap: @unchecked Sendable {
         }
     }
 
+    private func stopListeningForOutputChanges() {
+        guard let listener = outputListener else { return }
+        var address = defaultOutputAddress
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
+        outputListener = nil
+    }
+
     /// Starts the device, and while that fails (no default output yet, or
     /// one still starting up mid-switch) tries again, waiting twice as long
     /// each time up to 5 seconds, until it works or the tap stops. Runs on
@@ -717,6 +737,8 @@ private final class SystemTap: @unchecked Sendable {
         let status = startDevice()
         if status == ok {
             downSince = nil
+            // Looks at the device before say nothing of this one.
+            stalledLooks = 0
             return
         }
         if downSince == nil { downSince = Date() }

@@ -16,6 +16,8 @@
 // Run:   /tmp/tap-rate-probe [--from RATE] RATE...
 //        /tmp/tap-rate-probe --stall, then `sudo killall coreaudiod` once it
 //        says so: the tap must come back on its own.
+// `--calls` first records only the processes there are, as with call audio
+// only, instead of everything the Mac plays.
 
 import CoreAudio
 import Foundation
@@ -75,6 +77,8 @@ func measure(_ label: String) {
 
 let original = rate()
 var arguments = Array(CommandLine.arguments.dropFirst())
+let calls = arguments.first == "--calls"
+if calls { arguments.removeFirst() }
 if arguments.first == "--from", arguments.count > 1, let from = Double(arguments[1]) {
     setRate(from)
     arguments.removeFirst(2)
@@ -83,7 +87,7 @@ let status = murmurSystemTapStart(
     nil,
     { _, _, frames, rate in
         lock.lock(); heard[rate, default: 0] += Int(frames); lock.unlock()
-    }, nil)
+    }, calls ? { _, _ in true } : nil)
 guard status == 0 else {
     print("the tap did not start: \(status)")
     setRate(original)
@@ -93,7 +97,13 @@ Thread.sleep(forTimeInterval: 1)
 measure("start")
 if arguments.first == "--stall" {
     print("restart coreaudiod now")
-    Thread.sleep(forTimeInterval: 20)
+    var gap = false
+    for _ in 0..<40 {
+        lock.lock(); heard = [:]; lock.unlock()
+        Thread.sleep(forTimeInterval: 0.5)
+        lock.lock(); gap = gap || heard.isEmpty; lock.unlock()
+    }
+    if !gap { print("the audio never stopped, so nothing was tested"); wrong += 1 }
     measure("after the restart")
 }
 for next in arguments.compactMap(Double.init) {
