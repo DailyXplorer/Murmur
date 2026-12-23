@@ -151,10 +151,11 @@ export const HistorySettings: React.FC = () => {
   );
   const deletedDuringRequestIdsRef = useRef<Set<number>>(new Set());
   const [query, setQuery] = useState("");
-  const { state: search, updateHits } = useSearch(
-    query,
-    commands.searchHistory,
-  );
+  const {
+    state: search,
+    updateHits,
+    refresh: searchAgain,
+  } = useSearch(query, commands.searchHistory);
   const searching = search.status !== "idle";
 
   // Keep ref in sync for use in IntersectionObserver callback
@@ -406,8 +407,9 @@ export const HistorySettings: React.FC = () => {
         throw new Error(String(result.error));
       }
     } catch (error) {
-      // The entry comes back, and its row says that it was not deleted.
+      // The entry comes back, in the list and in a search still open.
       void loadPage();
+      searchAgain();
       throw error;
     }
   };

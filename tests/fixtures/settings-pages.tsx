@@ -37,6 +37,7 @@ import {
 import { MODEL_COMMANDS, MODELS } from "./settings-pages/models";
 import {
   IMPORT_RUNNING,
+  historyDeleteFails,
   importMode,
   language,
   meetingRecording,
@@ -314,6 +315,9 @@ mockIPC(
         entry.transcription_text,
       ];
       return { ...entry };
+    }
+    if (command === "delete_history_entry" && historyDeleteFails) {
+      return Promise.reject("database is locked");
     }
     if (command === "search_history") {
       const query = String((args as { query: string }).query);

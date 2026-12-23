@@ -6,9 +6,13 @@ const SHOTS = "test-results/shots";
 const entries = (page: Page) =>
   page.getByRole("button", { name: "Delete entry" });
 
-const openHistory = async (page: Page, theme: "light" | "dark" = "light") => {
+const openHistory = async (
+  page: Page,
+  theme: "light" | "dark" = "light",
+  query = "",
+) => {
   await page.emulateMedia({ colorScheme: theme });
-  await page.goto(`/tests/fixtures/settings-pages.html?theme=${theme}`);
+  await page.goto(`/tests/fixtures/settings-pages.html?theme=${theme}${query}`);
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "History", exact: true })
@@ -45,6 +49,21 @@ test("a search result keeps its star and delete", async ({ page }) => {
   await expect(entries(page)).toHaveCount(1);
   await expect(page.getByText("quarterly report is ready for")).toHaveCount(0);
   await expect(page.getByText("design review")).toBeVisible();
+});
+
+test("a search result that could not be deleted comes back", async ({
+  page,
+}) => {
+  await openHistory(page, "light", "&historyDelete=fail");
+  await searchField(page).fill("review");
+  await expect(entries(page)).toHaveCount(2);
+
+  await entries(page).first().click();
+  await expect(
+    page.getByText("Failed to delete entry. Please try again."),
+  ).toBeVisible();
+  await expect(entries(page)).toHaveCount(2);
+  await expect(page.getByText("quarterly report is ready for")).toBeVisible();
 });
 
 test("a search without results says so", async ({ page }) => {

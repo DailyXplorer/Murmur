@@ -1,5 +1,20 @@
 use super::*;
 
+fn delete_entries(
+    conn: &Connection,
+    recordings_dir: &std::path::Path,
+    entries: &[(i64, String)],
+) -> anyhow::Result<Vec<i64>> {
+    let mut deleted = Vec::new();
+    HistoryManager::delete_entries_and_files_with_conn(
+        conn,
+        recordings_dir,
+        entries,
+        &mut deleted,
+    )?;
+    Ok(deleted)
+}
+
 #[cfg(unix)]
 #[test]
 fn retention_with_symlinked_recordings_root_keeps_external_sentinel_and_removes_database_row() {
@@ -7,7 +22,7 @@ fn retention_with_symlinked_recordings_root_keeps_external_sentinel_and_removes_
     let conn = setup_conn();
     let id = insert_entry_with_file_name(&conn, "murmur-100.wav");
 
-    let deleted = HistoryManager::delete_entries_and_files_with_conn(
+    let deleted = delete_entries(
         &conn,
         &recordings_dir,
         &[(id, "murmur-100.wav".to_string())],
@@ -39,7 +54,7 @@ fn retention_of_invalid_recording_keeps_external_sentinel_and_removes_database_r
     let conn = setup_conn();
     let id = insert_entry_with_file_name(&conn, "../sentinel.wav");
 
-    let deleted = HistoryManager::delete_entries_and_files_with_conn(
+    let deleted = delete_entries(
         &conn,
         &recordings_dir,
         &[(id, "../sentinel.wav".to_string())],
@@ -62,7 +77,7 @@ fn retention_of_invalid_recording_keeps_external_sentinel_and_removes_database_r
 }
 
 #[test]
-fn retention_stopped_by_an_error_still_returns_the_rows_it_deleted() {
+fn retention_stopped_by_an_error_still_tells_which_rows_it_deleted() {
     let temp = tempfile::tempdir().expect("create temporary directory");
     let conn = setup_conn();
     let ids: Vec<i64> = (0..3)
@@ -76,15 +91,16 @@ fn retention_stopped_by_an_error_still_returns_the_rows_it_deleted() {
     .expect("create trigger");
     let entries: Vec<(i64, String)> = ids.iter().map(|id| (*id, String::new())).collect();
 
-    let deleted =
-        HistoryManager::delete_entries_and_files_with_conn(&conn, temp.path(), &entries).unwrap();
-    assert_eq!(deleted, vec![ids[0]]);
-
-    // Nothing deleted: the error is all there is to report.
-    assert!(
-        HistoryManager::delete_entries_and_files_with_conn(&conn, temp.path(), &entries[1..])
-            .is_err()
+    let mut deleted = Vec::new();
+    let result = HistoryManager::delete_entries_and_files_with_conn(
+        &conn,
+        temp.path(),
+        &entries,
+        &mut deleted,
     );
+
+    assert!(result.is_err());
+    assert_eq!(deleted, vec![ids[0]]);
 }
 
 #[test]
@@ -97,7 +113,7 @@ fn retention_deletes_valid_recording_and_database_row() {
     let conn = setup_conn();
     let id = insert_entry_with_file_name(&conn, "murmur-100.wav");
 
-    let deleted = HistoryManager::delete_entries_and_files_with_conn(
+    let deleted = delete_entries(
         &conn,
         &recordings_dir,
         &[(id, "murmur-100.wav".to_string())],
@@ -132,7 +148,7 @@ fn retention_keeps_an_entry_starred_after_it_was_selected() {
     )
     .expect("star history entry");
 
-    let deleted = HistoryManager::delete_entries_and_files_with_conn(
+    let deleted = delete_entries(
         &conn,
         &recordings_dir,
         &[(id, "murmur-100.wav".to_string())],
@@ -157,12 +173,7 @@ fn retention_delete_removes_dictations_from_search() {
     let old = dictate(&conn, 5, "Old budget notes.");
     let kept = dictate(&conn, 9, "New budget notes.");
 
-    let deleted = HistoryManager::delete_entries_and_files_with_conn(
-        &conn,
-        directory.path(),
-        &[(old, "a.wav".to_string())],
-    )
-    .unwrap();
+    let deleted = delete_entries(&conn, directory.path(), &[(old, "a.wav".to_string())]).unwrap();
 
     assert_eq!(deleted, [old]);
     assert_eq!(found(&conn, "budget"), [kept]);
