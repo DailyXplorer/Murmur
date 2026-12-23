@@ -49,14 +49,23 @@ pub(super) struct PausedMedia {
 #[derive(Debug, Clone)]
 enum ActiveMedia {
     Paused(PausedMedia),
-    LoweredVolume { previous: f32, applied: f32 },
+    LoweredVolume {
+        /// The output that was lowered, which may stop being the default one
+        /// before it is restored. `None` when it could not be named.
+        output: Option<String>,
+        previous: f32,
+        applied: f32,
+    },
 }
 
 pub(super) trait MediaBackend {
     fn pause_if_playing(&self) -> Option<PausedMedia>;
     fn resume(&self, paused: &PausedMedia);
-    fn read_volume(&self) -> Option<f32>;
-    fn set_volume(&self, volume: f32) -> bool;
+    /// The default output now, by the name the volume functions take. They act
+    /// on the default output when given none.
+    fn default_output(&self) -> Option<String>;
+    fn read_volume(&self, output: Option<&str>) -> Option<f32>;
+    fn set_volume(&self, output: Option<&str>, volume: f32) -> bool;
 }
 
 /// Computes the lowered volume for `previous`, or `None` when the output is
@@ -175,17 +184,25 @@ impl MediaState {
                 }
             }
             MediaBehavior::LowerVolume => {
-                let Some(previous) = backend.read_volume() else {
+                let output = backend.default_output();
+                let Some(previous) = backend.read_volume(output.as_deref()) else {
                     return;
                 };
                 let Some(applied) = lowered_volume(previous) else {
                     return;
                 };
-                if backend.set_volume(applied) {
+                if backend.set_volume(output.as_deref(), applied) {
                     debug!(
                         "Output volume lowered for dictation session {session} ({previous:.2} -> {applied:.2})"
                     );
-                    self.active = Some((session, ActiveMedia::LoweredVolume { previous, applied }));
+                    self.active = Some((
+                        session,
+                        ActiveMedia::LoweredVolume {
+                            output,
+                            previous,
+                            applied,
+                        },
+                    ));
                 }
             }
         }
@@ -215,10 +232,14 @@ fn restore_active(session: u64, active: ActiveMedia, backend: &impl MediaBackend
             backend.resume(&paused);
             debug!("Media pause released for dictation session {session}");
         }
-        ActiveMedia::LoweredVolume { previous, applied } => {
-            let current = backend.read_volume();
+        ActiveMedia::LoweredVolume {
+            output,
+            previous,
+            applied,
+        } => {
+            let current = backend.read_volume(output.as_deref());
             if should_restore_volume(current, applied) {
-                let _ = backend.set_volume(previous);
+                let _ = backend.set_volume(output.as_deref(), previous);
                 debug!("Output volume restored for dictation session {session} (to {previous:.2})");
             } else {
                 debug!(
@@ -245,11 +266,15 @@ impl MediaBackend for WindowsNoopMedia {
 
     fn resume(&self, _paused: &PausedMedia) {}
 
-    fn read_volume(&self) -> Option<f32> {
+    fn default_output(&self) -> Option<String> {
         None
     }
 
-    fn set_volume(&self, _volume: f32) -> bool {
+    fn read_volume(&self, _output: Option<&str>) -> Option<f32> {
+        None
+    }
+
+    fn set_volume(&self, _output: Option<&str>, _volume: f32) -> bool {
         false
     }
 }

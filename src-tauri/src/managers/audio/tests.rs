@@ -56,6 +56,14 @@ fn only_headphones_are_spared_the_mute() {
     assert!(mutes(OutputRoute::of(None)));
 }
 
+fn fake_mute(system: &RefCell<Vec<String>>, was_muted: bool) -> MutedOutput {
+    system.borrow_mut().push("mute".into());
+    MutedOutput {
+        output: None,
+        prev_muted: Some(was_muted),
+    }
+}
+
 #[test]
 fn a_readiness_thread_cannot_mute_after_cancel_released_the_mute() {
     let system = RefCell::new(Vec::new());
@@ -63,15 +71,15 @@ fn a_readiness_thread_cannot_mute_after_cancel_released_the_mute() {
 
     // Cancel invalidated readiness and released before the readiness
     // thread reached its mute step.
-    mute.release(|prev| system.borrow_mut().push(format!("restore {prev:?}")));
-    mute.engage(
-        false,
-        || Some(false),
-        || system.borrow_mut().push("mute".into()),
-    );
+    mute.release(|muted| {
+        system
+            .borrow_mut()
+            .push(format!("restore {:?}", muted.prev_muted))
+    });
+    mute.engage(false, || fake_mute(&system, false));
 
     assert!(system.borrow().is_empty());
-    assert!(!mute.did_mute);
+    assert!(mute.muted.is_none());
 }
 
 #[test]
@@ -79,18 +87,14 @@ fn no_recording_can_mute_once_quitting_released_the_mute() {
     let system = RefCell::new(Vec::new());
     let mut mute = MuteState::default();
 
-    mute.engage(
-        true,
-        || Some(false),
-        || system.borrow_mut().push("mute".to_string()),
-    );
-    mute.release_for_good(|prev| system.borrow_mut().push(format!("restore {prev:?}")));
+    mute.engage(true, || fake_mute(&system, false));
+    mute.release_for_good(|muted| {
+        system
+            .borrow_mut()
+            .push(format!("restore {:?}", muted.prev_muted))
+    });
     // A dictation started while quitting has a current generation.
-    mute.engage(
-        true,
-        || Some(false),
-        || system.borrow_mut().push("mute".to_string()),
-    );
+    mute.engage(true, || fake_mute(&system, false));
 
     assert_eq!(*system.borrow(), ["mute", "restore Some(false)"]);
 }
@@ -100,18 +104,18 @@ fn release_restores_the_state_captured_by_the_first_engage() {
     let system = RefCell::new(Vec::new());
     let mut mute = MuteState::default();
 
-    mute.engage(
-        true,
-        || Some(false),
-        || system.borrow_mut().push("mute".to_string()),
-    );
-    mute.engage(
-        true,
-        || Some(true),
-        || system.borrow_mut().push("mute".to_string()),
-    );
-    mute.release(|prev| system.borrow_mut().push(format!("restore {prev:?}")));
-    mute.release(|prev| system.borrow_mut().push(format!("restore {prev:?}")));
+    mute.engage(true, || fake_mute(&system, false));
+    mute.engage(true, || fake_mute(&system, true));
+    mute.release(|muted| {
+        system
+            .borrow_mut()
+            .push(format!("restore {:?}", muted.prev_muted))
+    });
+    mute.release(|muted| {
+        system
+            .borrow_mut()
+            .push(format!("restore {:?}", muted.prev_muted))
+    });
 
     assert_eq!(*system.borrow(), ["mute", "restore Some(false)"]);
 }
