@@ -39,7 +39,8 @@ separate Codex app.
   Mac that cannot run the local model needs it to finish setup.
 - Accessibility permission for global shortcuts and text insertion
 - For local transcription: macOS 15 or later on Apple silicon, or an Intel
-  Mac, and a one-time download of about 500 MB (740 MB on Intel)
+  Mac, and a one-time download of about 760 MB (530 MB on an Intel Mac with
+  macOS 14 or later, 740 MB on an older one)
 - For meetings with system audio: macOS 14.4 or later on Apple silicon, and
   the System Audio Recording permission
 - Network access for cloud transcription and AI cleanup
@@ -48,7 +49,7 @@ separate Codex app.
 
 - Windows 10 or 11, x64
 - A working microphone
-- For local transcription: a one-time download of about 740 MB, kept in
+- For local transcription: a one-time download of about 560 MB, kept in
   `%LOCALAPPDATA%\com.dailyxplorer.murmur` so it never syncs with a roaming
   profile (see [Where Murmur keeps its files on Windows](#where-murmur-keeps-its-files-on-windows))
 - A ChatGPT account, signed in from Murmur, for cloud transcription and AI
@@ -459,7 +460,7 @@ of the way.
 | `%APPDATA%\com.dailyxplorer.murmur` (Roaming)    | `settings_store.json`, `history.db`, `meetings.db`, `insights.db`: small files |
 | `%LOCALAPPDATA%\com.dailyxplorer.murmur` (Local) | `models`, `meetings` (the audio) and `recordings`: the heavy folders           |
 
-Roaming profiles sync to a server at sign-in and sign-out, so the 740 MB model
+Roaming profiles sync to a server at sign-in and sign-out, so the 560 MB model
 and your meeting audio live in Local app data, which never syncs. Earlier
 versions kept all of it in Roaming: the first launch of this version moves the
 three folders. On one drive the move is a rename and takes no time; across
