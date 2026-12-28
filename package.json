@@ -41,8 +41,8 @@
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
-    "@astryxdesign/core": "0.7.30",
-    "@astryxdesign/theme-neutral": "0.7.30",
+    "@astryxdesign/core": "0.7.36",
+    "@astryxdesign/theme-neutral": "0.7.36",
     "@fontsource-variable/hubot-sans": "^5.3.1",
     "@fontsource-variable/libre-franklin": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
@@ -53,26 +53,26 @@
     "@tauri-apps/plugin-os": "~2.3.2",
     "@tauri-apps/plugin-updater": "~2.14.1",
     "html-to-image": "^1.11.13",
-    "i18next": "^27.2.15",
+    "i18next": "^27.2.17",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.4",
+    "react-i18next": "^18.0.5",
     "react-markdown": "^10.1.0",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",
     "tauri-plugin-macos-permissions-api": "2.3.0",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.7.30",
+    "@astryxdesign/cli": "0.7.36",
     "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/eslint-plugin": "8.76.0",
-    "@typescript-eslint/parser": "^8.76.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@typescript-eslint/eslint-plugin": "8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "eslint": "^10.17.0",
     "eslint-plugin-i18next": "6.1.5",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -80,7 +80,7 @@
     "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "typescript": "~5.9.3",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "overrides": {
     "@babel/core": "7.29.7",
