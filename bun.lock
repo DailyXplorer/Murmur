@@ -7,7 +7,7 @@
       "dependencies": {
         "@astryxdesign/core": "0.7.30",
         "@astryxdesign/theme-neutral": "0.7.30",
-        "@fontsource-variable/hubot-sans": "^5.3.1",
+        "@fontsource-variable/hubot-sans": "^6.0.0",
         "@fontsource-variable/libre-franklin": "^5.3.1",
         "@phosphor-icons/react": "^2.1.10",
         "@stylexjs/stylex": "^0.19.2",
@@ -160,7 +160,7 @@
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.7.3", "", { "dependencies": { "@eslint/core": "^1.2.1", "levn": "^0.4.1" } }, "sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q=="],
 
-    "@fontsource-variable/hubot-sans": ["@fontsource-variable/hubot-sans@5.3.1", "", {}, "sha512-YXrUUXankdrS6Ggq5TbBtOGALIBrScgJEEnTQ8IvSjJytpkhucO3AGzYg2nax/1UKaVYDtOmCGT6Ub8DaqN3Yg=="],
+    "@fontsource-variable/hubot-sans": ["@fontsource-variable/hubot-sans@6.0.0", "", {}, "sha512-7fJEmehKKtjDc4qmF9Y+wSjKUXAMMF3EchjAjwt/m4tdeFNAT1ENAiAVlLvSkbKmsfRo0IfAvZfa/YR8qlu/Gw=="],
 
     "@fontsource-variable/libre-franklin": ["@fontsource-variable/libre-franklin@5.3.1", "", {}, "sha512-pjWTrc/QID+z7QxHO8mwSiOnRJyu1fPNm85fOQjbtOQjPRl5keeoHryOqu5zeeUx8pf45FfaImVsBzJNgvAQJg=="],
 
