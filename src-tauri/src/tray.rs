@@ -1,10 +1,9 @@
-use crate::accent;
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::recently_cancelled::{self, RecentlyCancelled};
 use crate::settings;
 use crate::tray_i18n::get_tray_translations;
 use crate::updates;
-use log::{debug, error, info, warn};
+use log::{error, info, warn};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIcon;
@@ -21,7 +20,7 @@ pub enum TrayIconState {
 /// Shown for `recently_cancelled::KEEP_FOR` after a cancel, while idle.
 pub const RESTORE_CANCELLED_ITEM_ID: &str = "restore_cancelled";
 
-/// Tauri managed state holding the last icon state set via `change_tray_icon`.
+/// Tauri managed state holding the last state set via `set_tray_state`.
 pub struct CurrentTrayIconState(pub Mutex<TrayIconState>);
 
 impl CurrentTrayIconState {
@@ -38,39 +37,12 @@ impl CurrentTrayIconState {
     }
 }
 
-pub fn change_tray_icon(app: &AppHandle, icon: TrayIconState) {
-    let tray = app.state::<TrayIcon>();
-
-    app.state::<CurrentTrayIconState>().set(icon);
-
-    let icon_started = std::time::Instant::now();
-    match accent::tray_icon() {
-        Ok(image) => {
-            if let Err(error) =
-                tray.set_icon_with_as_template(Some(image), accent::TRAY_ICON_IS_TEMPLATE)
-            {
-                error!("Failed to update tray icon: {error}");
-            }
-        }
-        Err(error) => error!("Failed to build tray icon: {error}"),
-    }
-    let icon_elapsed = icon_started.elapsed();
-
-    let menu_started = std::time::Instant::now();
+/// Rebuilds the menu for `state`. The icon is the same in every state, theme
+/// and accent, so it is set once, when the tray is built: setting it waits for
+/// the main thread, which the start of a recording must not.
+pub fn set_tray_state(app: &AppHandle, state: TrayIconState) {
+    app.state::<CurrentTrayIconState>().set(state);
     update_tray_menu(app, None);
-    debug!(
-        "tray icon change ({:?}): set_icon={:?} menu={:?}",
-        icon,
-        icon_elapsed,
-        menu_started.elapsed()
-    );
-}
-
-/// Re-applies the last known tray state, for when only the theme changed and
-/// the state itself (idle/recording/transcribing) should be preserved.
-pub fn refresh_tray_icon(app: &AppHandle) {
-    let icon = app.state::<CurrentTrayIconState>().get();
-    change_tray_icon(app, icon);
 }
 
 pub fn tray_tooltip() -> String {

@@ -3,7 +3,7 @@ use crate::audio_toolkit::audio::ReleaseTailRequest;
 use crate::audio_toolkit::release_tail::{self, TailConfig};
 use crate::audio_toolkit::{Capture, FrameTap};
 use crate::settings::{get_settings, update_settings};
-use log::{debug, error};
+use log::{debug, error, warn};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -285,7 +285,7 @@ impl AudioRecordingManager {
                         Capture::default()
                     };
 
-                self.settle_idle();
+                self.settle_idle_in_background();
 
                 // A cancelled stop still returns what it captured: the
                 // pipeline's cancel check keeps it for Restore.
@@ -311,6 +311,21 @@ impl AudioRecordingManager {
                 }
             },
         );
+    }
+
+    /// `settle_idle` on a thread of its own: the system takes tens of
+    /// milliseconds to close a microphone, more over Bluetooth, and the
+    /// dictation that just ended has its samples. The state stays `Stopping`
+    /// until then, so a new press waits for it.
+    fn settle_idle_in_background(&self) {
+        let manager = self.clone();
+        let spawned = std::thread::Builder::new()
+            .name("mic-close".into())
+            .spawn(move || manager.settle_idle());
+        if let Err(spawn_error) = spawned {
+            warn!("Cannot close the microphone in the background: {spawn_error}");
+            self.settle_idle();
+        }
     }
 
     /// The tail of a release: the debug buffer is its minimum, and the stop

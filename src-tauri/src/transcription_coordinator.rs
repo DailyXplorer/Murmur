@@ -603,7 +603,7 @@ impl Worker {
                 if is_current_processing(&self.stage, id) {
                     self.stage = Stage::Idle;
                     crate::shortcut::unregister_cancel_shortcut(&self.app);
-                    crate::tray::change_tray_icon(&self.app, crate::tray::TrayIconState::Idle);
+                    crate::tray::set_tray_state(&self.app, crate::tray::TrayIconState::Idle);
                     crate::utils::hide_recording_overlay(&self.app);
                     if self.shutdown_drain.is_closing() {
                         self.shutdown_drain.finish();

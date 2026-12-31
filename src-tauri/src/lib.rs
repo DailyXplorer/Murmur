@@ -775,7 +775,6 @@ pub fn run(cli_args: CliArgs) {
             }
             tauri::WindowEvent::ThemeChanged(theme) => {
                 log::info!("Theme changed to: {:?}", theme);
-                utils::refresh_tray_icon(window.app_handle());
             }
             _ => {}
         })

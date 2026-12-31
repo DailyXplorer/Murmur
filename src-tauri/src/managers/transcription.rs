@@ -507,6 +507,20 @@ impl TranscriptionManager {
     /// dictation will use it (the cloud engine, or Codex cleanup), so the
     /// handshake overlaps the speaking time. Sends no audio and no text.
     pub fn warm_cloud_connection(&self) {
+        if self.will_use_cloud() {
+            crate::http::warm_up(crate::codex_transcribe::TRANSCRIBE_URL);
+        }
+    }
+
+    /// At the end of a recording: opens that connection again if it was so
+    /// long that the connection closed, while the release tail is recorded.
+    pub fn reopen_cloud_connection(&self) {
+        if self.will_use_cloud() {
+            crate::http::reopen(crate::codex_transcribe::TRANSCRIBE_URL);
+        }
+    }
+
+    fn will_use_cloud(&self) -> bool {
         let settings = get_settings(&self.app_handle);
         let route = engine::route(settings.transcription_engine, self.conditions(&settings));
         let transcribes = matches!(
@@ -516,9 +530,7 @@ impl TranscriptionManager {
                 ..
             })
         );
-        if transcribes || (settings.ai_cleanup_enabled && crate::cleanup::available()) {
-            crate::http::warm_up(crate::codex_transcribe::TRANSCRIBE_URL);
-        }
+        transcribes || (settings.ai_cleanup_enabled && crate::cleanup::available())
     }
 
     /// Keeps CLI calls synchronous and independent of desktop cancellation.

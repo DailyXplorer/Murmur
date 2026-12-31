@@ -9,7 +9,7 @@ use crate::recently_cancelled::{self, Kept};
 use crate::settings::{get_settings, OverlayStyle};
 use crate::shortcut;
 use crate::transcription_error::{FailureKind, TranscriptionError};
-use crate::tray::{change_tray_icon, TrayIconState};
+use crate::tray::{set_tray_state, TrayIconState};
 use crate::user_alert::{self, Alert};
 use crate::utils::{self, show_mic_lost_notice, show_recording_overlay, show_transcribing_overlay};
 use crate::{ProcessingOperation, TranscriptionCoordinator};
@@ -275,10 +275,6 @@ impl ShortcutAction for TranscribeAction {
         let kickoff_elapsed = kickoff_started.elapsed();
 
         let binding_id = binding_id.to_string();
-        let tray_started = Instant::now();
-        change_tray_icon(app, TrayIconState::Recording);
-        let tray_elapsed = tray_started.elapsed();
-
         let plan_started = Instant::now();
         let settings = get_settings(app);
         let is_always_on = settings.always_on_microphone;
@@ -289,14 +285,15 @@ impl ShortcutAction for TranscribeAction {
             OverlayStyle::Minimal => show_recording_overlay(app),
             OverlayStyle::None => {}
         }
+        let overlay_elapsed = overlay_started.elapsed();
+        // After the overlay: both are built on the main thread, in this order,
+        // and the user waits for the overlay.
+        set_tray_state(app, TrayIconState::Recording);
         // Everything above runs before capture can begin, so each span here is
         // added keypress->capture latency.
         debug!(
-            "start-path pre-recording steps: recorder_kickoff={:?} tray={:?} settings+stream_plan={:?} overlay={:?}",
-            kickoff_elapsed,
-            tray_elapsed,
-            plan_elapsed,
-            overlay_started.elapsed()
+            "start-path pre-recording steps: recorder_kickoff={:?} settings+stream_plan={:?} overlay={:?}",
+            kickoff_elapsed, plan_elapsed, overlay_elapsed
         );
         debug!("Microphone mode - always_on: {}", is_always_on);
 
@@ -384,7 +381,7 @@ impl ShortcutAction for TranscribeAction {
             // Starting failed (for example due to blocked microphone permissions).
             // Revert UI state so we don't stay stuck in the recording overlay.
             utils::hide_recording_overlay(app);
-            change_tray_icon(app, TrayIconState::Idle);
+            set_tray_state(app, TrayIconState::Idle);
             if let Some(err) = recording_error {
                 let microphone_denied = is_microphone_access_denied(&err);
                 let error_type = if microphone_denied {
@@ -433,8 +430,8 @@ impl ShortcutAction for TranscribeAction {
         let stop_time = Instant::now();
         debug!("TranscribeAction::stop called for binding: {}", binding_id);
 
-        change_tray_icon(app, TrayIconState::Transcribing);
         show_transcribing_overlay(app);
+        set_tray_state(app, TrayIconState::Transcribing);
 
         // Unmute before playing audio feedback so the stop sound is audible
         let audio = app.state::<Arc<AudioRecordingManager>>();
@@ -481,8 +478,8 @@ pub(crate) fn restore(app: &AppHandle, operation: ProcessingOperation, kept: Kep
         .state::<Arc<TranscriptionManager>>()
         .local_can_boost(&settings);
     crate::window_names::capture(context_reads(&settings, mode, local_boosts));
-    change_tray_icon(app, TrayIconState::Transcribing);
     show_transcribing_overlay(app);
+    set_tray_state(app, TrayIconState::Transcribing);
     shortcut::register_cancel_shortcut(app);
     TranscribeAction::run_pipeline(app, operation, Input::Restored(kept), None);
 }
@@ -513,8 +510,6 @@ impl TranscribeAction {
             debug!("Starting async transcription task");
 
             let stop_recording_time = Instant::now();
-            let window = crate::window_names::collect();
-            let language = language_for(&get_settings(&ah), window.kind).map(str::to_string);
             let mode = match &input {
                 Input::Recording { binding_id } => processing_mode_for(binding_id),
                 Input::Restored(kept) => {
@@ -529,7 +524,14 @@ impl TranscribeAction {
             let mut live = crate::managers::transcription::Listeners::default();
             let captured = match input {
                 Input::Recording { binding_id } => {
-                    let capture = rm.stop_recording(&binding_id, cancel_generation);
+                    let reopening = Arc::clone(&tm);
+                    tauri::async_runtime::spawn_blocking(move || {
+                        reopening.reopen_cloud_connection()
+                    });
+                    // Waits for the release tail.
+                    let capture = crate::runtime::blocking(|| {
+                        rm.stop_recording(&binding_id, cancel_generation)
+                    });
                     // Taken after the stop: a cancel during the release tail
                     // still finds the stream parked and closes it.
                     live.cloud = crate::codex_stream::take();
@@ -567,6 +569,12 @@ impl TranscribeAction {
                         show_mic_lost_notice(&ah, &operation);
                     }
                 } else {
+                    // After the stop, which must not wait for a window still
+                    // being read, and never for a cancelled dictation: the
+                    // next one may be reading its own window by now.
+                    let window = crate::window_names::collect();
+                    let language =
+                        language_for(&get_settings(&ah), window.kind).map(str::to_string);
                     let (samples, captured) = pad_short_capture(samples);
                     // Save WAV concurrently with transcription
                     let sample_count = samples.len();
