@@ -3,7 +3,10 @@ import ReactDOM from "react-dom/client";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import type { AppSettings } from "../../src/bindings";
-import { useTextSearch } from "../../src/components/meetings/TabHeaderBar";
+import {
+  MarkedText,
+  useTextSearch,
+} from "../../src/components/meetings/TabHeaderBar";
 import { LanguageSelector } from "../../src/components/settings/LanguageSelector";
 import { Button } from "../../src/components/ui/Button";
 import { IconButton } from "../../src/components/ui/IconButton";
@@ -27,7 +30,11 @@ const SearchMatches: React.FC = () => {
     open();
     setQuery("plan");
   }, [open, setQuery]);
-  return <p data-testid="search">{search.highlight(SEARCHED[0], 0)}</p>;
+  return (
+    <p data-testid="search">
+      <MarkedText text={SEARCHED[0]} {...search.marksOf(0)} />
+    </p>
+  );
 };
 
 /** Every accent-coloured text and focus ring that sits on the page. */
