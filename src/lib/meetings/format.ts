@@ -1,11 +1,18 @@
+import { perLocale } from "@/utils/perLocale";
+
+const meetingDate = perLocale(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+);
+
 export const formatMeetingDate = (milliseconds: number, locale: string) =>
-  new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(milliseconds));
+  meetingDate(locale).format(new Date(milliseconds));
 
 /** "04:07" under an hour, "1:02:09" from one hour on. */
 export const formatDuration = (milliseconds: number): string => {

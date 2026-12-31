@@ -5,6 +5,7 @@ import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import { UserGearIcon } from "@phosphor-icons/react/dist/csr/UserGear";
 import { WarningIcon } from "@phosphor-icons/react/dist/csr/Warning";
 import { type MeetingDetail } from "@/bindings";
+import { useProgressiveCount } from "@/hooks/useProgressiveCount";
 import { formatDuration } from "@/lib/meetings/format";
 import { speakerColor } from "@/lib/meetings/speakerColors";
 import { Button } from "../ui/Button";
@@ -76,7 +77,7 @@ const Turn = memo<
       <p
         ref={chapterRef}
         tabIndex={chapterRef ? -1 : undefined}
-        className="focus-visible:ring-2 focus-visible:ring-accent-text mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]"
+        className="focus-visible:ring-2 focus-visible:ring-accent-text mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed"
       >
         <MarkedText text={text} {...marks} />
       </p>
@@ -105,9 +106,22 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
     "transcript",
   );
 
+  // Once for each speaker, not for each of their turns: translating the label
+  // takes longer than drawing the turn.
   const speakers = useMemo(
-    () => new Map(meeting.speakers.map((speaker) => [speaker.key, speaker])),
-    [meeting.speakers],
+    () =>
+      new Map(
+        meeting.speakers.map((speaker) => [
+          speaker.key,
+          {
+            ...speaker,
+            renameLabel: t("meetings.transcript.renameSpeaker", {
+              name: speaker.name,
+            }),
+          },
+        ]),
+      ),
+    [meeting.speakers, t],
   );
   const speaking = useMemo(
     () =>
@@ -126,6 +140,11 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
     [meeting.turns],
   );
   const search = useTextSearch(texts, initialSearch);
+  const drawn = useProgressiveCount(meeting.turns.length, {
+    whole: chapter != null || search.searching,
+    first: 40,
+    step: 120,
+  });
 
   const hasText = meeting.turns.some(
     (turn) => turn.speaker_key !== PLACEHOLDER_SPEAKER,
@@ -176,7 +195,7 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
           className="space-y-1.5"
           aria-label={t("meetings.view.tabs.transcript")}
         >
-          {meeting.turns.map((turn, index) => {
+          {meeting.turns.slice(0, drawn).map((turn, index) => {
             if (turn.speaker_key === PLACEHOLDER_SPEAKER) {
               return (
                 <li
@@ -214,7 +233,8 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
                 name={showName ? name : null}
                 renameLabel={
                   showName
-                    ? t("meetings.transcript.renameSpeaker", { name })
+                    ? (speaker?.renameLabel ??
+                      t("meetings.transcript.renameSpeaker", { name }))
                     : undefined
                 }
                 colorIndex={speaker?.color_index ?? 0}

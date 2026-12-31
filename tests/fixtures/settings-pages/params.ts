@@ -75,6 +75,10 @@ export const slowLanguageSave = params.get("languageSave") === "slow";
 export const cardShown = params.get("card") === "1";
 /** `history=fallback`: entries transcribed by the engine not chosen. */
 export const historyFallback = params.get("history") === "fallback";
+/** `historyEntries=120`: that many dictations, numbered from the newest. */
+export const historyEntries = Number(params.get("historyEntries") ?? 0);
+/** `turns=900`: a transcript that long, each turn numbered. */
+export const transcriptTurns = Number(params.get("turns") ?? 0);
 /** `historyDelete=fail`: the backend cannot delete an entry. */
 export const historyDeleteFails = params.get("historyDelete") === "fail";
 /** `history=raw`: includes an entry dictated with the raw shortcut. */

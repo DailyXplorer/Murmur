@@ -1,6 +1,7 @@
 import React, { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { type LiveEntry } from "@/bindings";
+import { useProgressiveCount } from "@/hooks/useProgressiveCount";
 import { speakerColor } from "@/lib/meetings/speakerColors";
 
 export const LIVE_LABEL_KEYS = {
@@ -35,12 +36,17 @@ export const LiveEntries: React.FC<{
   muted?: boolean;
 }> = ({ entries, muted = false }) => {
   const { t } = useTranslation();
+  const drawn = useProgressiveCount(entries.length, {
+    whole: false,
+    first: 40,
+    step: 120,
+  });
   return (
     <ol
       className={`space-y-1.5 ${muted ? "text-mid-gray" : ""}`}
       aria-label={t("meetings.live.title")}
     >
-      {entries.map((entry, index) => {
+      {entries.slice(0, drawn).map((entry, index) => {
         const key = `${entry.source}:${entry.start_ms}:${entry.end_ms}:${entry.kind}:${entry.text}`;
         if (entry.kind === "gap") {
           return (

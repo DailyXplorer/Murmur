@@ -15,6 +15,8 @@ import {
   type HistoryUpdatePayload,
 } from "@/bindings";
 import { formatDateTime } from "@/utils/dateFormat";
+import { useNearViewport } from "../../../hooks/useNearViewport";
+import { useProgressiveCount } from "../../../hooks/useProgressiveCount";
 import { useSearch } from "../../../hooks/useSearch";
 import { Highlighted, SearchField } from "../../shared";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
@@ -31,6 +33,12 @@ import { HistoryVersions } from "./HistoryVersions";
 import { RetranscribeMenu } from "./RetranscribeMenu";
 
 const PAGE_SIZE = 30;
+/** The rows a tall window can show at once, drawn whole from the first frame. */
+const FIRST_SCREEN = 8;
+/** The rows that keep their controls, drawn a few at a time once the page is
+ * open. Those of a longer list have them near the screen only. */
+const KEPT_CONTROLS = 60;
+const CONTROLS_STEP = 4;
 
 interface PendingHistoryEntry {
   entry: HistoryEntry;
@@ -441,15 +449,21 @@ export const HistorySettings: React.FC = () => {
     }
   };
 
+  const listed = "hits" in search ? search.hits : entries;
+  const keptControls = useProgressiveCount(
+    Math.min(listed.length, KEPT_CONTROLS),
+    { whole: false, first: FIRST_SCREEN, step: CONTROLS_STEP },
+  );
   const rows = (
     shown: { entry: HistoryEntry; ranges?: [number, number][] }[],
   ) => (
     <AudioPlayerGroup>
       <div className="divide-y divide-[var(--settings-divider)]">
-        {shown.map(({ entry, ranges }) => (
+        {shown.map(({ entry, ranges }, index) => (
           <HistoryEntryComponent
             key={entry.id}
             entry={entry}
+            keepsControls={index < keptControls}
             highlight={ranges}
             toggleSaved={toggleSaved}
             deleteAudio={deleteAudioEntry}
@@ -555,6 +569,8 @@ interface HistoryEntryProps {
   entry: HistoryEntry;
   /** Search matches to mark in the transcription. */
   highlight?: [number, number][];
+  /** Draws the buttons and the player wherever the row is. */
+  keepsControls: boolean;
   toggleSaved: (id: number) => Promise<void>;
   deleteAudio: (id: number) => Promise<void>;
   /** `language` is for this run only: "auto", a code, or null for the setting. */
@@ -574,12 +590,26 @@ const NO_SPEECH_ERROR = "Recording contains no speech";
 const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
   entry,
   highlight,
+  keepsControls,
   toggleSaved,
   deleteAudio,
   retryTranscription,
   restoreVersion,
 }) {
   const { t, i18n } = useTranslation();
+  // The buttons and the player are most of a row's elements, and hundreds of
+  // them made the page slow to open and to scroll: far down a long list, a row
+  // keeps their place and draws them when it comes near the screen. A row the
+  // user clicked in keeps them: a menu may be open or a recording playing.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const usedRef = useRef(false);
+  const mayLeave = useCallback(
+    () =>
+      !usedRef.current &&
+      rowRef.current?.contains(document.activeElement) !== true,
+    [],
+  );
+  const showControls = useNearViewport(rowRef, keepsControls, mayLeave);
   const [showCopied, setShowCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -659,8 +689,16 @@ const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
   );
 
   return (
-    <div className="flex flex-col gap-3 py-3.5">
-      <div className="flex justify-between items-center">
+    <div
+      ref={rowRef}
+      className="flex flex-col gap-3 py-3.5"
+      onClickCapture={() => {
+        usedRef.current = true;
+      }}
+    >
+      {/* As tall as the buttons and the player, so that a row keeps its height
+          when they come and go. */}
+      <div className="flex min-h-[28px] justify-between items-center">
         <p className="min-w-0 truncate text-xs font-medium text-mid-gray">
           {formattedDate}
           {hasTranscription && (
@@ -669,61 +707,63 @@ const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
             </span>
           )}
         </p>
-        <IconToolbar>
-          <IconButton
-            onClick={handleCopyText}
-            disabled={!hasTranscription || retrying}
-            label={t("settings.history.copyToClipboard")}
-          >
-            {showCopied ? (
-              <CheckIcon size={15} aria-hidden="true" />
-            ) : (
-              <CopyIcon size={15} aria-hidden="true" />
-            )}
-          </IconButton>
-          <IconButton
-            onClick={() => void toggleSaved(entry.id)}
-            disabled={retrying}
-            active={entry.saved}
-            label={
-              entry.saved
-                ? t("settings.history.unsave")
-                : t("settings.history.save")
-            }
-          >
-            <StarIcon
-              size={15}
-              weight={entry.saved ? "fill" : "light"}
-              aria-hidden="true"
-            />
-          </IconButton>
-          <IconButton
-            onClick={() => void handleRetranscribe()}
-            disabled={retrying || !hasRecording}
-            label={t("settings.history.retranscribe")}
-          >
-            <ArrowCounterClockwiseIcon
-              size={15}
-              aria-hidden="true"
-              style={
-                retrying
-                  ? { animation: "spin 1s linear infinite reverse" }
-                  : undefined
+        {showControls && (
+          <IconToolbar>
+            <IconButton
+              onClick={handleCopyText}
+              disabled={!hasTranscription || retrying}
+              label={t("settings.history.copyToClipboard")}
+            >
+              {showCopied ? (
+                <CheckIcon size={15} aria-hidden="true" />
+              ) : (
+                <CopyIcon size={15} aria-hidden="true" />
+              )}
+            </IconButton>
+            <IconButton
+              onClick={() => void toggleSaved(entry.id)}
+              disabled={retrying}
+              active={entry.saved}
+              label={
+                entry.saved
+                  ? t("settings.history.unsave")
+                  : t("settings.history.save")
               }
+            >
+              <StarIcon
+                size={15}
+                weight={entry.saved ? "fill" : "light"}
+                aria-hidden="true"
+              />
+            </IconButton>
+            <IconButton
+              onClick={() => void handleRetranscribe()}
+              disabled={retrying || !hasRecording}
+              label={t("settings.history.retranscribe")}
+            >
+              <ArrowCounterClockwiseIcon
+                size={15}
+                aria-hidden="true"
+                style={
+                  retrying
+                    ? { animation: "spin 1s linear infinite reverse" }
+                    : undefined
+                }
+              />
+            </IconButton>
+            <RetranscribeMenu
+              disabled={retrying || !hasRecording}
+              onPick={(language) => void handleRetranscribe(language)}
             />
-          </IconButton>
-          <RetranscribeMenu
-            disabled={retrying || !hasRecording}
-            onPick={(language) => void handleRetranscribe(language)}
-          />
-          <IconButton
-            onClick={handleDeleteEntry}
-            disabled={retrying}
-            label={t("settings.history.delete")}
-          >
-            <TrashIcon size={15} aria-hidden="true" />
-          </IconButton>
-        </IconToolbar>
+            <IconButton
+              onClick={handleDeleteEntry}
+              disabled={retrying}
+              label={t("settings.history.delete")}
+            >
+              <TrashIcon size={15} aria-hidden="true" />
+            </IconButton>
+          </IconToolbar>
+        )}
       </div>
 
       <p
@@ -818,7 +858,11 @@ const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
         />
       )}
 
-      <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      <div className="min-h-[28px]">
+        {showControls && (
+          <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+        )}
+      </div>
     </div>
   );
 });
