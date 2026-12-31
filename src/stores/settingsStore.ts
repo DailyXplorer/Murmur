@@ -129,7 +129,10 @@ export const createSettingsChangedListenerLifecycle = ({
 
     retryTimer = window.setTimeout(() => {
       retryTimer = null;
-      void register();
+      // What changed before it listened went unheard: read again.
+      void register().then(() => {
+        if (registered) onSettingsChanged({ payload: {} });
+      });
     }, delay);
   };
 

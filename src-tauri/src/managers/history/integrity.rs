@@ -122,7 +122,9 @@ fn try_indexes(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch("SAVEPOINT written")
 }
 
-/// Makes the search indexes again, from the tables they index.
+/// Makes the search indexes again, from the tables they index. A row saved
+/// meanwhile waits, and gives up after 5 s: a library of 120,000 dictations or
+/// 360,000 turns takes longer than that.
 fn repair(conn: &Connection) -> rusqlite::Result<()> {
     make_indexes_again(conn)?;
     // Leaves out the pages of the old indexes, which nothing names any more.
@@ -511,6 +513,24 @@ mod tests {
         launch(&path).unwrap();
         assert_eq!(check_rest(&path).unwrap(), Rest::Repaired);
         assert_whole(&path, "after the wait");
+    }
+
+    /// Nor does a launch that cannot repair the indexes lose the library.
+    #[test]
+    fn a_launch_that_cannot_repair_an_index_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        damage(&path, "entries_fts_config");
+
+        let busy = Connection::open(&path).unwrap();
+        busy.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let conn = Connection::open(&path).unwrap();
+        conn.busy_timeout(Duration::ZERO).unwrap();
+        check_tables(&conn, &path).unwrap();
+        drop((busy, conn));
+
+        assert_eq!(check_rest(&path).unwrap(), Rest::Repaired);
+        assert_whole(&path, "once it could be repaired");
     }
 
     /// Damage to a table since the launch is left to the next one, which then
