@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore } from "../stores/settingsStore";
 import type { AppSettings as Settings, AudioDevice } from "@/bindings";
@@ -47,24 +47,85 @@ export const useSettingsValue = <Value>(
   return useSettingsStore(useShallow((state) => select(state.settings)));
 };
 
-export const useSettings = (): UseSettingsReturn => {
-  const store = useSettingsStore();
-  useLoadedSettings();
+type State = ReturnType<typeof useSettingsStore.getState>;
 
-  return {
-    settings: store.settings,
-    isLoading: store.isLoading,
-    isUpdating: store.isUpdatingKey,
-    audioDevices: store.audioDevices,
-    outputDevices: store.outputDevices,
-    audioFeedbackEnabled: store.settings?.audio_feedback || false,
-    updateSetting: store.updateSetting,
-    resetSetting: store.resetSetting,
-    refreshSettings: store.refreshSettings,
-    refreshAudioDevices: store.refreshAudioDevices,
-    refreshOutputDevices: store.refreshOutputDevices,
-    updateBinding: store.updateBinding,
-    resetBinding: store.resetBinding,
-    getSetting: store.getSetting,
+/**
+ * The settings for one component, which remembers what the component read. A
+ * page holds dozens of rows and each reads one or two settings: when all of
+ * them listened to the whole store, a click on one switch drew the page again
+ * three times, and a slider drew it at each step.
+ */
+class SettingsReader implements UseSettingsReturn {
+  private readonly reads = new Map<string, (state: State) => unknown>();
+  private last: State | null = null;
+
+  /** The state of the store, the same one as long as nothing read changed. */
+  readonly select = (state: State): State => {
+    const { last } = this;
+    if (last) {
+      let changed = false;
+      for (const read of this.reads.values()) {
+        if (Object.is(read(last), read(state))) continue;
+        changed = true;
+        break;
+      }
+      if (!changed) return last;
+    }
+    this.last = state;
+    return state;
   };
+
+  private read<Value>(name: string, read: (state: State) => Value): Value {
+    const state = useSettingsStore.getState();
+    const value = read(state);
+    if (!this.reads.has(name)) {
+      this.reads.set(name, read);
+      // It changed before anything here listened to it.
+      if (this.last && !Object.is(read(this.last), value)) this.last = state;
+    }
+    return value;
+  }
+
+  readonly getSetting = <K extends keyof Settings>(key: K) =>
+    this.read(`setting:${key}`, (state) => state.settings?.[key]);
+  readonly isUpdating = (key: string) =>
+    this.read(`updating:${key}`, (state) => state.isUpdating[key] || false);
+
+  get settings() {
+    return this.read("settings", (state) => state.settings);
+  }
+  get isLoading() {
+    return this.read("isLoading", (state) => state.isLoading);
+  }
+  get audioDevices() {
+    return this.read("audioDevices", (state) => state.audioDevices);
+  }
+  get outputDevices() {
+    return this.read("outputDevices", (state) => state.outputDevices);
+  }
+  get audioFeedbackEnabled() {
+    return this.getSetting("audio_feedback") || false;
+  }
+
+  readonly updateSetting = useSettingsStore.getState().updateSetting;
+  readonly resetSetting = useSettingsStore.getState().resetSetting;
+  readonly refreshSettings = useSettingsStore.getState().refreshSettings;
+  readonly refreshAudioDevices =
+    useSettingsStore.getState().refreshAudioDevices;
+  readonly refreshOutputDevices =
+    useSettingsStore.getState().refreshOutputDevices;
+  readonly updateBinding = useSettingsStore.getState().updateBinding;
+  readonly resetBinding = useSettingsStore.getState().resetBinding;
+}
+
+/**
+ * The settings and what changes them. The component renders again when
+ * something it read from the result changes, and only then: read it while
+ * rendering, not from `useSettingsStore.getState()`.
+ */
+export const useSettings = (): UseSettingsReturn => {
+  const [reader] = useState(() => new SettingsReader());
+  useSettingsStore(reader.select);
+  useLoadedSettings();
+  return reader;
 };

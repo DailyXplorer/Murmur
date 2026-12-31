@@ -49,6 +49,24 @@ interface SettingsStore {
   setCustomSounds: (sounds: { start: boolean; stop: boolean }) => void;
 }
 
+/**
+ * `next`, with the lists and objects of `now` that hold the same as before:
+ * each answer of the backend is a new copy, and what reads a list would render
+ * again for a change to something else.
+ */
+const sharingUnchanged = (now: Settings | null, next: Settings): Settings =>
+  now === null
+    ? next
+    : (Object.fromEntries(
+        Object.entries(next).map(([key, value]) => {
+          const before = now[key as keyof Settings];
+          const same =
+            typeof value === "object" &&
+            JSON.stringify(value) === JSON.stringify(before);
+          return [key, same ? before : value];
+        }),
+      ) as Settings);
+
 const DEFAULT_AUDIO_DEVICE: AudioDevice = {
   index: "default",
   name: "Default",
@@ -425,7 +443,10 @@ export const useSettingsStore = create<SettingsStore>()(
             selected_output_device:
               settings.selected_output_device ?? "Default",
           };
-          set({ settings: normalizedSettings, isLoading: false });
+          set((state) => ({
+            settings: sharingUnchanged(state.settings, normalizedSettings),
+            isLoading: false,
+          }));
           return;
         }
 
