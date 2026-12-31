@@ -317,6 +317,7 @@ pub(super) fn process(data: &Path, codex: Option<(String, PathBuf)>, models: Opt
         Some((url, auth)) => (url, Some(auth)),
         None => (crate::codex_transcribe::TRANSCRIBE_URL.to_string(), None),
     };
+    let children = ChildrenMemory::watch();
     for id in &waiting {
         let processor = Processor {
             store: Arc::clone(&store),
@@ -357,7 +358,7 @@ pub(super) fn process(data: &Path, codex: Option<(String, PathBuf)>, models: Opt
         waiting,
         seconds: started.elapsed().as_secs_f64(),
         footprint: peak_footprint(),
-        helper_rss: children_peak_rss(),
+        helper_rss: children.peak(),
         log,
     };
     println!("{LINE}{}", serde_json::to_string(&processed).unwrap());

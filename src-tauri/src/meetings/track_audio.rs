@@ -3,6 +3,7 @@
 
 use anyhow::{anyhow, Context, Result};
 use std::io::Read;
+use std::ops::Range;
 use std::path::Path;
 
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
@@ -100,6 +101,38 @@ pub fn read_range(path: &Path, start_ms: u64, end_ms: u64, samples: &mut Vec<f32
         count,
         samples,
     )
+}
+
+/// Writes `ranges` of a track, in 20 ms frames, in order and with nothing in
+/// between, to a track of its own. A range past the end stops there.
+pub fn copy_frames(path: &Path, ranges: &[Range<usize>], to: &Path) -> Result<()> {
+    let reader = open(path)?;
+    let spec = reader.spec();
+    let total = reader.duration() as usize;
+    let mut track = reader.into_inner();
+    let mut copy = hound::WavWriter::create(to, spec)
+        .with_context(|| format!("Cannot write {}", to.display()))?;
+    let mut bytes = Vec::with_capacity(BLOCK * 2);
+    let mut at = 0;
+    for range in ranges {
+        let start = (range.start * FRAME).clamp(at, total);
+        let end = (range.end * FRAME).clamp(start, total);
+        track.seek_relative(((start - at) * 2) as i64)?;
+        at = start;
+        while at < end {
+            let now = (end - at).min(BLOCK);
+            bytes.resize(now * 2, 0);
+            track.read_exact(&mut bytes)?;
+            let mut block = copy.get_i16_writer(now as u32);
+            for sample in bytes.chunks_exact(2) {
+                block.write_sample(i16::from_le_bytes([sample[0], sample[1]]));
+            }
+            block.flush()?;
+            at += now;
+        }
+    }
+    copy.finalize()?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -71,6 +71,15 @@ jobs:
           done | grep -v '"type":"progress"' > "$RUNNER_TEMP/analysis.jsonl"
           python3 check_analysis.py "$RUNNER_TEMP/analysis.jsonl"
 
+      # Murmur leaves a track's dead air out of what the helper listens to
+      # (`meetings/dead_air.rs`): the words must stay as right, at the same
+      # times.
+      - name: Hear a track without its dead air
+        working-directory: src-tauri
+        env:
+          MURMUR_SOAK_MODELS: ${{ runner.temp }}/models
+        run: cargo test --locked --lib words_heard_without_the_dead_air -- --ignored --nocapture
+
       # Dictation keeps the helper running and sends it one WAV per line.
       - name: Transcribe dictations with serve
         shell: bash
