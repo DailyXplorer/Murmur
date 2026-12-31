@@ -97,6 +97,7 @@ impl MeetingsManager {
         if reset {
             user_alert::show(app, Alert::MeetingsReset);
         }
+        store.check_rest_in_background();
         let store = Arc::new(store);
         let models = app
             .try_state::<Arc<Models>>()
