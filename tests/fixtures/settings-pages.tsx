@@ -44,6 +44,7 @@ import {
   openMeeting,
   params,
   pendingMainActions,
+  meetingEventsRefused,
   type Keyboard,
 } from "./settings-pages/params";
 import { RESPONSES } from "./settings-pages/responses";
@@ -354,6 +355,17 @@ mockIPC(
   },
   { shouldMockEvents: true },
 );
+
+if (meetingEventsRefused) {
+  const internals = window.__TAURI_INTERNALS__ as unknown as {
+    invoke: (command: string, args?: { event?: string }) => Promise<unknown>;
+  };
+  const { invoke } = internals;
+  internals.invoke = (command, args) =>
+    command === "plugin:event|listen" && args?.event?.startsWith("meeting")
+      ? Promise.reject("the event cannot be listened to")
+      : invoke(command, args);
+}
 
 Object.assign(window, {
   __TAURI_OS_PLUGIN_INTERNALS__: windows

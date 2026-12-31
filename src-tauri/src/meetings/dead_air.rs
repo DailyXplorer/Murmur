@@ -9,6 +9,8 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use super::capture::free_bytes;
+use super::coordinator::LOW_DISK_BYTES;
 use super::protocol::Word;
 use super::track_audio;
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
@@ -80,13 +82,24 @@ pub struct Heard {
 
 impl Heard {
     /// Makes the copy at `copy` when there is dead air to leave out. A copy
-    /// that cannot be made, on a full disk say, only costs the time it would
-    /// have saved.
+    /// that cannot be made only costs the time it would have saved.
     pub fn of(track: &Path, copy: PathBuf) -> Self {
+        let free = copy.parent().and_then(free_bytes);
+        Self::with_free_bytes(track, copy, free)
+    }
+
+    /// No copy when it would leave less than `LOW_DISK_BYTES`: another
+    /// meeting may be recording on that disk.
+    fn with_free_bytes(track: &Path, copy: PathBuf, free: Option<u64>) -> Self {
         let whole = Self {
             path: track.to_path_buf(),
             copied: Vec::new(),
         };
+        let size = std::fs::metadata(track).map_or(0, |file| file.len());
+        if free.is_some_and(|free| free < LOW_DISK_BYTES + size) {
+            log::info!("Kept a meeting track's dead air: too little free space for a copy");
+            return whole;
+        }
         let Some(listened) = track_audio::levels(track)
             .ok()
             .and_then(|track| listened(&track.levels))
@@ -295,5 +308,25 @@ mod tests {
         drop(heard);
         assert!(track.exists());
         assert!(!copy.exists());
+    }
+
+    /// The copy may take hundreds of megabytes, and another meeting may be
+    /// recording.
+    #[test]
+    fn no_copy_takes_the_last_free_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let track = dir.path().join("mic.wav");
+        let copy = dir.path().join("mic.heard.wav");
+        write(&track, &[sound(3, 1), vec![0; 20 * 16_000]].concat());
+        let needed = LOW_DISK_BYTES + track.metadata().unwrap().len();
+
+        let heard = Heard::with_free_bytes(&track, copy.clone(), Some(needed - 1));
+        assert_eq!(heard.path(), track);
+        assert!(!copy.exists());
+
+        for free in [Some(needed), None] {
+            let heard = Heard::with_free_bytes(&track, copy.clone(), free);
+            assert_eq!(heard.path(), copy);
+        }
     }
 }

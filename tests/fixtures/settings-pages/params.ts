@@ -97,3 +97,5 @@ export const pendingMainActions = new Set(
 /** `lastSection=history`: the section a closed window showed last. */
 export const lastSection = params.get("lastSection");
 export const openMeeting = params.get("openMeeting");
+/** `eventsRefused=1`: the page cannot listen to the meetings' events. */
+export const meetingEventsRefused = params.get("eventsRefused") === "1";

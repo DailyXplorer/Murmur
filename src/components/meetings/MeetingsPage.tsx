@@ -101,6 +101,13 @@ export interface MeetingOpenRequest {
 const openedFromTarget = (target: OpenTarget): Opened | null =>
   target === "meetings" ? null : { id: target.meeting, live: false };
 
+/** `listening`, whatever came of it: a page that cannot hear the events still
+ * shows the current state. */
+const settled = (listening: Promise<unknown>) =>
+  listening.catch((error: unknown) => {
+    console.error("Failed to listen to the meetings' events:", error);
+  });
+
 const reportOpened = (id: number | null) => {
   void commands.reportOpenedMeeting(id).catch((error: unknown) => {
     console.warn("Failed to report the opened meeting:", error);
@@ -262,7 +269,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
         event.payload === null && state === "asking" ? state : event.payload,
       );
     });
-    void importChanged
+    void settled(importChanged)
       .then(() => commands.getMeetingImport())
       .then((current) => {
         if (disposed || heardImport) return;
@@ -279,7 +286,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
       );
       void loadMeetings(shownRef.current);
     });
-    void unlisten
+    void settled(unlisten)
       .then(() => commands.getMeetingRuntime())
       .then((current) => {
         if (!disposed && !heardState) setRuntime(current);
@@ -287,7 +294,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
     const updated = events.meetingsUpdated.listen(() => {
       void loadMeetings(shownRef.current);
     });
-    void updated.then(() => {
+    void settled(updated).then(() => {
       if (!disposed) void loadMeetings(PAGE_SIZE);
     });
     return () => {

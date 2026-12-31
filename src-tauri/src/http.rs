@@ -302,6 +302,14 @@ mod tests {
     }
 
     #[test]
+    fn a_long_dictation_opens_the_shared_connection_again() {
+        let (endpoint, heads, _accepted) = keep_alive_server();
+        forget();
+        reopen(&endpoint);
+        heads.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
     fn a_forgotten_client_is_warmed_up_again() {
         let (endpoint, heads, _accepted) = keep_alive_server();
         let pool = Pool::new();

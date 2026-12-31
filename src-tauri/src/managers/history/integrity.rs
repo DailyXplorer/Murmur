@@ -4,11 +4,12 @@
 //! sets the file aside. The search indexes hold nothing of their own and take
 //! most of the time a whole check needs (85 % with a year of meetings), so
 //! they are checked behind the launch, with what else the first check left
-//! out, and a damaged one is built again.
+//! out, and damaged ones are made again. The launch only tries whether each
+//! still takes a row: one that does not would refuse every row saved.
 
 use anyhow::Result;
 use log::{error, info, warn};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -28,14 +29,15 @@ const STRETCHES: u32 = 10;
 #[derive(Debug, PartialEq, Eq)]
 enum Rest {
     Sound,
-    /// A search index was damaged and is built again.
+    /// The search indexes were damaged and are made again.
     Repaired,
     /// Damaged beyond the indexes: the next launch checks everything first.
     Damaged,
 }
 
 /// An error of SQLite's `SQLITE_CORRUPT` kind when a table of the database is
-/// damaged, or the file is no database at all.
+/// damaged, or the file is no database at all. A search index that takes no
+/// more rows is repaired here.
 pub(crate) fn check_tables(conn: &Connection, db_path: &Path) -> Result<()> {
     // An earlier launch found damage that this check does not see.
     match fs::remove_file(damage_marker(db_path)) {
@@ -49,6 +51,15 @@ pub(crate) fn check_tables(conn: &Connection, db_path: &Path) -> Result<()> {
     for table in tables(conn, "table")? {
         sound(check(conn, Some(&table))?)?;
     }
+    if let Err(error) = try_indexes(conn) {
+        warn!("A search index takes no more rows: {error}");
+        match repair(conn) {
+            Ok(()) => info!("Made the search indexes again"),
+            Err(error) if is_corrupt(&error) => return Err(error.into()),
+            // A full disk, say: the check behind the launch tries again.
+            Err(error) => warn!("Cannot make the search indexes again: {error}"),
+        }
+    }
     Ok(())
 }
 
@@ -60,11 +71,11 @@ pub(crate) fn check_rest_in_background(db_path: PathBuf) {
             let name = db_path.file_name().unwrap_or_default().to_string_lossy();
             match check_rest(&db_path) {
                 Ok(Rest::Sound) => {}
-                Ok(Rest::Repaired) => info!("Built the damaged search indexes of {name} again"),
+                Ok(Rest::Repaired) => info!("Made the damaged search indexes of {name} again"),
                 Ok(Rest::Damaged) => {
                     error!("Database {name} is damaged; the next launch sets it aside")
                 }
-                Err(error) => warn!("Cannot check {name}: {error:#}"),
+                Err(error) => warn!("Cannot check or repair {name}: {error:#}"),
             }
         });
     if let Err(error) = spawned {
@@ -75,44 +86,123 @@ pub(crate) fn check_rest_in_background(db_path: PathBuf) {
 fn check_rest(db_path: &Path) -> Result<Rest> {
     let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(Duration::from_secs(5))?;
-    let Some(damage) = check_in_stretches(&conn, STRETCH, PAUSE)? else {
+    let Some(damage) = check_in_stretches(&conn)? else {
         return Ok(Rest::Sound);
     };
     warn!("Database damage: {damage}");
-    let rebuilt = tables(&conn, "virtual")?.iter().try_for_each(|index| {
-        let index = quoted(index);
-        conn.execute(
-            &format!("INSERT INTO {index}({index}) VALUES ('rebuild')"),
-            [],
-        )
-        .map(|_| ())
-    });
-    if let Err(error) = &rebuilt {
-        warn!("Cannot build a search index again: {error}");
-    }
-    if rebuilt.is_ok() && check_in_stretches(&conn, STRETCH, PAUSE)?.is_none() {
-        return Ok(Rest::Repaired);
+    match repair(&conn) {
+        Ok(()) if check_in_stretches(&conn)?.is_none() => return Ok(Rest::Repaired),
+        Ok(()) => {}
+        Err(error) if is_corrupt(&error) => warn!("Cannot repair it: {error}"),
+        // A full disk or a busy database says nothing of the damage: the
+        // next launch finds it again and tries again.
+        Err(error) => return Err(error.into()),
     }
     fs::write(damage_marker(db_path), b"")?;
     Ok(Rest::Damaged)
 }
 
-/// `check` of the whole file, never reading longer than `stretch`. An error
+/// Adds a row to every search index, as each row saved does, and takes it
+/// back.
+fn try_indexes(conn: &Connection) -> rusqlite::Result<()> {
+    // Rolled back when dropped.
+    let _transaction = conn.unchecked_transaction()?;
+    for index in tables(conn, "virtual")? {
+        let column: String =
+            conn.query_row("SELECT name FROM pragma_table_info(?1)", [&index], |row| {
+                row.get(0)
+            })?;
+        let (index, column) = (quoted(&index), quoted(&column));
+        conn.execute(
+            &format!("INSERT INTO {index}(rowid, {column}) VALUES (?1, 'word')"),
+            [i64::MAX],
+        )?;
+    }
+    // FTS5 keeps new rows in memory until here.
+    conn.execute_batch("SAVEPOINT written")
+}
+
+/// Makes the search indexes again, from the tables they index.
+fn repair(conn: &Connection) -> rusqlite::Result<()> {
+    make_indexes_again(conn)?;
+    // Leaves out the pages of the old indexes, which nothing names any more.
+    conn.execute_batch("VACUUM")?;
+    // It may number the rows of a table without a key of its own again.
+    for index in tables(conn, "virtual")? {
+        fill(conn, &index)?;
+    }
+    Ok(())
+}
+
+/// Replaces every search index by a new one, in one transaction. Nothing of
+/// the old ones is read, as `DROP TABLE` and even FTS5's 'rebuild' do and
+/// fail on a lost page.
+fn make_indexes_again(conn: &Connection) -> rusqlite::Result<()> {
+    let make = || {
+        let transaction = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        let indexes: Vec<(String, String)> = conn
+            .prepare(
+                "SELECT name, sql FROM sqlite_schema
+                 WHERE type = 'table' AND sql LIKE 'CREATE VIRTUAL TABLE%'",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let storage = tables(conn, "shadow")?;
+        conn.execute_batch("PRAGMA writable_schema = ON")?;
+        for name in indexes.iter().map(|(name, _)| name).chain(&storage) {
+            conn.execute("DELETE FROM sqlite_schema WHERE tbl_name = ?1", [name])?;
+        }
+        conn.execute_batch("PRAGMA writable_schema = RESET")?;
+        for (name, sql) in &indexes {
+            conn.execute_batch(sql)?;
+            fill(conn, name)?;
+        }
+        transaction.commit()
+    };
+    let made = make();
+    if made.is_err() {
+        // The connection may still go by the schema that was rolled back.
+        conn.execute_batch("PRAGMA writable_schema = RESET")?;
+    }
+    made
+}
+
+/// Fills a search index from the table it indexes.
+fn fill(conn: &Connection, index: &str) -> rusqlite::Result<()> {
+    let index = quoted(index);
+    conn.execute(
+        &format!("INSERT INTO {index}({index}) VALUES ('rebuild')"),
+        [],
+    )?;
+    Ok(())
+}
+
+/// `check` of the whole file, never reading longer than `STRETCH`. An error
 /// when no stretch was long enough.
-fn check_in_stretches(
+fn check_in_stretches(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    in_stretches(conn, STRETCH, PAUSE, || check(conn, None))
+}
+
+/// Starts `work` on `conn` again each time it took longer than `stretch`.
+fn in_stretches<T>(
     conn: &Connection,
     stretch: Duration,
     pause: Duration,
-) -> rusqlite::Result<Option<String>> {
-    let mut found = interrupted_after(conn, stretch, || check(conn, None));
+    work: impl Fn() -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    let mut found = interrupted_after(conn, stretch, &work);
     for _ in 1..STRETCHES {
         if !is_interrupted(&found) {
             break;
         }
         std::thread::sleep(pause);
-        found = interrupted_after(conn, stretch, || check(conn, None));
+        found = interrupted_after(conn, stretch, &work);
     }
     found
+}
+
+fn is_corrupt(error: &rusqlite::Error) -> bool {
+    error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt)
 }
 
 fn is_interrupted<T>(result: &rusqlite::Result<T>) -> bool {
@@ -148,9 +238,7 @@ fn check(conn: &Connection, table: Option<&str>) -> rusqlite::Result<Option<Stri
     );
     match found {
         Ok(answer) => Ok((answer != "ok").then_some(answer)),
-        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt) => {
-            Ok(Some(error.to_string()))
-        }
+        Err(error) if is_corrupt(&error) => Ok(Some(error.to_string())),
         Err(error) => Err(error),
     }
 }
@@ -192,7 +280,8 @@ mod tests {
 
     const ROWS: u32 = 400;
 
-    /// A database of the app's shape: a table and its search index.
+    /// A database of the app's shape: a table and its search index, and a
+    /// table without a key of its own, some rows of which are gone.
     fn database(dir: &Path) -> PathBuf {
         let path = dir.join("library.db");
         let conn = Connection::open(&path).unwrap();
@@ -204,6 +293,17 @@ mod tests {
              );
              CREATE TRIGGER entries_insert AFTER INSERT ON entries BEGIN
                  INSERT INTO entries_fts(rowid, text) VALUES (new.id, new.text);
+             END;
+             CREATE TABLE turns (entry INTEGER, text TEXT);
+             CREATE VIRTUAL TABLE turns_fts USING fts5(
+                 text, content='turns', content_rowid='rowid', prefix='2 3'
+             );
+             CREATE TRIGGER turns_insert AFTER INSERT ON turns BEGIN
+                 INSERT INTO turns_fts(rowid, text) VALUES (new.rowid, new.text);
+             END;
+             CREATE TRIGGER turns_delete AFTER DELETE ON turns BEGIN
+                 INSERT INTO turns_fts(turns_fts, rowid, text)
+                 VALUES ('delete', old.rowid, old.text);
              END;",
         )
         .unwrap();
@@ -218,29 +318,81 @@ mod tests {
                     )],
                 )
                 .unwrap();
+            transaction
+                .execute(
+                    "INSERT INTO turns VALUES (?1, ?2)",
+                    (row, format!("turn{row}")),
+                )
+                .unwrap();
         }
+        transaction
+            .execute("DELETE FROM turns WHERE entry % 3 = 0", [])
+            .unwrap();
         transaction.commit().unwrap();
         path
     }
 
+    /// Adds an entry, as a dictation does.
+    fn save(path: &Path) -> rusqlite::Result<usize> {
+        let conn = Connection::open(path)?;
+        conn.execute("INSERT INTO entries(text) VALUES ('new words')", [])
+    }
+
+    /// Every row is found, under its own number, and new ones are taken.
+    fn assert_whole(path: &Path, case: &str) {
+        assert_eq!(launch(path).map_err(|e| e.to_string()), Ok(()), "{case}");
+        assert_eq!(check_rest(path).unwrap(), Rest::Sound, "{case}");
+        assert!(!damage_marker(path).exists(), "{case}");
+        assert_eq!(found(path, "needle"), ROWS, "{case}");
+        assert_eq!(found(path, "number399"), 1, "{case}");
+        let entry: i64 = Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT entry FROM turns WHERE rowid =
+                     (SELECT rowid FROM turns_fts WHERE turns_fts MATCH 'turn398')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(entry, 398, "{case}");
+        assert_eq!(save(path), Ok(1), "{case}");
+    }
+
     /// Writes over the first page of the table or index `name`.
     fn damage(path: &Path, name: &str) {
-        let conn = Connection::open(path).unwrap();
-        let size: u32 = conn
-            .query_row("PRAGMA page_size", [], |row| row.get(0))
-            .unwrap();
-        let page: u32 = conn
+        let page: u32 = Connection::open(path)
+            .unwrap()
             .query_row(
                 "SELECT rootpage FROM sqlite_schema WHERE name = ?1",
                 [name],
                 |row| row.get(0),
             )
             .unwrap();
-        drop(conn);
+        lose_page(path, page);
+    }
+
+    fn lose_page(path: &Path, page: u32) {
+        let size: u32 = Connection::open(path)
+            .unwrap()
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .unwrap();
         let mut file = fs::OpenOptions::new().write(true).open(path).unwrap();
         let at = u64::from(page - 1) * u64::from(size);
         file.seek(SeekFrom::Start(at)).unwrap();
         file.write_all(&vec![0xA5; size as usize]).unwrap();
+    }
+
+    /// Empties the last list of words of the index.
+    fn damage_words(path: &Path) {
+        let changed = Connection::open(path)
+            .unwrap()
+            .execute(
+                "UPDATE entries_fts_data SET block = zeroblob(length(block))
+                 WHERE id = (SELECT MAX(id) FROM entries_fts_data)",
+                [],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
     }
 
     fn launch(path: &Path) -> Result<()> {
@@ -295,34 +447,81 @@ mod tests {
     fn a_damaged_search_index_is_built_again() {
         let dir = tempfile::tempdir().unwrap();
         let path = database(dir.path());
+        damage_words(&path);
+        launch(&path).unwrap();
+        assert_eq!(check_rest(&path).unwrap(), Rest::Repaired);
+        assert_whole(&path, "a word list of zeros");
+    }
+
+    /// Whichever page of an index is lost, the entries saved from the launch
+    /// on are kept, and the search finds everything again.
+    #[test]
+    fn a_lost_page_of_a_search_index_costs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
         let conn = Connection::open(&path).unwrap();
-        let block: i64 = conn
-            .query_row("SELECT MAX(id) FROM entries_fts_data", [], |row| row.get(0))
+        let pages: Vec<(u32, String)> = conn
+            .prepare("SELECT pageno, name FROM dbstat WHERE name LIKE '%\\_fts\\_%' ESCAPE '\\'")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
             .unwrap();
-        conn.execute(
-            "UPDATE entries_fts_data SET block = zeroblob(length(block)) WHERE id = ?1",
-            [block],
-        )
-        .unwrap();
+        assert!(pages.len() > 20, "{pages:?}");
         drop(conn);
+        let good = fs::read(&path).unwrap();
+        for (page, name) in pages {
+            let case = format!("page {page} of {name}");
+            fs::write(&path, &good).unwrap();
+            lose_page(&path, page);
+            launch(&path).expect(&case);
+            assert_eq!(save(&path), Ok(1), "{case}");
+            assert_ne!(check_rest(&path).unwrap(), Rest::Damaged, "{case}");
+            assert_whole(&path, &case);
+        }
+    }
+
+    /// SQLite cannot even open this index: the launch makes it again before
+    /// anything is saved.
+    #[test]
+    fn an_index_that_takes_no_more_rows_is_made_again_at_launch() {
+        for name in ["entries_fts_config", "entries_fts_data", "turns_fts_idx"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = database(dir.path());
+            damage(&path, name);
+            launch(&path).expect(name);
+            assert_whole(&path, name);
+        }
+    }
+
+    /// The library is busy: nothing says that the damage is beyond repair.
+    #[test]
+    fn a_repair_that_had_to_wait_is_tried_again_at_the_next_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        damage_words(&path);
+        launch(&path).unwrap();
+
+        let busy = Connection::open(&path).unwrap();
+        busy.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert!(check_rest(&path).is_err());
+        assert!(!damage_marker(&path).exists());
+        drop(busy);
 
         launch(&path).unwrap();
         assert_eq!(check_rest(&path).unwrap(), Rest::Repaired);
-        assert_eq!(found(&path, "needle"), ROWS);
-        assert_eq!(found(&path, "number399"), 1);
-        assert_eq!(check_rest(&path).unwrap(), Rest::Sound);
-        assert!(!damage_marker(&path).exists());
+        assert_whole(&path, "after the wait");
     }
 
-    /// Damage that no rebuild repairs and the launch check does not see is
-    /// left to the next launch, which then checks the whole file.
+    /// Damage to a table since the launch is left to the next one, which then
+    /// checks the whole file.
     #[test]
-    fn other_damage_fails_the_next_launch() {
+    fn a_table_damaged_behind_the_launch_fails_the_next_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = database(dir.path());
-        damage(&path, "entries_fts_data");
-
         launch(&path).unwrap();
+        damage(&path, "entries");
+
         assert_eq!(check_rest(&path).unwrap(), Rest::Damaged);
         assert!(damage_marker(&path).exists());
         assert!(launch(&path).is_err());
@@ -330,24 +529,8 @@ mod tests {
         assert!(!damage_marker(&path).exists());
     }
 
-    /// SQLite cannot even open this index: the check ends with an error.
-    #[test]
-    fn damage_that_stops_the_check_fails_the_next_launch() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = database(dir.path());
-        damage(&path, "entries_fts_config");
-        let answer = Connection::open(&path)
-            .unwrap()
-            .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0));
-        assert!(answer.is_err(), "{answer:?}");
-
-        launch(&path).unwrap();
-        assert_eq!(check_rest(&path).unwrap(), Rest::Damaged);
-        assert!(launch(&path).is_err());
-    }
-
-    /// A check never holds the writers back longer than a stretch, and gives
-    /// up when no stretch is long enough.
+    /// A check never holds the writers back longer than a stretch, starts
+    /// again after one that was too short, and gives up when all are.
     #[test]
     fn long_work_on_the_database_is_interrupted() {
         let conn = Connection::open_in_memory().unwrap();
@@ -361,8 +544,23 @@ mod tests {
         };
         let cut = interrupted_after(&conn, Duration::from_millis(20), endless);
         assert!(is_interrupted(&cut), "{cut:?}");
-        // The connection goes on, and work that is quick enough is not cut.
-        let checked = check_in_stretches(&conn, Duration::from_secs(60), Duration::ZERO);
-        assert_eq!(checked.unwrap(), None);
+        // The connection goes on.
+        assert_eq!(check_in_stretches(&conn).unwrap(), None);
+
+        let tries = std::cell::Cell::new(0);
+        let work = |quick_from: u32| {
+            tries.set(tries.get() + 1);
+            if tries.get() < quick_from {
+                endless()
+            } else {
+                Ok(0)
+            }
+        };
+        let stretch = Duration::from_millis(20);
+        let done = in_stretches(&conn, stretch, Duration::ZERO, || work(3));
+        assert_eq!((done.unwrap(), tries.take()), (0, 3));
+        let cut = in_stretches(&conn, stretch, Duration::ZERO, || work(u32::MAX));
+        assert!(is_interrupted(&cut), "{cut:?}");
+        assert_eq!(tries.get(), STRETCHES);
     }
 }

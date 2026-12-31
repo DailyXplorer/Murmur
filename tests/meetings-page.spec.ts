@@ -79,6 +79,18 @@ test("lists meetings newest first with their duration and status", async ({
   ).toEqual([]);
 });
 
+test("the page shows its meetings, the recording and the import when it cannot listen to events", async ({
+  page,
+}) => {
+  await openMeetings(page, "&meeting=recording&import=running&eventsRefused=1");
+
+  await expect(page.getByRole("listitem")).toHaveCount(3);
+  await expect(
+    page.getByRole("button", { name: "Stop", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Quarterly review.m4a")).toBeVisible();
+});
+
 test("deleting asks first, then removes the meeting", async ({ page }) => {
   await openMeetings(page);
   const items = page.getByRole("listitem");
