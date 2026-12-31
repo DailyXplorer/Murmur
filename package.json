@@ -37,7 +37,7 @@
     "test:doctests": "bun scripts/check-doctests.test.ts",
     "test:versions": "bun scripts/check-versions.test.ts",
     "test:macos-expanded": "bun scripts/macos-expanded.test.ts",
-    "test:legacy-css": "bun test scripts/legacy-webkit-css.test.ts",
+    "test:legacy-css": "bun test scripts/legacy-webkit-css.test.ts scripts/fast-webkit-css.test.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
