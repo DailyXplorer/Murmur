@@ -1,0 +1,55 @@
+/// Hesitation words (`audio_toolkit/text_passes/fillers.rs`).
+namespace murmur.fillers
+
+const EN: [str; 6] = ["um", "umm", "uh", "uhh", "erm", "er"]
+const FR: [str; 4] = ["euh", "euhh", "heu", "hum"]
+
+/// Drops hesitation words, with the comma or ellipsis that follows them.
+pub fn remove(mut words: murmur.words.Words, language: murmur.passes.Language) {
+    let index = 0
+    while index < words.items.len() {
+        if !is_filler(words, index, language) {
+            index += 1
+            continue
+        }
+        let capital = words.starts_sentence(index) && murmur.unicode.starts_uppercase(words.items[index].word)
+        words.splice(index, index + 1, { before, after, has_next => join(before, after, has_next) })
+        if capital { words.capitalize(index) }
+    }
+}
+
+fn is_filler(words: murmur.words.Words, index: u64, language: murmur.passes.Language) -> bool {
+    let fillers: [str] = if language.is_fr() { FR } else { EN }
+    murmur.words.is_one_of(words.key(index), fillers) && murmur.words.spoken_case(words.items[index].word)
+}
+
+fn join(before: str, following: str, has_next: bool) -> str {
+    let after: view str = murmur.unicode.trim_start_of(following, murmur.unicode.BLANKS)
+    if after.starts_with("...") {
+        after = after[3..after.len]
+    } else if after.starts_with("…") {
+        after = after["…".len..after.len]
+    } else if after.starts_with(",") {
+        after = after[1..after.len]
+    }
+    after = murmur.unicode.trim_start_of(after, murmur.unicode.BLANKS)
+    // A filler that is its own sentence ("Um." or "Hello. Um. So") takes its
+    // punctuation with it.
+    if before.is_empty() || murmur.unicode.ends_with_any(murmur.unicode.trim_end(before), ".!?…") {
+        after = murmur.unicode.trim_start_of(after, ".!?;:, \t")
+        return "$before$after"
+    }
+    if murmur.unicode.starts_with_any(after, ".!?;:,") || (!has_next && after.is_empty()) {
+        return "${murmur.unicode.trim_end_of(before, murmur.unicode.BLANKS)}$after"
+    }
+    if ends_with_space(before) || starts_with_space(after) { return "$before$after" }
+    "$before $after"
+}
+
+fn ends_with_space(s: str) -> bool {
+    if murmur.unicode.last(s) is .Some(c) { std.text.is_whitespace(c) } else { false }
+}
+
+fn starts_with_space(s: str) -> bool {
+    if murmur.unicode.first(s) is .Some(c) { std.text.is_whitespace(c) } else { false }
+}

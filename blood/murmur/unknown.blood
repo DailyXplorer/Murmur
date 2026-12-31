@@ -1,0 +1,47 @@
+/// Parakeet Ultra writes `<unk>` where its training text had a character its
+/// tokenizer cannot spell: quotes, brackets, dashes, `&` (`engine/local/unknown.rs`).
+/// v3 left those characters out, and so does Murmur. The text and the timed
+/// words are cleaned alike, so they still split into the same words: a word
+/// left empty goes, and one left with only closing punctuation joins the word
+/// before it.
+namespace murmur.unknown
+
+const UNKNOWN: str = "<unk>"
+
+/// A word and when it was heard, in seconds.
+@derive(Eq, Show)
+pub struct Word { pub text: str, pub start: f64, pub end: f64 }
+
+/// Whether `cleaned`, what is left of a word that held `<unk>`, joins the word
+/// before it.
+fn joins(cleaned: str) -> bool {
+    murmur.unicode.all(cleaned, { c => murmur.unicode.holds(".,;:!?…)»”", c) })
+}
+
+pub fn text_without_unknown(text: str) -> str {
+    if !text.contains(UNKNOWN) { return text.clone() }
+    let out = std.text.with_capacity(text.len)
+    for word in murmur.unicode.words(text) {
+        let cleaned = word.to_owned().replace(UNKNOWN, "")
+        if cleaned.is_empty() { continue }
+        if !out.is_empty() && !(word.contains(UNKNOWN) && joins(cleaned)) { out.push(" ") }
+        out.push(cleaned)
+    }
+    out
+}
+
+pub fn words_without_unknown(words: [Word]) -> Vec<Word> {
+    let kept: Vec<Word> = Vec.with_capacity(words.len)
+    for word in words {
+        let cleaned = word.text.replace(UNKNOWN, "")
+        if cleaned.is_empty() && word.text.contains(UNKNOWN) { continue }
+        if !kept.is_empty() && word.text.contains(UNKNOWN) && joins(cleaned) {
+            let last = kept.len() - 1
+            kept[last].text.push(cleaned)
+            kept[last].end = std.f64.max(kept[last].end, word.end)
+        } else {
+            kept.push(Word { text: cleaned, start: word.start, end: word.end })
+        }
+    }
+    kept
+}

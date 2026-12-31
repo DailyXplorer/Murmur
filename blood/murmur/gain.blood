@@ -1,0 +1,156 @@
+/// Level normalisation for quiet speech before upload
+/// (`audio_toolkit/gain.rs`). Speech is told apart from the background by
+/// 20 ms frame energy: only frames well above the estimated noise floor and
+/// an absolute gate count as speech, the gain is chosen from their level, and
+/// frames that are not speech keep unity gain so silence and room noise are
+/// never raised into something a recogniser could read words into. A soft
+/// limiter keeps amplified peaks below full scale.
+namespace murmur.gain
+
+/// 20 ms at 16 kHz.
+pub const FRAME: u64 = 320
+const TARGET_SPEECH_DBFS: f32 = -20.0
+/// Below this a gain change is inaudible to the recogniser; leave audio as is.
+const MIN_USEFUL_GAIN_DB: f32 = 3.0
+const MIN_SPEECH_FRAMES: u64 = 10
+/// Frames below this hold no signal at all, not even a microphone's hiss.
+pub const DIGITAL_SILENCE_DBFS: f32 = -100.0
+/// Speech must stand this far above the noise floor to be treated as speech.
+const SPEECH_OVER_NOISE_DB: f32 = 9.0
+/// Amplified background must stay below this, whatever the speech level.
+const MAX_NOISE_AFTER_GAIN_DBFS: f32 = -50.0
+const LIMITER_THRESHOLD: f32 = 0.85
+const LIMITER_CEILING: f32 = 0.98
+
+@derive(Copy, Eq)
+pub struct Profile {
+    /// Frames quieter than this are never speech.
+    gate_dbfs: f32,
+    max_gain_db: f32,
+}
+
+pub fn Profile.new(whisper_mode: bool) -> Profile {
+    if whisper_mode {
+        Profile { gate_dbfs: -62.0, max_gain_db: 30.0 }
+    } else {
+        Profile { gate_dbfs: -52.0, max_gain_db: 18.0 }
+    }
+}
+
+pub fn dbfs(rms: f32) -> f32 {
+    20.0 * std.f32.log10(if rms > 0.000000001 { rms } else { 0.000000001 })
+}
+
+pub fn from_db(db: f32) -> f32 {
+    std.f32.pow(10.0, db / 20.0)
+}
+
+/// The level in dBFS of each 20 ms frame of 16 kHz audio.
+pub fn frame_levels(samples: [f32]) -> Vec<f32> {
+    let levels: Vec<f32> = Vec.with_capacity(samples.len / FRAME + 1)
+    let at = 0
+    while at < samples.len {
+        let end = std.num.min(at + FRAME, samples.len)
+        let energy: f32 = 0.0
+        for sample in samples[at..end] { energy += sample * sample }
+        levels.push(dbfs(std.f32.sqrt(energy / (end - at).to_f32())))
+        at = end
+    }
+    levels
+}
+
+/// The levels that hold any signal, lowest first.
+pub fn sorted_signal(levels: [f32]) -> Vec<f32> {
+    let sorted: Vec<f32> = Vec.with_capacity(levels.len)
+    for level in levels {
+        if level > DIGITAL_SILENCE_DBFS { sorted.push(level) }
+    }
+    std.slice.sort_f32(mut sorted)
+    sorted
+}
+
+fn percentile(sorted: [f32], fraction: f32) -> f32 {
+    sorted[std.f32.round((sorted.len - 1).to_f32() * fraction).to_u64()]
+}
+
+/// The planned gain: which frames are speech and how much to raise them.
+pub struct Plan {
+    gain: f32,
+    speech: Vec<bool>,
+}
+
+pub fn plan(samples: [f32], profile: Profile) -> Option<Plan> {
+    let levels = frame_levels(samples)
+    // Zero padding of short clips and mic warm-up are not room noise: left
+    // in, they put the noise floor at -180 dBFS and disable both the
+    // relative gate and the noise cap.
+    let sorted = sorted_signal(levels)
+    if sorted.len() < MIN_SPEECH_FRAMES { return .None }
+    let noise_floor = percentile(sorted, 0.1)
+    let threshold = std.f32.max(profile.gate_dbfs, noise_floor + SPEECH_OVER_NOISE_DB)
+    let speech: Vec<bool> = Vec.with_capacity(levels.len())
+    let speech_levels: Vec<f32> = Vec.with_capacity(levels.len())
+    for level in levels {
+        speech.push(level >= threshold)
+        if level >= threshold { speech_levels.push(level) }
+    }
+    if speech_levels.len() < MIN_SPEECH_FRAMES { return .None }
+    std.slice.sort_f32(mut speech_levels)
+    // A loud-ish percentile, so a few shouted syllables do not decide it.
+    let speech_level = percentile(speech_levels, 0.9)
+    let gain_db = std.f32.min(
+        std.f32.min(TARGET_SPEECH_DBFS - speech_level, profile.max_gain_db),
+        MAX_NOISE_AFTER_GAIN_DBFS - noise_floor,
+    )
+    if gain_db >= MIN_USEFUL_GAIN_DB {
+        .Some(Plan { gain: from_db(gain_db), speech })
+    } else {
+        .None
+    }
+}
+
+/// Soft knee above the threshold, asymptotic to the ceiling.
+pub fn limit(sample: f32) -> f32 {
+    let magnitude = std.f32.abs(sample)
+    if magnitude <= LIMITER_THRESHOLD { return sample }
+    let headroom = LIMITER_CEILING - LIMITER_THRESHOLD
+    let limited = LIMITER_THRESHOLD + headroom * std.f32.tanh((magnitude - LIMITER_THRESHOLD) / headroom)
+    std.f32.copysign(limited, sample)
+}
+
+/// Returns louder samples when the recording holds quiet speech, `None`
+/// when it should be uploaded unchanged.
+pub fn normalize_quiet_speech(samples: [f32], profile: Profile) -> Option<Vec<f32>> {
+    let .Some(planned) = plan(samples, profile) else { return .None }
+    // Dictations keep the original level for history and cancellation.
+    let output = samples.to_vec()
+    apply(mut output, planned)
+    .Some(output)
+}
+
+/// Meeting pieces have a private buffer and the original on disk.
+pub fn normalize_quiet_speech_in_place(mut samples: Vec<f32>, profile: Profile) {
+    if plan(samples, profile) is .Some(planned) { apply(mut samples, planned) }
+}
+
+fn apply(mut samples: Vec<f32>, planned: Plan) {
+    // Frame gains, widened by one frame each side so speech onsets and
+    // tails are not cut, then ramped sample by sample to avoid clicks.
+    let speech: [bool] = planned.speech
+    let current: f32 = 0.0
+    for index in 0..speech.len {
+        let near_speech = speech[index]
+            || (index > 0 && speech[index - 1])
+            || (index + 1 < speech.len && speech[index + 1])
+        let target: f32 = if near_speech { planned.gain } else { 1.0 }
+        if index == 0 { current = target }
+        let start = index * FRAME
+        let end = std.num.min(start + FRAME, samples.len())
+        let step = (target - current) / (end - start).to_f32()
+        for at in start..end {
+            current += step
+            samples[at] = limit(samples[at] * current)
+        }
+        current = target
+    }
+}

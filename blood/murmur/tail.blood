@@ -1,0 +1,144 @@
+/// How long a dictation keeps recording after the key is released
+/// (`audio_toolkit/release_tail.rs`). A person often lets go of the key while
+/// the last word is still leaving their mouth, so the capture runs a short
+/// tail: `BASE_MS`, and while sustained speech is still heard, on until it
+/// falls quiet or `CAP_MS` is reached. A silent user pays only the base tail.
+/// When the last `QUIET_BEFORE_MS` before the release were already quiet there
+/// is no word in flight, so the base shrinks to `QUIET_BASE_MS`; speech that
+/// does start inside the tail is still followed.
+///
+/// The state machine is pure: it is fed the 20 ms frame levels of the audio
+/// recorded after the release and says when to stop. The speech threshold is
+/// the one meetings use.
+namespace murmur.tail
+
+const FRAME_MS: u64 = 20
+/// The tail every dictation gets.
+pub const BASE_MS: u64 = 200
+/// The base when the audio just before the release was already quiet.
+pub const QUIET_BASE_MS: u64 = 80
+/// How much of the recording's end must be quiet for the shorter base.
+pub const QUIET_BEFORE_MS: u64 = 100
+/// Unbroken speech this long, after the release, counts as the user still
+/// talking.
+pub const SPEECH_MS: u64 = 100
+/// The tail never runs past this, however long the speech goes on.
+pub const CAP_MS: u64 = 600
+/// A tail extended by speech ends after this much quiet.
+pub const QUIET_MS: u64 = 160
+/// The stop sound plays through the speakers just after the release and the
+/// microphone hears it. Its duration plus this margin is ignored.
+pub const LEAK_MARGIN_MS: u64 = 60
+/// A shorter recording is a tap, not a dictation: no tail.
+pub const MIN_CLIP_MS: u64 = 250
+
+/// What `ReleaseTail.push_frame` tells the capture to do.
+@derive(Copy, Eq, Show)
+pub enum Step { Continue, Finish }
+
+/// The tail's limits, in 20 ms frames.
+@derive(Copy, Eq)
+pub struct Config {
+    base_frames: u32,
+    quiet_base_frames: u32,
+    speech_frames: u32,
+    cap_frames: u32,
+    quiet_frames: u32,
+    guard_frames: u32,
+}
+
+fn frames(ms: u64) -> u32 {
+    ((ms + FRAME_MS - 1) / FRAME_MS).to_u32()
+}
+
+/// `min_ms` is the debug setting `extra_recording_buffer_ms`: the tail is
+/// never shorter, so a long value is the fixed buffer it always was.
+/// `leak_guard_ms` is how long the stop sound is ignored.
+pub fn Config.new(min_ms: u64, leak_guard_ms: u64) -> Config {
+    Config {
+        base_frames: frames(std.num.max(BASE_MS, min_ms)),
+        quiet_base_frames: frames(std.num.max(QUIET_BASE_MS, min_ms)),
+        speech_frames: frames(SPEECH_MS),
+        cap_frames: frames(std.num.max(CAP_MS, min_ms)),
+        quiet_frames: frames(QUIET_MS),
+        guard_frames: frames(leak_guard_ms),
+    }
+}
+
+/// The longest the tail can last, in milliseconds.
+pub fn Config.cap_ms(config: Config) -> u64 {
+    config.cap_frames.to_u64() * FRAME_MS
+}
+
+/// The span of the stop sound, of `stop_sound_ms`, the microphone must not be
+/// believed during. 0 when no sound plays.
+pub fn leak_guard_ms(stop_sound_ms: Option<u64>) -> u64 {
+    if stop_sound_ms is .Some(length) { length + LEAK_MARGIN_MS } else { 0 }
+}
+
+/// The level above which a tail frame is speech, from the recording so far
+/// (the whole of it: pauses inside it anchor the noise floor). `None` for a
+/// tap, or a recording with no signal at all.
+pub fn threshold_for(recorded: [f32]) -> Option<f32> {
+    if recorded.len < MIN_CLIP_MS * murmur.pauses.TARGET_SAMPLE_RATE / 1_000 { return .None }
+    murmur.pauses.speech_threshold(murmur.gain.frame_levels(recorded))
+}
+
+/// Whether the end of `recorded` (the last `QUIET_BEFORE_MS`) was all below
+/// `threshold`: the user had stopped before releasing the key.
+pub fn ended_quiet(recorded: [f32], threshold: f32) -> bool {
+    let window = frames(QUIET_BEFORE_MS).to_u64() * murmur.gain.FRAME
+    if recorded.len < window { return false }
+    for level in murmur.gain.frame_levels(recorded[recorded.len - window..recorded.len]) {
+        if !(level < threshold) { return false }
+    }
+    true
+}
+
+@derive(Copy)
+pub struct ReleaseTail {
+    config: Config,
+    threshold: f32,
+    frames: u32,
+    /// Consecutive speech frames up to now.
+    voiced_run: u32,
+    /// Consecutive frames that were not speech up to now.
+    quiet_run: u32,
+    /// Sustained speech was heard, so the tail waits for quiet.
+    extended: bool,
+}
+
+/// `ended_quiet` is `ended_quiet(recorded, threshold)` for the recording
+/// the tail follows.
+pub fn ReleaseTail.new(config: Config, threshold: f32, ended_quiet: bool) -> ReleaseTail {
+    let base_frames = if ended_quiet { config.quiet_base_frames } else { config.base_frames }
+    ReleaseTail {
+        config: Config { base_frames, ..config },
+        threshold,
+        frames: 0,
+        voiced_run: 0,
+        quiet_run: 0,
+        extended: false,
+    }
+}
+
+/// Feeds the level in dBFS of the next 20 ms frame after the release.
+pub fn ReleaseTail.push_frame(mut tail: ReleaseTail, level: f32) -> Step {
+    tail.frames += 1
+    let leaked = tail.frames <= tail.config.guard_frames
+    if leaked || level < tail.threshold {
+        tail.voiced_run = 0
+        tail.quiet_run += 1
+    } else {
+        tail.voiced_run += 1
+        tail.quiet_run = 0
+    }
+    if tail.voiced_run >= tail.config.speech_frames { tail.extended = true }
+
+    if tail.frames >= tail.config.cap_frames { return .Finish }
+    if tail.frames < tail.config.base_frames { return .Continue }
+    // A word that began as the base ran out is not cut before it is known
+    // whether it is one.
+    let waiting = if tail.extended { tail.quiet_run < tail.config.quiet_frames } else { tail.voiced_run > 0 }
+    if waiting { .Continue } else { .Finish }
+}

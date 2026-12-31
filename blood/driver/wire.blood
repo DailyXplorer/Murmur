@@ -1,0 +1,70 @@
+/// The corpus format: records of `[u32 little endian length][bytes]`, the
+/// fields of a text record separated by U+001F and the items of a list by
+/// U+001E.
+namespace driver.wire
+
+pub const FIELD: str = "\u{1f}"
+pub const ITEM: str = "\u{1e}"
+
+pub fn u32_at(bytes: [u8], at: u64) -> u32 {
+    bytes[at].to_u32() | bytes[at + 1].to_u32() << 8 | bytes[at + 2].to_u32() << 16 | bytes[at + 3].to_u32() << 24
+}
+
+/// The records of a corpus file.
+pub fn records(bytes: [u8]) -> Vec<[u8]> {
+    let records: Vec<[u8]> = Vec.new()
+    let at = 0
+    while at < bytes.len {
+        let end = at + 4 + u32_at(bytes, at).to_u64()
+        records.push(bytes[at + 4..end])
+        at = end
+    }
+    records
+}
+
+/// Reads numbers off the front of a record.
+@derive(Copy)
+pub struct Reader { bytes: [u8], at: u64 }
+
+pub fn Reader.new(bytes: [u8]) -> Reader {
+    Reader { bytes, at: 0 }
+}
+
+pub fn Reader.u32(mut reader: Reader) -> u64 {
+    reader.at += 4
+    u32_at(reader.bytes, reader.at - 4).to_u64()
+}
+
+pub fn Reader.f64(mut reader: Reader) -> f64 {
+    let low = reader.u32()
+    std.f64.from_bits(reader.u32() << 32 | low)
+}
+
+pub fn Reader.f32s(mut reader: Reader, count: u64) -> Vec<f32> {
+    let values: Vec<f32> = Vec.with_capacity(count)
+    for _ in 0..count { values.push(std.f32.from_bits(reader.u32().to_u32())) }
+    values
+}
+
+pub fn Reader.rest_f32s(mut reader: Reader) -> Vec<f32> {
+    reader.f32s((reader.bytes.len - reader.at) / 4)
+}
+
+pub fn Reader.bytes(mut reader: Reader, len: u64) -> Vec<u8> {
+    reader.at += len
+    reader.bytes[reader.at - len..reader.at].to_vec()
+}
+
+pub fn Reader.rest(mut reader: Reader) -> Vec<u8> {
+    reader.bytes(reader.bytes.len - reader.at)
+}
+
+/// A text field. `tools` writes them all as UTF-8; a replaced byte would show
+/// as a difference from the Rust side, which refuses it.
+pub fn text(bytes: [u8]) -> str {
+    std.text.from_utf8_lossy(bytes)
+}
+
+pub fn items(field: str) -> Vec<str> {
+    if field.is_empty() { Vec.new() } else { field.split(ITEM) }
+}

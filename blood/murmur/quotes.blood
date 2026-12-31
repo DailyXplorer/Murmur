@@ -1,0 +1,135 @@
+/// Spoken quote marks (`audio_toolkit/text_passes/quotes.rs`).
+namespace murmur.quotes
+
+@derive(Copy, Eq)
+enum Role {
+    /// "open quote": fires wherever it is said.
+    Open,
+    /// "quote …": also an everyday word, so it fires only with a closing
+    /// command a few words ahead.
+    OpenPaired,
+    Close,
+}
+
+struct Command { phrase: str, words: u64, role: Role }
+
+/// Bare "quote" is also a price quote and a verb, so it opens only when a
+/// "unquote" or "end quote" follows. "quote unquote" with nothing between is
+/// the scare-quote idiom and keeps its words.
+const EN: [Command; 8] = [
+    Command { phrase: "open quote", words: 2, role: .Open },
+    Command { phrase: "open quotes", words: 2, role: .Open },
+    Command { phrase: "begin quote", words: 2, role: .Open },
+    Command { phrase: "quote", words: 1, role: .OpenPaired },
+    Command { phrase: "close quote", words: 2, role: .Close },
+    Command { phrase: "close quotes", words: 2, role: .Close },
+    Command { phrase: "end quote", words: 2, role: .Close },
+    Command { phrase: "unquote", words: 1, role: .Close },
+]
+const FR: [Command; 6] = [
+    Command { phrase: "ouvrez les guillemets", words: 3, role: .Open },
+    Command { phrase: "ouvre les guillemets", words: 3, role: .Open },
+    Command { phrase: "ouvrir les guillemets", words: 3, role: .Open },
+    Command { phrase: "fermez les guillemets", words: 3, role: .Close },
+    Command { phrase: "ferme les guillemets", words: 3, role: .Close },
+    Command { phrase: "fermer les guillemets", words: 3, role: .Close },
+]
+
+/// How many words ahead an opening command looks for a closing one, so a
+/// lone "open quote" leaves the text alone instead of a dangling mark.
+const PAIR_REACH: u64 = 40
+
+/// Turns spoken quote commands into quote marks, curly double quotes in
+/// English and guillemets with a space inside in French: the opening mark
+/// sticks to the word after it, the closing one to the word before it. A
+/// closing command needs an opening one said before it, and neither sits in a
+/// noun phrase: "the open quote character", "la fermeture des guillemets"
+/// keep their words.
+pub fn apply(mut words: murmur.words.Words, language: murmur.passes.Language) {
+    let commands: [Command] = if language.is_fr() { FR } else { EN }
+    let open_mark = if language.is_fr() { "« " } else { "“" }
+    let close_mark = if language.is_fr() { " »" } else { "”" }
+    let trimmed = if language.is_fr() { " \t," } else { murmur.unicode.BLANKS }
+    let open: u64 = 0
+    let index = 0
+    while index < words.items.len() {
+        let found = commands.find_index({ command =>
+            words.matches(index, command.phrase) && fires(words, index, command, commands, open, language)
+        })
+        let .Some(at) = found else {
+            index += 1
+            continue
+        }
+        let end = index + commands[at].words
+        if commands[at].role == .Close {
+            open -= 1
+            words.splice(index, end, { before, after, has_next =>
+                let said_comma = murmur.unicode.trim_end_of(before, murmur.unicode.BLANKS).ends_with(",")
+                let before = murmur.unicode.trim_end_of(before, trimmed)
+                let after = murmur.unicode.trim_start_of(after, murmur.unicode.BLANKS)
+                if after.starts_with(",") && (said_comma || language.is_fr()) {
+                    after = murmur.unicode.trim_start_of(after[1..after.len], murmur.unicode.BLANKS)
+                }
+                let space = if has_next && after.is_empty() { " " } else { "" }
+                "$before$close_mark$space$after"
+            })
+        } else {
+            open += 1
+            words.splice(index, end, { before, _, _ => "$before$open_mark" })
+        }
+    }
+}
+
+fn fires(
+    words: murmur.words.Words,
+    index: u64,
+    command: Command,
+    commands: [Command],
+    open: u64,
+    language: murmur.passes.Language,
+) -> bool {
+    let next = index + command.words
+    match command.role {
+        .Open => !murmur.symbols.after_article(words, index, language)
+            && can_open(words, next, language)
+            && closes_ahead(words, next, commands, language),
+        .OpenPaired => open == 0
+            && !murmur.passes.after_opener(words, index, language)
+            && can_open(words, next, language)
+            && closes_ahead(words, index + 1, commands, language),
+        .Close => open > 0 && can_close(words, index, command.words, language),
+    }
+}
+
+/// A word follows with only spaces or commas between, the pause an engine
+/// writes after "open quote", and it does not name the key or character.
+fn can_open(words: murmur.words.Words, next: u64, language: murmur.passes.Language) -> bool {
+    next < words.items.len()
+        && !words.items[next].gap.is_empty()
+        && murmur.unicode.all(words.items[next].gap, { c => c == ' ' || c == '\t' || c == ',' })
+        && !murmur.symbols.is_named(words.key(next), language)
+}
+
+/// The command of `len` words at `index` can close: a word before it on the
+/// same line, and not a noun phrase.
+fn can_close(words: murmur.words.Words, index: u64, len: u64, language: murmur.passes.Language) -> bool {
+    index > 0
+        && !murmur.unicode.contains_any(words.items[index].gap, "\n\r")
+        && !murmur.symbols.after_article(words, index, language)
+        && !murmur.symbols.is_named(words.key(index + len), language)
+}
+
+/// A closing command that would itself fire sits within reach from `from`.
+fn closes_ahead(words: murmur.words.Words, from: u64, commands: [Command], language: murmur.passes.Language) -> bool {
+    for at in from + 1..std.num.min(words.items.len(), from + PAIR_REACH) {
+        for command in commands {
+            if command.role == .Close
+                && words.matches(at, command.phrase)
+                && can_close(words, at, command.words, language)
+            {
+                return true
+            }
+        }
+    }
+    false
+}

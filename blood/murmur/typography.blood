@@ -1,0 +1,164 @@
+/// French punctuation spacing (`audio_toolkit/text_passes/typography.rs`).
+namespace murmur.typography
+
+const NNBSP: str = "\u{202f}"
+const NBSP: str = "\u{a0}"
+
+/// The spaces a line may hold between a word and its punctuation.
+const INLINE_SPACES: str = " \u{a0}\u{202f}\u{2009}"
+
+/// Applies French punctuation spacing rules for `variant`:
+/// - France / Belgium / unspecified (`Standard`): U+202F before `?`, `!`, `;`
+///   and inside `« … »` (leaving existing U+00A0/U+202F untouched); U+00A0
+///   before `:`.
+/// - Canada (`Canada`): U+00A0 before `:` and U+202F inside `« … »` (leaving
+///   existing U+00A0/U+202F untouched); no space before `?`, `!`, `;`.
+/// - Switzerland (`Switzerland`): U+202F before `?`, `!`, `;`, `:` and inside
+///   `« … »` (leaving existing U+00A0/U+202F untouched).
+///
+/// Leaves code spans/blocks, URLs, e-mails, file paths, HTML entities, times,
+/// ratios, numbers, operators and emoticons untouched, and never doubles a
+/// space.
+pub fn apply(text: str, variant: murmur.passes.FrenchVariant) -> str {
+    if !may_hold_a_mark(text) { return text.clone() }
+    let before_high: view str = if variant == .Canada { "" } else { NNBSP }
+    let before_colon: view str = if variant == .Switzerland { NNBSP } else { NBSP }
+
+    let spans = murmur.verbatim.spans(text)
+    let out = std.text.with_capacity(text.len + 16)
+    // The spaces after `out`, until what follows them says what they become.
+    let spaces = ""
+    let next = 0
+    let at = 0
+    while at < text.len {
+        while next < spans.len() && spans[next].end <= at { next += 1 }
+        // The spaces after "«" and a run of "?!" stop where a verbatim span
+        // starts.
+        let limit = if next < spans.len() { spans[next].start } else { text.len }
+        if limit == at {
+            flush(mut out, mut spaces)
+            out.push(text[at..spans[next].end])
+            at = spans[next].end
+            next += 1
+            continue
+        }
+        let start = at
+        while at < limit && is_plain(text.byte(at)) { at += 1 }
+        if at > start {
+            flush(mut out, mut spaces)
+            out.push(text[start..at])
+            continue
+        }
+        let d = murmur.unicode.at(text, at)
+        at += d.len
+        if murmur.unicode.holds(INLINE_SPACES, d.c) {
+            spaces.push_char(d.c)
+            continue
+        }
+        if d.c == '«' {
+            flush(mut out, mut spaces)
+            out.push("«")
+            start = at
+            at = skip_inline_spaces(text, at, limit)
+            spaces.push(text[start..at])
+            if !opens_nothing(text[at..text.len]) && !is_no_break(spaces) { spaces = NNBSP }
+            continue
+        }
+        if d.c == '»' {
+            if !closes_nothing(out) && !is_no_break(spaces) { spaces = NNBSP }
+        } else if d.c == '?' || d.c == '!' {
+            while at < limit && (text.byte(at) == '?' || text.byte(at) == '!') { at += 1 }
+            if ends_with_word(out) && question_ends(text[at..text.len]) { spaces = before_high.to_owned() }
+        } else if d.c == ';' {
+            if ends_with_word(out) && semicolon_ends(text[at..text.len]) { spaces = before_high.to_owned() }
+        } else if d.c == ':' {
+            if ends_with_word(out) && colon_ends(text[at..text.len]) { spaces = before_colon.to_owned() }
+        }
+        flush(mut out, mut spaces)
+        out.push(text[start..at])
+    }
+    flush(mut out, mut spaces)
+    out
+}
+
+/// Whether `text` holds a byte of a mark this pass spaces.
+fn may_hold_a_mark(text: str) -> bool {
+    for at in 0..text.len {
+        let byte = text.byte(at)
+        if byte == '?' || byte == '!' || byte == ';' || byte == ':' || byte == 0xc2 { return true }
+    }
+    false
+}
+
+/// Whether `byte` is part of a scalar this pass copies as it is: no mark, no
+/// space, and not the first byte of "«", "»" or a wider space.
+fn is_plain(byte: u8) -> bool {
+    match byte {
+        ' ' | '?' | '!' | ';' | ':' | 0xc2 | 0xe2 => false,
+        _ => true,
+    }
+}
+
+fn flush(mut out: str, mut spaces: str) {
+    out.push(spaces)
+    spaces.clear()
+}
+
+/// Nothing on the line to space "«" from.
+fn opens_nothing(after: str) -> bool {
+    after.is_empty() || murmur.unicode.starts_with_any(after, "\n\r\t»")
+}
+
+/// Nothing on the line to space "»" from.
+fn closes_nothing(before: str) -> bool {
+    before.is_empty() || murmur.unicode.ends_with_any(before, "\n\r\t«")
+}
+
+fn is_no_break(spaces: str) -> bool {
+    spaces == NBSP || spaces == NNBSP
+}
+
+fn skip_inline_spaces(text: str, from: u64, limit: u64) -> u64 {
+    let at = from
+    while at < limit {
+        let d = murmur.unicode.at(text, at)
+        if !murmur.unicode.holds(INLINE_SPACES, d.c) { break }
+        at += d.len
+    }
+    at
+}
+
+/// Whether `text` ends with something a high punctuation mark may follow.
+fn ends_with_word(text: str) -> bool {
+    if text.is_empty() { return false }
+    let at = text.char_start_before(text.len)
+    let c = murmur.unicode.at(text, at).c
+    if std.text.is_alphanumeric(c) || murmur.unicode.holds("»”’\"']}.…%€$£¥°‰", c) { return true }
+    // Closing paren only when it closes something, never a reverse emoticon
+    // `):`. Closing markdown emphasis or inline code span (`**Note** :`,
+    // `` `foo` ? ``), never a bare list bullet (`* :`).
+    if !murmur.unicode.holds(")`*_", c) || at == 0 { return false }
+    !std.text.is_whitespace(murmur.unicode.at(text, text.char_start_before(at)).c)
+}
+
+fn starts_with_space(text: str) -> bool {
+    if murmur.unicode.first(text) is .Some(c) { std.text.is_whitespace(c) } else { true }
+}
+
+fn question_ends(after: str) -> bool {
+    if starts_with_space(after) || murmur.unicode.starts_with_any(after, "»”’\"')]}…") { return true }
+    // Ellipsis written with ASCII dots (`Quoi ?...`), never optional chaining (`a?.b`).
+    if after.byte(0) == '.' { return after.starts_with("..") }
+    // Closing Markdown emphasis (`**Vraiment ?**`), never globs (`file?*.txt`).
+    if after.byte(0) != '*' && after.byte(0) != '_' { return false }
+    let rest = murmur.unicode.trim_start_of(after, after[0..1])
+    starts_with_space(rest) || murmur.unicode.starts_with_any(rest, "»”’\"')]}")
+}
+
+fn semicolon_ends(after: str) -> bool {
+    starts_with_space(after) || murmur.unicode.starts_with_any(after, "»”\"’")
+}
+
+fn colon_ends(after: str) -> bool {
+    starts_with_space(after)
+}

@@ -92,6 +92,10 @@ Murmur is a macOS and Windows (beta) desktop speech-to-text application built wi
 - `overlay/` - Recording overlay window entry point
 - `lib/types/` - Shared TypeScript type definitions
 
+### Blood port (blood/)
+
+The dictation core rewritten in [Blood](https://github.com/anomalyco/blood), to compare with the Rust. Nothing in it ships, and no CI job builds it. `blood/oracle` compiles the app's own text and audio modules by path, so `cargo test --locked` there runs their tests on Linux, where the app does not build; a module that moves or imports something new needs a line in `blood/oracle/src/shipped.rs`. `blood/tools/compare.ts` proves that a change to those modules keeps their output, byte for byte. See [blood/README.md](blood/README.md).
+
 ### Key Architecture Patterns
 
 **Manager Pattern:** Core functionality organized into audio, transcription, and history managers initialized at startup and managed via Tauri state.

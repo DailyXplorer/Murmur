@@ -1,0 +1,208 @@
+/// Cuts a long dictation at pauses so each piece fits one pass of the local
+/// engine (`audio_toolkit/pauses.rs`). Pieces never overlap and never end
+/// inside a word: an engine's own long-audio mode overlaps fixed windows, and
+/// its seams drop or repeat words. Levels are the 20 ms frame energies
+/// meetings already use.
+namespace murmur.pauses
+
+pub const TARGET_SAMPLE_RATE: u64 = 16_000
+const FRAME: u64 = murmur.gain.FRAME
+/// A cut is searched for in the last 6 s before a piece's maximum length.
+const SEARCH_FRAMES: u64 = 6 * TARGET_SAMPLE_RATE / FRAME
+/// Frames up to this far above the clip's noise floor are a pause.
+const PAUSE_OVER_NOISE_DB: f32 = 6.0
+/// 160 ms, the shortest run of quiet frames that counts as a pause.
+const MIN_PAUSE_FRAMES: u64 = 8
+/// Without a pause, the cut lands in the quietest 100 ms.
+const QUIETEST_FRAMES: u64 = 5
+/// Less speech than 200 ms is no speech.
+const MIN_SPEECH_FRAMES: u64 = 10
+/// 100 ms of unbroken speech is a word, however short; a click is shorter.
+const MIN_WORD_FRAMES: u64 = 5
+/// Speech stands this far above the noise floor (`meetings/chunking.rs`).
+const SPEECH_OVER_NOISE_DB: f32 = 10.0
+/// Bounds on the speech threshold: a near-silent track does not count
+/// faint hiss as speech, and a noisy room does not hide normal speech.
+const MIN_SPEECH_DBFS: f32 = -60.0
+const MAX_SPEECH_DBFS: f32 = -45.0
+
+/// Samples or frames from `start` up to `end`, left out.
+@derive(Copy, Eq, Show)
+pub struct Span { pub start: u64, pub end: u64 }
+
+/// The level above which a frame is speech: the noise floor (the 20th
+/// percentile of the frames that hold any signal) plus a margin, kept within
+/// fixed bounds. `None` when the track holds no signal at all.
+pub fn speech_threshold(levels: [f32]) -> Option<f32> {
+    let sorted = murmur.gain.sorted_signal(levels)
+    if sorted.is_empty() { return .None }
+    let floor = sorted[(sorted.len() - 1) / 5]
+    .Some(std.f32.min(std.f32.max(floor + SPEECH_OVER_NOISE_DB, MIN_SPEECH_DBFS), MAX_SPEECH_DBFS))
+}
+
+/// The noise floor: the 10th percentile of the frames that hold any signal.
+fn noise_floor(levels: [f32]) -> f32 {
+    let sorted = murmur.gain.sorted_signal(levels)
+    if sorted.is_empty() { return murmur.gain.DIGITAL_SILENCE_DBFS }
+    sorted[(sorted.len() - 1) / 10]
+}
+
+/// Splits 16 kHz `samples` into contiguous pieces of at most `max_len`
+/// samples. A clip that fits is one piece; an empty clip has none.
+pub fn split_at_pauses(samples: [f32], max_len: u64) -> Vec<Span> {
+    split_from(murmur.gain.frame_levels(samples), samples.len, 0, max_len)
+}
+
+/// `split_at_pauses` of `len` samples whose frame levels are `levels`, from
+/// `from` on, a cut it made.
+fn split_from(levels: [f32], len: u64, from: u64, max_len: u64) -> Vec<Span> {
+    let pieces: Vec<Span> = Vec.new()
+    let start = from
+    if is_too_long(len, from, max_len) {
+        // Read once, not at every cut: a meeting's track is cut whole.
+        let quiet_below = pause_level(levels)
+        while is_too_long(len, start, max_len) {
+            let cut = cut_from(levels, quiet_below, start, max_len)
+            pieces.push(Span { start, end: cut })
+            start = cut
+        }
+    }
+    if start < len { pieces.push(Span { start, end: len }) }
+    pieces
+}
+
+/// Where `split_at_pauses` ends the piece starting at `start`, a cut it
+/// made, once the `len` samples whose frame levels are `levels` reach past
+/// the piece's maximum length; `None` while the rest fits one piece. Only the
+/// frames up to that length are read, so a recording still growing gets the
+/// cut the whole clip would, but for its noise floor, read from the audio so
+/// far.
+pub fn next_cut(levels: [f32], len: u64, start: u64, max_len: u64) -> Option<u64> {
+    if !is_too_long(len, start, max_len) { return .None }
+    .Some(cut_from(levels, pause_level(levels), start, max_len))
+}
+
+/// Whether more than `max_len` of `len` samples are left from `start` on. A
+/// cut may pass the end: a piece is one frame at least, however short the
+/// maximum.
+fn is_too_long(len: u64, start: u64, max_len: u64) -> bool {
+    start < len && len - start > max_len
+}
+
+/// The level under which a frame is a pause.
+fn pause_level(levels: [f32]) -> f32 {
+    noise_floor(levels) + PAUSE_OVER_NOISE_DB
+}
+
+fn cut_from(levels: [f32], quiet_below: f32, start: u64, max_len: u64) -> u64 {
+    cut_frame(levels, quiet_below, start / FRAME, std.num.max(max_len / FRAME, 1)) * FRAME
+}
+
+/// The frame boundary that ends the piece starting at frame `begin`: the
+/// middle of the longest pause in the search window, the latest on ties, or
+/// else the middle of its quietest 100 ms. Always after `begin` and at most
+/// `max_frames` from it.
+fn cut_frame(levels: [f32], quiet_below: f32, begin: u64, max_frames: u64) -> u64 {
+    let end = begin + max_frames
+    let from = std.num.max(if end > SEARCH_FRAMES { end - SEARCH_FRAMES } else { 0 }, begin + 1)
+
+    let longest: u64 = 0
+    let longest_at = from
+    let run: u64 = 0
+    for frame in from..std.num.min(end, levels.len) {
+        if levels[frame] < quiet_below {
+            run += 1
+            if run >= longest {
+                longest = run
+                longest_at = frame + 1 - run
+            }
+        } else {
+            run = 0
+        }
+    }
+    if longest >= MIN_PAUSE_FRAMES { return longest_at + longest / 2 }
+
+    if end < from + QUIETEST_FRAMES { return end }
+    let quietest = std.f32.INFINITY
+    let quietest_at = from
+    for window in from..end - QUIETEST_FRAMES + 1 {
+        let energy: f32 = 0.0
+        for level in levels[window..window + QUIETEST_FRAMES] { energy += level }
+        if energy <= quietest {
+            quietest = energy
+            quietest_at = window
+        }
+    }
+    quietest_at + QUIETEST_FRAMES / 2
+}
+
+/// Whether a clip holds no speech, judged by the threshold meetings use. The
+/// engine is not run on it: a recogniser fed silence invents words.
+pub fn is_silent(samples: [f32]) -> bool {
+    speech_level(murmur.gain.frame_levels(samples)) is .None
+}
+
+/// The level speech reaches in a clip, `None` when it holds no speech.
+fn speech_level(levels: [f32]) -> Option<f32> {
+    let .Some(threshold) = speech_threshold(levels) else { return .None }
+    let speech: u64 = 0
+    for level in levels {
+        if level >= threshold { speech += 1 }
+    }
+    if speech >= MIN_SPEECH_FRAMES { .Some(threshold) } else { .None }
+}
+
+/// `split_at_pauses`, keeping only the pieces with speech: none for a silent
+/// clip, and never the pause a dictation ends on, which the cut leaves on
+/// its own, even with a click or a breath in it. A piece is judged by the
+/// whole clip's speech level, since its own noise floor would make room
+/// noise look like speech, and needs as much speech as a whole clip or one
+/// short word, such as a last "Oui." the cut left alone.
+pub fn speech_pieces(samples: [f32], max_len: u64) -> Vec<Span> {
+    speech_pieces_from(samples, 0, max_len)
+}
+
+/// `speech_pieces` of the audio from `from` on, a cut `split_at_pauses`
+/// made: the rest is cut and judged by the whole clip's levels.
+pub fn speech_pieces_from(samples: [f32], from: u64, max_len: u64) -> Vec<Span> {
+    let levels = murmur.gain.frame_levels(samples)
+    let speech = speech_frames_of(levels)
+    if speech.is_empty() { return Vec.new() }
+    let pieces = split_from(levels, samples.len, from, max_len)
+    let frames: [bool] = speech
+    pieces.retain({ piece => holds_speech(frames[piece.start / FRAME..(piece.end + FRAME - 1) / FRAME]) })
+    pieces
+}
+
+/// Whether a piece whose frames are `speech` holds as much speech as a whole
+/// clip or one short word.
+pub fn holds_speech(speech: [bool]) -> bool {
+    let total: u64 = 0
+    let run: u64 = 0
+    for speaking in speech {
+        if speaking {
+            total += 1
+            run += 1
+            if total >= MIN_SPEECH_FRAMES || run >= MIN_WORD_FRAMES { return true }
+        } else {
+            run = 0
+        }
+    }
+    false
+}
+
+/// Whether each 20 ms frame of `samples` is speech, by the whole clip's
+/// speech level as `speech_pieces` judges. Empty for a clip with no speech.
+pub fn speech_frames(samples: [f32]) -> Vec<bool> {
+    speech_frames_of(murmur.gain.frame_levels(samples))
+}
+
+/// `speech_frames` of the frames whose levels are `levels`.
+pub fn speech_frames_of(levels: [f32]) -> Vec<bool> {
+    let speech: Vec<bool> = Vec.new()
+    if speech_level(levels) is .Some(threshold) {
+        speech.reserve(levels.len)
+        for level in levels { speech.push(level >= threshold) }
+    }
+    speech
+}

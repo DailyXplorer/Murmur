@@ -1,0 +1,255 @@
+/// The corpus and the tests of `audio_toolkit/text/tests.rs`.
+namespace murmur.text_tests
+
+/// The default custom-word threshold (`settings.rs`).
+const THRESHOLD: f64 = 0.18
+
+const PRODUCTS: [str; 4] = ["iPhone", "ChatGPT", "OpenAI", "ChargeBee"]
+const ENDING_WORDS: [str; 4] = ["ChatGPT", "iPhone", "Figma", "Dan"]
+const ELISION_WORDS: [str; 8] = ["iPhone", "Anthropic", "Excel", "D'Angelo", "Apple", "Emile", "Laura", "Dune"]
+
+/// `input` gives `expected` with `words`; the count says whether a word
+/// changed.
+fn check(words: [str], input: str, expected: str) {
+    let corrected = murmur.text.apply_custom_words(input, words, THRESHOLD)
+    assert corrected.text == expected
+    let respaced = ""
+    for word in murmur.unicode.words(input) {
+        if !respaced.is_empty() { respaced.push(" ") }
+        respaced.push(word)
+    }
+    assert (corrected.fixes > 0) == (corrected.text != respaced)
+}
+
+test "custom word corpus" {
+    check([], "hello world", "hello world")
+    check(["Hello", "World"], "hello world", "Hello World")
+    check(["hello", "Murmur"], "helo from Murmur", "helo from Murmur")
+    // A lone capital letter is not shouting.
+    check(["iPhone", "Xcode"], "I phone died", "iPhone died")
+    check(["iPhone", "Xcode"], "open X code now", "open Xcode now")
+    check(["iPhone", "Xcode"], "Hi. X code crashed.", "Hi. Xcode crashed.")
+    // A fuzzy span starting one word early must not beat the exact span
+    // after it.
+    check(PRODUCTS, "my I phone died", "my iPhone died")
+    check(PRODUCTS, "the chat GPT app", "the ChatGPT app")
+    check(PRODUCTS, "open AI is", "OpenAI is")
+    check(PRODUCTS, "charge B is great", "ChargeBee is great")
+    // A trailing ordinary word adds nothing to the match.
+    check(["ChargeBee"], "we use charge it daily", "we use charge it daily")
+    check(["ChatGPT"], "the chat app works", "the chat app works")
+    // Adjacent custom words each keep their own span.
+    check(PRODUCTS, "open AI chat GPT", "OpenAI ChatGPT")
+    check(PRODUCTS, "my I phone, chat GPT and charge B.", "my iPhone, ChatGPT and ChargeBee.")
+    check(PRODUCTS, "mon I phone est mort", "mon iPhone est mort")
+    check(PRODUCTS, "j'utilise chat GPT tous les jours", "j'utilise ChatGPT tous les jours")
+    check(PRODUCTS, "on a signé avec charge B hier", "on a signé avec ChargeBee hier")
+    check(PRODUCTS, "le modèle open AI est rapide", "le modèle OpenAI est rapide")
+    check(PRODUCTS, "we met at noon", "we met at noon")
+    check(PRODUCTS, "je mange une pomme", "je mange une pomme")
+    check(PRODUCTS, "my iPhone died", "my iPhone died")
+    // Multi-word spans.
+    check(["ChargeBee"], "il cui nome è Charge B, che permette", "il cui nome è ChargeBee, che permette")
+    check(["ChatGPT"], "use Chat G P T for this", "use ChatGPT for this")
+    check(["OpenAI", "GPT"], "Open AI GPT model", "OpenAI GPT model")
+    check(["ChargeBee"], "CHARGE B is great", "CHARGEBEE is great")
+    check(["MacBook Pro"], "using Mac Book Pro", "using MacBook Pro")
+    check(["GPT-4"], "use GPT4 for this", "use GPT-4 for this")
+    check(["R&D"], "send it to RD for review", "send it to R&D for review")
+    check(["R&D"], "send it to R and D for review", "send it to R&D for review")
+    check(["R&D"], "send it to R&D for review", "send it to R&D for review")
+    check(["Murmur"], "「Murmurr。」", "「Murmur。」")
+    // Possessive and plural endings stay on the custom word.
+    check(ENDING_WORDS, "ChatGPT's answer", "ChatGPT's answer")
+    check(ENDING_WORDS, "ChatGPT’s answer", "ChatGPT’s answer")
+    check(ENDING_WORDS, "both iPhones died", "both iPhones died")
+    check(ENDING_WORDS, "two Figmas.", "two Figmas.")
+    check(ENDING_WORDS, "ask chat gpt's view", "ask ChatGPT's view")
+    check(ENDING_WORDS, "my I phones", "my iPhones")
+    check(ENDING_WORDS, "je vais dans le bureau", "je vais dans le bureau")
+    // A short name never rewrites an everyday word.
+    check(["Anne"], "I ate an apple", "I ate an apple")
+    check(["Anne"], "il y a un an", "il y a un an")
+    check(["Marc"], "ça marche bien", "ça marche bien")
+    check(["Marie"], "mon mari arrive", "mon mari arrive")
+    check(["Jean"], "j'en ai marre", "j'en ai marre")
+    check(["Paul"], "un pull rouge", "un pull rouge")
+    // The name itself, in any case, still takes the user's spelling.
+    check(["Anne"], "ask anne first", "ask Anne first")
+    check(["Marc"], "MARC est là", "MARC est là")
+    // A short name with one letter wrong is corrected mid-sentence.
+    check(["Zach"], "ask Zack first", "ask Zach first")
+    check(["Luka"], "je vois Luca demain", "je vois Luka demain")
+    check(["Sarah"], "call Sara today", "call Sarah today")
+    check(["Zach"], "ask Zack's mother", "ask Zach's mother")
+    check(["Zach"], "j'ai dit «Zack» deux fois", "j'ai dit «Zach» deux fois")
+    // A title's full stop ends no sentence.
+    check(["Zach"], "ask Dr. Zack first", "ask Dr. Zach first")
+    check(["Luka"], "j'ai vu M. Luca hier", "j'ai vu M. Luka hier")
+    check(["Zach"], "ask Ms. Zack first", "ask Ms. Zach first")
+    check(["Zach"], "ask Prof. Zack first", "ask Prof. Zach first")
+    check(["Luka"], "j'ai vu le Pr. Luca hier", "j'ai vu le Pr. Luka hier")
+    // An acronym or a unit before a full stop is no title.
+    check(["Nina"], "I opened a PR. Nine people came.", "I opened a PR. Nine people came.")
+    check(["Nina"], "We ran 3 m. Nine people came.", "We ran 3 m. Nine people came.")
+    // A short everyday word that sounds like a name is kept.
+    check(["Lou"], "je l'ai lu hier", "je l'ai lu hier")
+    check(["Mona"], "c'est mon idée", "c'est mon idée")
+    check(["Mona"], "Mon idée est simple", "Mon idée est simple")
+    check(["Moon"], "mon téléphone", "mon téléphone")
+    check(["May"], "le 3 mai", "le 3 mai")
+    // Not an everyday word on the list: only the length keeps it.
+    check(["Liz"], "je lis un livre", "je lis un livre")
+    // A capital that does not mark a name: a proper noun, a contraction,
+    // an acronym, or the first word of a sentence.
+    check(["Max"], "my Mac is slow", "my Mac is slow")
+    check(["Max"], "Mon Mac plante", "Mon Mac plante")
+    check(["Ivy"], "I've sent it", "I've sent it")
+    check(["Ilya"], "I'll call you", "I'll call you")
+    check(["Leon"], "Je vais à Lyon", "Je vais à Lyon")
+    check(["Mona"], "I told Mom", "I told Mom")
+    check(["Nina"], "Nine people came.", "Nine people came.")
+    check(["Nina"], "Done. Nine people came.", "Done. Nine people came.")
+    check(["Sarah"], "Sara, can you call me", "Sara, can you call me")
+    check(["Sarah"], "Présents : Sara", "Présents : Sara")
+    // A closing mark written apart, after the sentence end.
+    check(["Alex"], "Il a crié « on a gagné ! » Allez, on rentre.", "Il a crié « on a gagné ! » Allez, on rentre.")
+    check(["Alex"], "Il a crié \" on a gagné ! \" Allez, on rentre.", "Il a crié \" on a gagné ! \" Allez, on rentre.")
+    check(["Alex"], "Il a crié (on a gagné ! ) Allez, on rentre.", "Il a crié (on a gagné ! ) Allez, on rentre.")
+    check(["Pam"], "the PM said", "the PM said")
+    check(["Jess"], "le code JS", "le code JS")
+    check(["Avi"], "the API returns", "the API returns")
+    check(["Java"], "J'avoue, c'est pratique", "J'avoue, c'est pratique")
+    check(["Benny"], "Ben, je sais pas", "Ben, je sais pas")
+    check(["Benny"], "ouais Ben je sais pas", "ouais Ben je sais pas")
+    // A first name that is also an everyday word is kept.
+    check(["Clara"], "une réponse claire", "une réponse claire")
+    check(["Ross"], "un pull rose", "un pull rose")
+    check(["Rosa"], "la robe rose", "la robe rose")
+    check(["Jeanne"], "un jean bleu", "un jean bleu")
+    check(["Pierce"], "une pierre", "une pierre")
+    check(["Simon"], "Sinon, on verra demain", "Sinon, on verra demain")
+    check(["Simon"], "appelle-moi, sinon je t'écris", "appelle-moi, sinon je t'écris")
+    // A custom spelling overrides a common first name.
+    check(["Lukas"], "Lucas a appelé", "Lukas a appelé")
+    check(["Nicholas"], "merci Nicolas", "merci Nicholas")
+    check(["Sofie"], "Sophie arrive", "Sofie arrive")
+    check(["Tomas"], "Thomas arrive", "Tomas arrive")
+    check(["Philipe"], "Philippe arrive", "Philipe arrive")
+    check(["O'Brien"], "call o'brien today", "call O'Brien today")
+    // An accent the transcriber dropped or added is put back as the
+    // user wrote it.
+    check(["Zoé"], "appelle Zoe demain", "appelle Zoé demain")
+    check(["Léa"], "j'ai vu Lea hier", "j'ai vu Léa hier")
+    check(["Anaïs"], "merci Anais", "merci Anaïs")
+    check(["Loïc"], "dis à Loic de venir", "dis à Loïc de venir")
+    check(["Noémie"], "Noemie arrive", "Noémie arrive")
+    check(["Clement"], "merci Clément", "merci Clement")
+    check(["Zoé"], "c'est Zoé.", "c'est Zoé.")
+    // An accented everyday word is still what the user said.
+    check(["Zoé"], "c'était déjà fait", "c'était déjà fait")
+    check(["Annie"], "une bonne année", "une bonne année")
+    // An everyday word is not an accented name it folds to.
+    check(["Aimé"], "je t'aime", "je t'aime")
+    check(["Aimé"], "il aime le chocolat", "il aime le chocolat")
+    check(["Côme"], "come here", "come here")
+    check(["Côme"], "Come on!", "Come on!")
+    check(["Côme"], "dis à côme de venir", "dis à Côme de venir")
+    // An accented name is not another name that differs by a letter.
+    check(["Léo"], "j'ai vu Léa hier", "j'ai vu Léa hier")
+    check(["Léa"], "j'ai vu Léo hier", "j'ai vu Léo hier")
+    check(["Théo"], "merci Théa", "merci Théa")
+    // An accent the custom word lacks makes a different word, unless
+    // the transcriber capitalised it as a name.
+    check(["Marie"], "je suis marié depuis deux ans", "je suis marié depuis deux ans")
+    check(["Marie"], "elle est mariée", "elle est mariée")
+    check(["Marie"], "ils sont mariés", "ils sont mariés")
+    check(["Céline"], "elle est câline", "elle est câline")
+    check(["Clement"], "un hiver clément", "un hiver clément")
+    // A French elision stays in front of the custom word.
+    check(ELISION_WORDS, "j'adore l'iPhone", "j'adore l'iPhone")
+    check(ELISION_WORDS, "le modèle d'Anthropic", "le modèle d'Anthropic")
+    check(ELISION_WORDS, "le modèle d’Anthropic.", "le modèle d’Anthropic.")
+    check(ELISION_WORDS, "un fichier d'excel", "un fichier d'Excel")
+    check(ELISION_WORDS, "L'I phone est mort", "L'iPhone est mort")
+    check(ELISION_WORDS, "la musique de D'Angelo", "la musique de D'Angelo")
+    // An everyday word after the elision is what the user said.
+    check(ELISION_WORDS, "Bonjour, je m'appelle Marc", "Bonjour, je m'appelle Marc")
+    check(ELISION_WORDS, "il s'appelle Paul", "il s'appelle Paul")
+    check(ELISION_WORDS, "on s'appelle demain", "on s'appelle demain")
+    check(ELISION_WORDS, "je t'appelle", "je t'appelle")
+    check(ELISION_WORDS, "il appelle demain", "il appelle demain")
+    check(ELISION_WORDS, "envoie-moi l'email", "envoie-moi l'email")
+    check(ELISION_WORDS, "un email", "un email")
+    check(ELISION_WORDS, "il l'aura demain", "il l'aura demain")
+    check(ELISION_WORDS, "elle l'aura vu", "elle l'aura vu")
+    check(ELISION_WORDS, "la fin d'une époque", "la fin d'une époque")
+    check(ELISION_WORDS, "demande à laura", "demande à Laura")
+    // A word made only of punctuation stays as written; words are
+    // joined back with plain spaces.
+    check(["Max"], "Tu viens ?", "Tu viens ?")
+    check(["Max"], "C'est ça !", "C'est ça !")
+    check(["Max"], "Note : demain", "Note : demain")
+    check(["Max"], "« Bonjour »", "« Bonjour »")
+    check(["Max"], "Tu viens\u{202f}?", "Tu viens ?")
+    check(["Max"], "R & D", "R & D")
+    check(["Max"], "this – that", "this – that")
+    check(["Max"], "wait …", "wait …")
+}
+
+fn fixed(text: str, words: [str], threshold: f64) -> (str, u32) {
+    let corrected = murmur.text.apply_custom_words(text, words, threshold)
+    (corrected.text, corrected.fixes)
+}
+
+test "a different initial can still match by edit distance" {
+    assert fixed("open Burmur", ["Murmur"], THRESHOLD) == ("open Murmur", 1)
+    assert fixed("open Burmer", ["Murmur"], THRESHOLD) == ("open Burmer", 0)
+}
+
+test "fuzzy match with a wide threshold" {
+    assert fixed("helo wrold", ["hello", "world"], 0.5).0 == "hello world"
+}
+
+test "the count skips matches that change nothing" {
+    assert fixed("helo from Murmur", ["hello", "Murmur"], 0.5) == ("hello from Murmur", 1)
+    assert fixed("plain text", [], 0.5) == ("plain text", 0)
+}
+
+test "cjk words are never matched by likeness" {
+    assert fixed("你好。", ["你号"], 1.0).0 == "你好。"
+}
+
+test "the case of what was said" {
+    assert murmur.text.preserve_case("HELLO", "world") == "WORLD"
+    assert murmur.text.preserve_case("Hello", "world") == "World"
+    assert murmur.text.preserve_case("hello", "WORLD") == "WORLD"
+}
+
+fn check_punctuation(word: str, before: str, after: str) {
+    let around = murmur.text.punctuation(word)
+    assert around.0 == before
+    assert around.1 == after
+}
+
+test "punctuation around a word" {
+    check_punctuation("hello", "", "")
+    check_punctuation("!hello?", "!", "?")
+    check_punctuation("...hello...", "...", "...")
+    check_punctuation("你好。", "", "。")
+    check_punctuation("「你好」", "「", "」")
+    check_punctuation("你好！", "", "！")
+}
+
+test "normalize cleans spaces and stutters" {
+    murmur.passes_tests.check(murmur.text.normalize, [
+        ("Hello    world   test", "Hello world test"),
+        ("  Hello world  ", "Hello world"),
+        ("This is a completely normal sentence.", "This is a completely normal sentence."),
+        ("w wh wh wh wh wh wh wh wh wh why", "w wh why"),
+        ("I I I I think so so so so", "I think so"),
+        ("Check data doc doc doc doc documentation.", "Check data doc documentation."),
+        ("No NO no NO no", "No"),
+        ("no no is fine", "no no is fine"),
+    ])
+}
