@@ -73,6 +73,16 @@ test("waits for a pending write before an event-triggered refresh", async ({
   });
 });
 
+test("shows a change made while the first read was under way", async ({
+  page,
+}) => {
+  await openFixture(page, "?changes-during-load=1");
+
+  await expect
+    .poll(() => page.evaluate(() => window.settingsInitialization.theme()))
+    .toBe("dark");
+});
+
 test("handles settings listener registration failures", async ({ page }) => {
   await openFixture(page, "?listener-failures=1");
 

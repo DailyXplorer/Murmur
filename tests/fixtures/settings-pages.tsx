@@ -62,6 +62,7 @@ declare global {
       emitProgress: (progress: MeetingProgress) => Promise<void>;
       emitMeetingsUpdated: (id: number) => Promise<void>;
       emitMeetingState: (runtime: MeetingRuntime) => Promise<void>;
+      emitMeetingImport: (shown: MeetingImport | null) => Promise<void>;
       emitLive: (update: MeetingLiveUpdated) => Promise<void>;
       openMeetingNotice: (target: OpenTarget) => Promise<void>;
       /** Keeps list loads waiting, each with the list as it was asked for. */
@@ -130,6 +131,7 @@ window.settingsPages = {
   emitProgress: (progress) => events.meetingProgress.emit(progress),
   emitMeetingsUpdated: (id) => events.meetingsUpdated.emit({ id }),
   emitMeetingState: (runtime) => events.meetingStateChanged.emit(runtime),
+  emitMeetingImport: (shown) => events.meetingImportChanged.emit(shown),
   emitLive,
   openMeetingNotice: (target) => {
     pendingMeetingTarget = target;

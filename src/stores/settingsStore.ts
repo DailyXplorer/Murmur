@@ -689,13 +689,13 @@ export const useSettingsStore = create<SettingsStore>()(
         // is responsible for calling refreshAudioDevices/refreshOutputDevices
         // after onboarding completes. This avoids triggering permission dialogs
         // on macOS before the user is ready.
+        // The settings are read once their listener is in place, so that no
+        // change falls in between.
         await Promise.all([
           loadDefaultSettings(),
-          refreshSettings(),
+          settingsChangedListenerLifecycle.initialize().then(refreshSettings),
           checkCustomSounds(),
         ]);
-
-        await settingsChangedListenerLifecycle.initialize();
       })().finally(() => {
         initializationPromise = null;
       });
