@@ -320,16 +320,26 @@ fn words_heard_without_the_dead_air() {
     let (cut_errors, _) = compared(&said, &cut);
     let (differ, apart) = compared(&whole, &cut);
     let at = |percent: usize| apart[(apart.len() - 1) * percent / 100];
+    // The model ends some words before a pause where the next one starts.
+    let stretched = |words: &[TimedWord]| {
+        words
+            .iter()
+            .filter(|word| word.end_ms - word.start_ms > 1_500)
+            .count()
+    };
     println!(
         "{} words said. The whole track: {whole_errors} errors in {whole_seconds:.1} s. \
          Without its dead air ({:.0} % left): {cut_errors} errors in {cut_seconds:.1} s. \
          Between the two: {differ} words differ; the times of the same words are \
-         {} ms apart at the median, {} at 95 %, {} at most.",
+         {} ms apart at the median, {} at 95 %, {} at most. Words over 1.5 s \
+         long: {} on the whole track, {} without its dead air.",
         said.len(),
         left * 100.0,
         at(50),
         at(95),
         at(100),
+        stretched(&whole),
+        stretched(&cut),
     );
     assert!(left < 0.7, "the track has little dead air");
     assert!(
@@ -337,4 +347,8 @@ fn words_heard_without_the_dead_air() {
         "the words are heard less well"
     );
     assert!(at(95) <= 200, "the words moved");
+    assert!(
+        stretched(&cut) <= stretched(&whole),
+        "words stretch over the pauses"
+    );
 }
