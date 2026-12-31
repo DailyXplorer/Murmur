@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from "react";
+import React, { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
 import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
@@ -11,7 +11,9 @@ import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import {
   type InitialTextSearch,
+  MarkedText,
   TabHeaderBar,
+  type TextMarks,
   useTextSearch,
 } from "./TabHeaderBar";
 import { TranscriptExportMenu } from "./TranscriptExportMenu";
@@ -22,7 +24,8 @@ export const PLACEHOLDER_SPEAKER = "_system";
 
 interface TranscriptTabProps {
   meeting: MeetingDetail;
-  /** Opens the rename dialog on this speaker, or on the first when `null`. */
+  /** Opens the rename dialog on this speaker, or on the first when `null`.
+   * Keep its identity: every turn takes it. */
   onRenameSpeaker: (key: string | null) => void;
   /** Absent when the meeting cannot be processed again. */
   onRetry?: () => void;
@@ -31,6 +34,55 @@ interface TranscriptTabProps {
   initialSearch?: InitialTextSearch;
   chapter?: number | null;
 }
+
+/** What someone said, under their name when someone else spoke before. A 3-hour
+ * meeting has well over a thousand: each renders only when it changes. */
+const Turn = memo<
+  {
+    speakerKey: string;
+    /** `null` when the turn before is the same person's. */
+    name: string | null;
+    /** What the name's button does. */
+    renameLabel: string | undefined;
+    colorIndex: number;
+    text: string;
+    /** Set on the turn a chapter opens at. */
+    chapterRef: React.RefObject<HTMLParagraphElement | null> | undefined;
+    onRenameSpeaker: (key: string) => void;
+  } & TextMarks
+>(function Turn({
+  speakerKey,
+  name,
+  renameLabel,
+  colorIndex,
+  text,
+  chapterRef,
+  onRenameSpeaker,
+  ...marks
+}) {
+  return (
+    <li>
+      {name !== null && (
+        <button
+          type="button"
+          className="mt-3 cursor-pointer rounded-sm text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
+          style={{ color: speakerColor(colorIndex) }}
+          title={renameLabel}
+          onClick={() => onRenameSpeaker(speakerKey)}
+        >
+          {name}
+        </button>
+      )}
+      <p
+        ref={chapterRef}
+        tabIndex={chapterRef ? -1 : undefined}
+        className="focus-visible:ring-2 focus-visible:ring-accent-text mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]"
+      >
+        <MarkedText text={text} {...marks} />
+      </p>
+    </li>
+  );
+});
 
 export const TranscriptTab: React.FC<TranscriptTabProps> = ({
   meeting,
@@ -156,26 +208,21 @@ export const TranscriptTab: React.FC<TranscriptTabProps> = ({
             const showName =
               !previous || previous.speaker_key !== turn.speaker_key;
             return (
-              <li key={index}>
-                {showName && (
-                  <button
-                    type="button"
-                    className="mt-3 cursor-pointer rounded-sm text-sm font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
-                    style={{ color: speakerColor(speaker?.color_index ?? 0) }}
-                    title={t("meetings.transcript.renameSpeaker", { name })}
-                    onClick={() => onRenameSpeaker(turn.speaker_key)}
-                  >
-                    {name}
-                  </button>
-                )}
-                <p
-                  ref={index === chapter ? target : undefined}
-                  tabIndex={index === chapter ? -1 : undefined}
-                  className="focus-visible:ring-2 focus-visible:ring-accent-text mt-1 w-fit max-w-[85%] select-text whitespace-pre-wrap rounded-xl bg-mid-gray/10 px-3 py-2 text-sm leading-relaxed [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]"
-                >
-                  {search.highlight(turn.text, index)}
-                </p>
-              </li>
+              <Turn
+                key={index}
+                speakerKey={turn.speaker_key}
+                name={showName ? name : null}
+                renameLabel={
+                  showName
+                    ? t("meetings.transcript.renameSpeaker", { name })
+                    : undefined
+                }
+                colorIndex={speaker?.color_index ?? 0}
+                text={turn.text}
+                chapterRef={index === chapter ? target : undefined}
+                onRenameSpeaker={onRenameSpeaker}
+                {...search.marksOf(index)}
+              />
             );
           })}
         </ol>

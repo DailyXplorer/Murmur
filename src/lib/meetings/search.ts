@@ -2,17 +2,15 @@
 export const fold = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/**
- * Where `query` occurs in `text`, ignoring case and accents, as
- * `[start, end)` offsets into `text`.
- */
-export const findMatches = (
-  text: string,
-  query: string,
-): Array<[number, number]> => {
-  const needle = fold(query.trim());
-  if (!needle) return [];
-  // For each folded character, where its source character starts and ends.
+/** A text folded once, to look for several queries in it. */
+export interface FoldedText {
+  folded: string;
+  /** For each folded character, where its source character starts and ends. */
+  starts: number[];
+  ends: number[];
+}
+
+export const foldText = (text: string): FoldedText => {
   const starts: number[] = [];
   const ends: number[] = [];
   let folded = "";
@@ -28,6 +26,19 @@ export const findMatches = (
     }
     index = end;
   }
+  return { folded, starts, ends };
+};
+
+/**
+ * Where `query` occurs in the text, ignoring case and accents, as
+ * `[start, end)` offsets into the text as it was before folding.
+ */
+export const findFoldedMatches = (
+  { folded, starts, ends }: FoldedText,
+  query: string,
+): Array<[number, number]> => {
+  const needle = fold(query.trim());
+  if (!needle) return [];
   const matches: Array<[number, number]> = [];
   for (
     let found = folded.indexOf(needle);
@@ -38,3 +49,9 @@ export const findMatches = (
   }
   return matches;
 };
+
+/** `findFoldedMatches` in a text that is searched once. */
+export const findMatches = (
+  text: string,
+  query: string,
+): Array<[number, number]> => findFoldedMatches(foldText(text), query);

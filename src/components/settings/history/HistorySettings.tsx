@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -119,8 +119,39 @@ const withEntry = (hits: HistoryHit[], entry: HistoryEntry): HistoryHit[] =>
         },
   );
 
-const withoutEntry = (hits: HistoryHit[], id: number) =>
-  hits.filter((hit) => hit.entry.id !== id);
+/** The same list when it does not hold `id`, so nothing renders again:
+ * lowering the history limit deletes hundreds of rows, each with its event,
+ * and few of them are loaded. */
+const withoutEntry = (entries: HistoryEntry[], id: number) =>
+  entries.some((entry) => entry.id === id)
+    ? entries.filter((entry) => entry.id !== id)
+    : entries;
+
+const withoutHit = (hits: HistoryHit[], id: number) =>
+  hits.some((hit) => hit.entry.id === id)
+    ? hits.filter((hit) => hit.entry.id !== id)
+    : hits;
+
+const copyToClipboard = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    console.error("Failed to copy to clipboard:", error);
+  }
+};
+
+const getAudioUrl = async (id: number): Promise<string | null> => {
+  try {
+    const result = await commands.getAudioFilePath(id);
+    if (result.status === "ok") {
+      return convertFileSrc(result.data, "asset");
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to get audio file path:", error);
+    return null;
+  }
+};
 
 const stopHistoryUpdateListener = async (stopListening: () => void) => {
   try {
@@ -271,10 +302,8 @@ export const HistorySettings: React.FC = () => {
           if (activeHistoryRequestRevisionRef.current !== null) {
             deletedDuringRequestIdsRef.current.add(payload.id);
           }
-          setEntries((prev) =>
-            prev.filter((existingEntry) => existingEntry.id !== payload.id),
-          );
-          updateHits((hits) => withoutEntry(hits, payload.id));
+          setEntries((prev) => withoutEntry(prev, payload.id));
+          updateHits((hits) => withoutHit(hits, payload.id));
         } else if (payload.action === "cleared") {
           // Every row that was not starred is gone, and so is whatever a
           // request still in flight may bring from before the clear. The
@@ -320,93 +349,86 @@ export const HistorySettings: React.FC = () => {
     };
   }, [updateHits]);
 
-  const flipSaved = (id: number) => {
-    setEntries((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, saved: !e.saved } : e)),
-    );
-    updateHits((hits) =>
-      hits.map((hit) =>
-        hit.entry.id === id
-          ? { ...hit, entry: { ...hit.entry, saved: !hit.entry.saved } }
-          : hit,
-      ),
-    );
-  };
+  // The actions of a row keep their identity, so a letter typed in the search
+  // or a new dictation renders the rows it changes, not all of them.
+  const flipSaved = useCallback(
+    (id: number) => {
+      setEntries((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, saved: !e.saved } : e)),
+      );
+      updateHits((hits) =>
+        hits.map((hit) =>
+          hit.entry.id === id
+            ? { ...hit, entry: { ...hit.entry, saved: !hit.entry.saved } }
+            : hit,
+        ),
+      );
+    },
+    [updateHits],
+  );
 
-  const toggleSaved = async (id: number) => {
-    flipSaved(id);
-    try {
-      const result = await commands.toggleHistoryEntrySaved(id);
-      if (result.status !== "ok") {
+  const toggleSaved = useCallback(
+    async (id: number) => {
+      flipSaved(id);
+      try {
+        const result = await commands.toggleHistoryEntrySaved(id);
+        if (result.status !== "ok") {
+          flipSaved(id);
+        }
+      } catch (error) {
+        console.error("Failed to toggle saved status:", error);
         flipSaved(id);
       }
-    } catch (error) {
-      console.error("Failed to toggle saved status:", error);
-      flipSaved(id);
-    }
-  };
+    },
+    [flipSaved],
+  );
 
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch (error) {
-      console.error("Failed to copy to clipboard:", error);
-    }
-  };
-
-  const getAudioUrl = useCallback(async (id: number) => {
-    try {
-      const result = await commands.getAudioFilePath(id);
-      if (result.status === "ok") {
-        return convertFileSrc(result.data, "asset");
+  const deleteAudioEntry = useCallback(
+    async (id: number) => {
+      setEntries((prev) => withoutEntry(prev, id));
+      updateHits((hits) => withoutHit(hits, id));
+      try {
+        const result = await commands.deleteHistoryEntry(id);
+        if (result.status !== "ok") {
+          throw new Error(String(result.error));
+        }
+      } catch (error) {
+        // The entry comes back, in the list and in a search still open.
+        void loadPage();
+        searchAgain();
+        throw error;
       }
-      return null;
-    } catch (error) {
-      console.error("Failed to get audio file path:", error);
-      return null;
-    }
-  }, []);
+    },
+    [loadPage, searchAgain, updateHits],
+  );
 
-  const deleteAudioEntry = async (id: number) => {
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-    updateHits((hits) => withoutEntry(hits, id));
-    try {
-      const result = await commands.deleteHistoryEntry(id);
+  const retryHistoryEntry = useCallback(
+    async (id: number, language: string | null): Promise<HistoryEntry> => {
+      const result = await commands.retryHistoryEntryTranscription(
+        id,
+        language,
+      );
       if (result.status !== "ok") {
         throw new Error(String(result.error));
       }
-    } catch (error) {
-      // The entry comes back, in the list and in a search still open.
-      void loadPage();
-      searchAgain();
-      throw error;
-    }
-  };
+      setEntries((prev) => updateHistoryEntry(prev, result.data));
+      updateHits((hits) => withEntry(hits, result.data));
+      return result.data;
+    },
+    [updateHits],
+  );
 
-  const retryHistoryEntry = async (
-    id: number,
-    language: string | null,
-  ): Promise<HistoryEntry> => {
-    const result = await commands.retryHistoryEntryTranscription(id, language);
-    if (result.status !== "ok") {
-      throw new Error(String(result.error));
-    }
-    setEntries((prev) => updateHistoryEntry(prev, result.data));
-    updateHits((hits) => withEntry(hits, result.data));
-    return result.data;
-  };
-
-  const restoreHistoryVersion = async (
-    id: number,
-    versionId: number,
-  ): Promise<void> => {
-    const result = await commands.restoreHistoryVersion(id, versionId);
-    if (result.status !== "ok") {
-      throw new Error(String(result.error));
-    }
-    setEntries((prev) => updateHistoryEntry(prev, result.data));
-    updateHits((hits) => withEntry(hits, result.data));
-  };
+  const restoreHistoryVersion = useCallback(
+    async (id: number, versionId: number): Promise<void> => {
+      const result = await commands.restoreHistoryVersion(id, versionId);
+      if (result.status !== "ok") {
+        throw new Error(String(result.error));
+      }
+      setEntries((prev) => updateHistoryEntry(prev, result.data));
+      updateHits((hits) => withEntry(hits, result.data));
+    },
+    [updateHits],
+  );
 
   const openRecordingsFolder = async () => {
     try {
@@ -429,10 +451,7 @@ export const HistorySettings: React.FC = () => {
             key={entry.id}
             entry={entry}
             highlight={ranges}
-            onToggleSaved={() => toggleSaved(entry.id)}
-            onCopyText={() => copyToClipboard(entry.transcription_text)}
-            copyText={copyToClipboard}
-            getAudioUrl={getAudioUrl}
+            toggleSaved={toggleSaved}
             deleteAudio={deleteAudioEntry}
             retryTranscription={retryHistoryEntry}
             restoreVersion={restoreHistoryVersion}
@@ -536,10 +555,7 @@ interface HistoryEntryProps {
   entry: HistoryEntry;
   /** Search matches to mark in the transcription. */
   highlight?: [number, number][];
-  onToggleSaved: () => void;
-  onCopyText: () => void;
-  copyText: (text: string) => Promise<void>;
-  getAudioUrl: (id: number) => Promise<string | null>;
+  toggleSaved: (id: number) => Promise<void>;
   deleteAudio: (id: number) => Promise<void>;
   /** `language` is for this run only: "auto", a code, or null for the setting. */
   retryTranscription: (
@@ -553,17 +569,16 @@ interface HistoryEntryProps {
 const RECORDING_UNAVAILABLE_ERROR = "Recording unavailable";
 const NO_SPEECH_ERROR = "Recording contains no speech";
 
-const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
+/** Its props change only with the entry, so a row is not rendered for what
+ * happens around it. */
+const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
   entry,
   highlight,
-  onToggleSaved,
-  onCopyText,
-  copyText,
-  getAudioUrl,
+  toggleSaved,
   deleteAudio,
   retryTranscription,
   restoreVersion,
-}) => {
+}) {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -574,17 +589,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const original = entry.cleanup === "cleaned" ? entry.raw_text : null;
   const hasRecording = entry.file_name.length > 0;
 
-  const handleLoadAudio = useCallback(
-    () => getAudioUrl(entry.id),
-    [getAudioUrl, entry.id],
-  );
+  const handleLoadAudio = useCallback(() => getAudioUrl(entry.id), [entry.id]);
 
   const handleCopyText = () => {
     if (!hasTranscription) {
       return;
     }
 
-    onCopyText();
+    void copyToClipboard(entry.transcription_text);
     setShowCopied(true);
     setTimeout(() => setShowCopied(false), 2000);
   };
@@ -610,7 +622,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       toast.success(t("settings.history.retrySuccess"), {
         action: {
           label: t("settings.history.copy"),
-          onClick: () => void copyText(updated.transcription_text),
+          onClick: () => void copyToClipboard(updated.transcription_text),
         },
       });
     } catch (error) {
@@ -670,7 +682,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             )}
           </IconButton>
           <IconButton
-            onClick={onToggleSaved}
+            onClick={() => void toggleSaved(entry.id)}
             disabled={retrying}
             active={entry.saved}
             label={
@@ -801,7 +813,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           count={entry.version_count}
           currentText={entry.transcription_text}
           disabled={restoring}
-          copyText={copyText}
+          copyText={copyToClipboard}
           restore={(versionId) => handleRestore(versionId)}
         />
       )}
@@ -809,4 +821,4 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
     </div>
   );
-};
+});

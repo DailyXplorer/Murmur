@@ -17,6 +17,35 @@ interface RetranscribeMenuProps {
   onPick: (language: string) => void;
 }
 
+/** The languages to pick from. Mounted with the open menu only: naming a
+ * hundred languages for every row of the history is what made it slow. */
+const LanguageOptions: React.FC<{
+  /** `null`: every language. */
+  supported: string[] | null;
+  onPick: (language: string) => void;
+}> = ({ supported, onPick }) => {
+  const languageName = useLanguageName();
+  const languages = SELECTABLE_LANGUAGES.filter(
+    (language) =>
+      language.value === "auto" ||
+      supported === null ||
+      supportsLanguageCode(supported, language.value),
+  );
+  return languages.map((language) => (
+    <button
+      key={language.value}
+      type="button"
+      role="option"
+      aria-selected={false}
+      tabIndex={-1}
+      className="ax-menu-item"
+      onClick={() => onPick(language.value)}
+    >
+      <span className="truncate">{languageName(language.value)}</span>
+    </button>
+  ));
+};
+
 /** Dictations follow the selected engine. Meetings can use any Codex language. */
 export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
   disabled,
@@ -27,7 +56,6 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
   const title = meeting
     ? t("meetings.audio.language")
     : t("settings.history.retranscribeMenuTitle");
-  const languageName = useLanguageName();
   const [open, setOpen] = useState(false);
   const [supported, setSupported] = useState<string[] | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -53,15 +81,6 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
     if (disabled) setOpen(false);
   }, [disabled]);
 
-  const languages = SELECTABLE_LANGUAGES.filter(
-    (language) =>
-      language.value === "auto" ||
-      supported === null ||
-      supportsLanguageCode(supported, language.value),
-  ).map((language) => ({
-    value: language.value,
-    name: languageName(language.value),
-  }));
   const dismiss = useCallback(() => setOpen(false), []);
   const pick = (language: string) => {
     setOpen(false);
@@ -108,19 +127,7 @@ export const RetranscribeMenu: React.FC<RetranscribeMenuProps> = ({
           aria-label={title}
           className="min-h-0 flex-1 overflow-y-auto p-1"
         >
-          {languages.map((language) => (
-            <button
-              key={language.value}
-              type="button"
-              role="option"
-              aria-selected={false}
-              tabIndex={-1}
-              className="ax-menu-item"
-              onClick={() => pick(language.value)}
-            >
-              <span className="truncate">{language.name}</span>
-            </button>
-          ))}
+          <LanguageOptions supported={supported} onPick={pick} />
         </div>
       </FloatingPanel>
     </>

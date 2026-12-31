@@ -1,15 +1,15 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
-import type { LocalModelStatus } from "@/bindings";
-import { downloadPercent } from "@/hooks/useLocalModel";
+import { downloadPercent, useLocalModel } from "@/hooks/useLocalModel";
 
 /** A slim line saying the local model is still on its way, shown while
- * nothing else on screen does. Hidden once it is ready or stopped. */
-export const LocalModelPill: React.FC<{
-  status: LocalModelStatus | null;
-  className?: string;
-}> = ({ status, className = "" }) => {
+ * nothing else on screen does. Hidden once it is ready or stopped. It follows
+ * the download itself: what is around it does not render at each step. */
+export const LocalModelPill: React.FC<{ className?: string }> = ({
+  className = "",
+}) => {
   const { t } = useTranslation();
+  const status = useLocalModel();
   const state = status?.state.state;
   if (state !== "downloading" && state !== "preparing") return null;
 

@@ -205,7 +205,6 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
   const requestRef = useRef(0);
   const models = useLocalModel();
   const recording = runtime.state === "recording";
-  const now = useNow(recording);
   // The dialog closes by itself once its meeting stops some other way.
   const confirmDiscard =
     discardId !== null && recording && runtime.id === discardId;
@@ -246,26 +245,31 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
 
   useEffect(() => {
     let disposed = false;
-    void commands.getMeetingRuntime().then((current) => {
-      if (!disposed) setRuntime(current);
-    });
+    // Each state is read once its listener is in place, and an answer older
+    // than an event is dropped: no change falls in between.
+    let heardState = false;
+    let heardImport = false;
     void commands.getMeetingCapabilities().then((capabilities) => {
       if (disposed) return;
       setSystemAudio(capabilities.system_audio);
       setAnalysis(capabilities.analysis);
     });
-    void commands.getMeetingImport().then((current) => {
-      if (!disposed) setImporting((state) => state ?? current);
-    });
-    void loadMeetings(PAGE_SIZE);
     const importChanged = events.meetingImportChanged.listen((event) => {
+      heardImport = true;
       // The backend ending the import is not the end of the dialog: the
       // button's own handler clears `asking` when its call returns.
       setImporting((state) =>
         event.payload === null && state === "asking" ? state : event.payload,
       );
     });
+    void importChanged
+      .then(() => commands.getMeetingImport())
+      .then((current) => {
+        if (disposed || heardImport) return;
+        setImporting((state) => state ?? current);
+      });
     const unlisten = events.meetingStateChanged.listen((event) => {
+      heardState = true;
       const next = event.payload;
       setRuntime(next);
       // A meeting that stopped takes its dialog with it: the next meeting
@@ -275,8 +279,16 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
       );
       void loadMeetings(shownRef.current);
     });
+    void unlisten
+      .then(() => commands.getMeetingRuntime())
+      .then((current) => {
+        if (!disposed && !heardState) setRuntime(current);
+      });
     const updated = events.meetingsUpdated.listen(() => {
       void loadMeetings(shownRef.current);
+    });
+    void updated.then(() => {
+      if (!disposed) void loadMeetings(PAGE_SIZE);
     });
     return () => {
       disposed = true;
@@ -357,19 +369,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
   return (
     <SettingsPage label={t("sidebar.meetings")}>
       <SettingsGroup title={t("meetings.recording.title")}>
-        <SettingContainer
-          title={
-            runtime.state === "recording"
-              ? t("meetings.recording.active", {
-                  time: formatDuration(now - runtime.started_at_ms),
-                })
-              : t("meetings.recording.idle")
-          }
-          description={t("meetings.recording.description")}
-          grouped={true}
-          controlWidth="fit"
-          layout={recording ? "stacked" : "horizontal"}
-        >
+        <RecordingRow startedAt={recording ? runtime.started_at_ms : null}>
           <div className="flex justify-end gap-2">
             {recording ? (
               <>
@@ -408,7 +408,7 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
               </Button>
             )}
           </div>
-        </SettingContainer>
+        </RecordingRow>
         <SettingContainer
           title={
             importing !== null && importing !== "asking"
@@ -504,14 +504,14 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
                       {meeting.title ?? t("meetings.list.untitled", { date })}
                     </p>
                     <p className="mt-0.5 text-xs text-text/60 tabular-nums">
-                      {t("meetings.list.details", {
-                        duration: formatDuration(
-                          live
-                            ? now - meeting.started_at_ms
-                            : meeting.duration_ms,
-                        ),
-                        status: t(STATUS_KEYS[meeting.status]),
-                      })}
+                      {live ? (
+                        <LiveDetails meeting={meeting} />
+                      ) : (
+                        t("meetings.list.details", {
+                          duration: formatDuration(meeting.duration_ms),
+                          status: t(STATUS_KEYS[meeting.status]),
+                        })
+                      )}
                     </p>
                   </button>
                   <IconButton
@@ -670,6 +670,45 @@ const MeetingsList: React.FC<MeetingsListProps> = ({
       </Dialog>
     </SettingsPage>
   );
+};
+
+// The two clocks of a meeting being recorded keep their second to
+// themselves: the page and its list render only when a meeting changes.
+
+/** The row that starts and stops a meeting, its title the time recorded. */
+const RecordingRow: React.FC<
+  React.PropsWithChildren<{ startedAt: number | null }>
+> = ({ startedAt, children }) => {
+  const { t } = useTranslation();
+  const recording = startedAt !== null;
+  const now = useNow(recording);
+  return (
+    <SettingContainer
+      title={
+        recording
+          ? t("meetings.recording.active", {
+              time: formatDuration(now - startedAt),
+            })
+          : t("meetings.recording.idle")
+      }
+      description={t("meetings.recording.description")}
+      grouped={true}
+      controlWidth="fit"
+      layout={recording ? "stacked" : "horizontal"}
+    >
+      {children}
+    </SettingContainer>
+  );
+};
+
+/** The length so far and the status, in the row of the meeting recorded. */
+const LiveDetails: React.FC<{ meeting: MeetingListItem }> = ({ meeting }) => {
+  const { t } = useTranslation();
+  const now = useNow(true);
+  return t("meetings.list.details", {
+    duration: formatDuration(now - meeting.started_at_ms),
+    status: t(STATUS_KEYS[meeting.status]),
+  });
 };
 
 /** The search's answer in place of the list: one row per meeting. */
