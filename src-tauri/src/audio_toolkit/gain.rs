@@ -63,9 +63,24 @@ pub(crate) fn frame_levels(samples: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-fn percentile(sorted: &[f32], fraction: f32) -> f32 {
-    let index = ((sorted.len() - 1) as f32 * fraction).round() as usize;
-    sorted[index]
+/// The levels that hold any signal.
+pub(crate) fn signal_levels(levels: &[f32]) -> Vec<f32> {
+    levels
+        .iter()
+        .copied()
+        .filter(|level| *level > DIGITAL_SILENCE_DBFS)
+        .collect()
+}
+
+/// The level that `index` others are at or under, without sorting the rest:
+/// a long clip has tens of thousands of frames.
+pub(crate) fn nth_lowest(levels: &mut [f32], index: usize) -> f32 {
+    *levels.select_nth_unstable_by(index, f32::total_cmp).1
+}
+
+fn percentile(levels: &mut [f32], fraction: f32) -> f32 {
+    let index = ((levels.len() - 1) as f32 * fraction).round() as usize;
+    nth_lowest(levels, index)
 }
 
 /// The planned gain: which frames are speech and how much to raise them.
@@ -80,16 +95,11 @@ fn plan(samples: &[f32], profile: GainProfile) -> Option<GainPlan> {
     // Zero padding of short clips and mic warm-up are not room noise: left
     // in, they put the noise floor at -180 dBFS and disable both the
     // relative gate and the noise cap.
-    let mut sorted: Vec<f32> = levels
-        .iter()
-        .copied()
-        .filter(|level| *level > DIGITAL_SILENCE_DBFS)
-        .collect();
-    if sorted.len() < MIN_SPEECH_FRAMES {
+    let mut signal = signal_levels(&levels);
+    if signal.len() < MIN_SPEECH_FRAMES {
         return None;
     }
-    sorted.sort_by(f32::total_cmp);
-    let noise_floor = percentile(&sorted, 0.1);
+    let noise_floor = percentile(&mut signal, 0.1);
     let speech_threshold = profile.gate_dbfs.max(noise_floor + SPEECH_OVER_NOISE_DB);
     let speech: Vec<bool> = levels
         .iter()
@@ -103,9 +113,8 @@ fn plan(samples: &[f32], profile: GainProfile) -> Option<GainPlan> {
     if speech_levels.len() < MIN_SPEECH_FRAMES {
         return None;
     }
-    speech_levels.sort_by(f32::total_cmp);
     // A loud-ish percentile, so a few shouted syllables do not decide it.
-    let speech_level = percentile(&speech_levels, 0.9);
+    let speech_level = percentile(&mut speech_levels, 0.9);
     let gain_db = (TARGET_SPEECH_DBFS - speech_level)
         .min(profile.max_gain_db)
         .min(MAX_NOISE_AFTER_GAIN_DBFS - noise_floor);
@@ -324,14 +333,25 @@ mod tests {
     }
 
     #[test]
+    fn a_percentile_is_the_level_sorting_would_give() {
+        let levels = frame_levels(&noise(FRAME * 101, 0.5, 7));
+        let mut sorted = levels.clone();
+        sorted.sort_by(f32::total_cmp);
+        for index in [0, 1, 50, 99, 100] {
+            assert_eq!(nth_lowest(&mut levels.clone(), index), sorted[index]);
+        }
+        assert_eq!(percentile(&mut levels.clone(), 0.1), sorted[10]);
+        assert_eq!(percentile(&mut levels.clone(), 0.9), sorted[90]);
+    }
+
+    #[test]
     fn gain_is_capped_so_the_noise_floor_stays_low() {
         // Speech only 12 dB above a fairly loud background: raising speech
         // to the target would lift the background above the noise ceiling.
         let input = quiet_dictation(0.008, 0.002);
         let plan = plan(&input, GainProfile::new(true)).unwrap();
         let mut levels = frame_levels(&input);
-        levels.sort_by(f32::total_cmp);
-        let noise_after = percentile(&levels, 0.1) + dbfs(plan.gain);
+        let noise_after = percentile(&mut levels, 0.1) + dbfs(plan.gain);
         assert!(
             noise_after <= MAX_NOISE_AFTER_GAIN_DBFS + 0.01,
             "{noise_after}"

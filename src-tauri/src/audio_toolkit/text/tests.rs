@@ -336,6 +336,26 @@ fn a_different_initial_can_still_match_by_edit_distance() {
     );
 }
 
+/// The bound that spares most comparisons must never spare one that counts.
+#[test]
+fn no_two_keys_are_closer_than_their_letters_say() {
+    let mut keys: Vec<String> = CORPUS
+        .iter()
+        .flat_map(|(custom, heard, _)| custom.iter().copied().chain(heard.split_whitespace()))
+        .map(build_match_key)
+        .collect();
+    // Letters that share a bit: "p" and "0", "ß" and "_".
+    keys.extend(["", "p0p0", "0p", "straße", "strasse", "œuvre"].map(String::from));
+    keys.sort();
+    keys.dedup();
+    for a in &keys {
+        for b in &keys {
+            let bound = fewest_edits(letter_set(a), letter_set(b));
+            assert!(bound as usize <= levenshtein(a, b), "{a:?} {b:?}: {bound}");
+        }
+    }
+}
+
 #[test]
 fn test_apply_custom_words_fuzzy_match() {
     let text = "helo wrold";
@@ -388,6 +408,20 @@ fn test_filter_trims() {
     let text = "  Hello world  ";
     let result = normalize_transcription_output(text);
     assert_eq!(result, "Hello world");
+}
+
+#[test]
+fn whitespace_of_any_kind_becomes_one_space_or_nothing() {
+    for (text, expected) in [
+        ("", ""),
+        (" \n\t ", ""),
+        (
+            "one\u{a0}\u{a0}two\r\n\u{2028}three\u{3000}",
+            "one two three",
+        ),
+    ] {
+        assert_eq!(normalize_transcription_output(text), expected);
+    }
 }
 
 #[test]
