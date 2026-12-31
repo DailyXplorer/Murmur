@@ -314,7 +314,7 @@ pub fn get_meeting_capabilities() -> MeetingCapabilities {
 
 /// Whether the warning about a silent system track should point to the
 /// privacy settings.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn get_system_audio_permission() -> meetings::capture::system::SystemAudioPermission {
     meetings::capture::system::permission()
@@ -472,7 +472,7 @@ pub fn change_meeting_call_prompt_setting(app: AppHandle, enabled: bool) -> Resu
 }
 
 /// Checking a previously granted permission must not prompt.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn meeting_calendar_access() -> i32 {
     meetings::calendar::access(false)
