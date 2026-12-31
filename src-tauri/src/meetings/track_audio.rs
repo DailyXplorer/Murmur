@@ -2,6 +2,7 @@
 //! about 350 MB of samples and never sits in memory whole.
 
 use anyhow::{anyhow, Context, Result};
+use std::io::Read;
 use std::path::Path;
 
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
@@ -35,19 +36,46 @@ fn to_f32(sample: i16) -> f32 {
     f32::from(sample) / f32::from(i16::MAX)
 }
 
-pub fn levels(path: &Path) -> Result<TrackLevels> {
-    let mut reader = open(path)?;
-    let total = u64::from(reader.duration());
-    let mut levels = Vec::with_capacity((total / FRAME as u64 + 1) as usize);
-    let mut block = Vec::with_capacity(BLOCK);
-    for sample in reader.samples::<i16>() {
-        block.push(to_f32(sample?));
-        if block.len() == BLOCK {
-            levels.extend(frame_levels(&block));
-            block.clear();
-        }
+/// Appends the next `count` samples of a track `open` accepted, 16-bit little
+/// endian on disk. hound's own iterator goes through the reader once per
+/// sample, which is most of the time a long track takes. A track cut short is
+/// an error, as with hound.
+fn append(
+    track: &mut impl Read,
+    bytes: &mut Vec<u8>,
+    count: usize,
+    samples: &mut Vec<f32>,
+) -> Result<()> {
+    let mut left = count;
+    while left > 0 {
+        let now = left.min(BLOCK);
+        bytes.resize(now * 2, 0);
+        track.read_exact(bytes)?;
+        samples.extend(
+            bytes
+                .chunks_exact(2)
+                .map(|sample| to_f32(i16::from_le_bytes([sample[0], sample[1]]))),
+        );
+        left -= now;
     }
-    levels.extend(frame_levels(&block));
+    Ok(())
+}
+
+pub fn levels(path: &Path) -> Result<TrackLevels> {
+    let reader = open(path)?;
+    let total = u64::from(reader.duration());
+    let mut track = reader.into_inner();
+    let mut levels = Vec::with_capacity((total / FRAME as u64 + 1) as usize);
+    let mut bytes = Vec::with_capacity(BLOCK * 2);
+    let mut block = Vec::with_capacity(BLOCK);
+    let mut left = total as usize;
+    while left > 0 {
+        let now = left.min(BLOCK);
+        block.clear();
+        append(&mut track, &mut bytes, now, &mut block)?;
+        levels.extend(frame_levels(&block));
+        left -= now;
+    }
     Ok(TrackLevels {
         duration_ms: total / SAMPLES_PER_MS,
         levels,
@@ -62,14 +90,16 @@ pub fn read_range(path: &Path, start_ms: u64, end_ms: u64, samples: &mut Vec<f32
     let start = (start_ms * SAMPLES_PER_MS).min(total);
     let end = (end_ms * SAMPLES_PER_MS).clamp(start, total);
     reader.seek(start as u32)?;
-    // Collecting a fallible iterator loses the length hint. A ten-minute
-    // piece then grows to 64 MiB while three uploads can be in flight.
+    // Without the reservation a ten-minute piece grows to 64 MiB, while three
+    // uploads can be in flight.
     let count = (end - start) as usize;
     samples.try_reserve_exact(count)?;
-    for sample in reader.samples::<i16>().take(count) {
-        samples.push(to_f32(sample?));
-    }
-    Ok(())
+    append(
+        &mut reader.into_inner(),
+        &mut Vec::with_capacity(BLOCK.min(count) * 2),
+        count,
+        samples,
+    )
 }
 
 #[cfg(test)]
@@ -132,6 +162,29 @@ mod tests {
         Ok(())
     }
 
+    /// Around the edges of the blocks a track is read in, against hound's own
+    /// reading of the same file.
+    #[test]
+    fn blocks_give_the_samples_hound_reads() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("mic.wav");
+        for count in [0, 1, FRAME, BLOCK - 1, BLOCK, BLOCK + 1, 2 * BLOCK + 777] {
+            let written: Vec<i16> = (0..count).map(|i| (i * 7_919) as u16 as i16).collect();
+            write(&path, &written);
+            let expected: Vec<f32> = hound::WavReader::open(&path)?
+                .into_samples::<i16>()
+                .map(|sample| to_f32(sample.unwrap()))
+                .collect();
+
+            let mut read = Vec::new();
+            read_range(&path, 0, u64::from(u32::MAX), &mut read)?;
+            assert_eq!(read, expected, "{count} samples");
+            let by_block: Vec<f32> = expected.chunks(BLOCK).flat_map(frame_levels).collect();
+            assert_eq!(levels(&path)?.levels, by_block, "{count} samples");
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_truncated_track_does_not_turn_into_a_shorter_upload() -> Result<()> {
         let dir = tempfile::tempdir()?;
@@ -145,6 +198,7 @@ mod tests {
         read_range(&path, 0, 500, &mut range)?;
         assert_eq!(range.len(), 8_000);
         assert!(read_range(&path, 500, 1_000, &mut range).is_err());
+        assert!(levels(&path).is_err());
         Ok(())
     }
 }

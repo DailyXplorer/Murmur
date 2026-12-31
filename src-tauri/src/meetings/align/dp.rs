@@ -3,6 +3,8 @@
 //! Needleman–Wunsch where the on-device words may start and end anywhere for
 //! free, since they cover a little more audio than the Codex chunk.
 
+use std::collections::HashMap;
+
 /// Larger inputs are not aligned; the caller falls back to estimated times.
 pub const MAX_CELLS: usize = 16_000_000;
 /// The cost of a Codex word the on-device recogniser did not hear.
@@ -59,12 +61,43 @@ fn cheaper(paired: f32, unpaired: f32) -> (f32, u8) {
 /// Aligns `codex` against `local` (comparison keys). Every Codex word appears
 /// exactly once, in order. `None` when the inputs are too large.
 pub fn align(codex: &[&str], local: &[&str]) -> Option<Vec<Step>> {
+    if too_large(codex.len(), local.len()) {
+        return None;
+    }
+    // Ten minutes of speech say the same few hundred words again and again,
+    // so two words are compared once, not each time they meet.
+    let (codex_ids, codex_words) = distinct(codex);
+    let (local_ids, local_words) = distinct(local);
+    let costs: Vec<f32> = codex_words
+        .iter()
+        .flat_map(|a| local_words.iter().map(|b| pair_cost(a, b)))
+        .collect();
     align_by(
         codex.len(),
         local.len(),
         |_, _| 0.0,
-        |i, j| pair_cost(codex[i], local[j]),
+        |i, j| costs[codex_ids[i] * local_words.len() + local_ids[j]],
     )
+}
+
+fn too_large(n: usize, m: usize) -> bool {
+    (n + 1).saturating_mul(m + 1) > MAX_CELLS
+}
+
+/// The number of each word among the different ones, and those in that order.
+fn distinct<'a>(words: &[&'a str]) -> (Vec<usize>, Vec<&'a str>) {
+    let mut numbers = HashMap::new();
+    let mut different = Vec::new();
+    let ids = words
+        .iter()
+        .map(|&word| {
+            *numbers.entry(word).or_insert_with(|| {
+                different.push(word);
+                different.len() - 1
+            })
+        })
+        .collect();
+    (ids, different)
 }
 
 /// `align` for `n` Codex words and `m` on-device words, where pairing Codex
@@ -76,7 +109,7 @@ pub fn align_by(
     run_cost: impl Fn(usize, usize) -> f32,
     pair_cost: impl Fn(usize, usize) -> f32,
 ) -> Option<Vec<Step>> {
-    if (n + 1).saturating_mul(m + 1) > MAX_CELLS {
+    if too_large(n, m) {
         return None;
     }
     let width = m + 1;
@@ -298,6 +331,36 @@ mod tests {
         );
         assert_eq!(align(&[], &words("un")).unwrap(), [Step::Local(0)]);
         assert!(align(&[], &[]).unwrap().is_empty());
+    }
+
+    /// Comparing two words once gives what comparing them at every meeting
+    /// does, to the last tie.
+    #[test]
+    fn repeated_words_align_as_if_compared_each_time() {
+        let mut state: u32 = 11;
+        let mut next = move |bound: usize| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as usize % bound
+        };
+        let vocabulary = [
+            "on", "non", "nous", "livre", "livres", "livrer", "réunion", "reunion", "jeudi", "",
+            "会议", "会議",
+        ];
+        for _ in 0..200 {
+            let mut some = |most| -> Vec<&str> {
+                (0..next(most))
+                    .map(|_| vocabulary[next(vocabulary.len())])
+                    .collect()
+            };
+            let (codex, local) = (some(60), some(60));
+            let each_time = align_by(
+                codex.len(),
+                local.len(),
+                |_, _| 0.0,
+                |i, j| pair_cost(codex[i], local[j]),
+            );
+            assert_eq!(align(&codex, &local), each_time, "{codex:?} {local:?}");
+        }
     }
 
     #[test]

@@ -376,11 +376,17 @@ impl Shared {
         samples: &'a mut Vec<f32>,
     ) -> Pin<Box<dyn Future<Output = Attempt> + Send + 'a>> {
         Box::pin(async move {
-            if let Err(error) = self.runner.source.samples(track, start_ms, end_ms, samples) {
+            let read = crate::runtime::blocking(|| {
+                self.runner
+                    .source
+                    .samples(track, start_ms, end_ms, samples)?;
+                normalize_quiet_speech_in_place(samples, GainProfile::new(false));
+                anyhow::Ok(())
+            });
+            if let Err(error) = read {
                 log::error!("Cannot read meeting audio: {error}");
                 return Attempt::Outcome(Outcome::Failed(FailureKind::Other));
             }
-            normalize_quiet_speech_in_place(samples, GainProfile::new(false));
             if let Some(local) = self.on_device() {
                 if self.operation.is_cancelled() {
                     return Attempt::Stopped;

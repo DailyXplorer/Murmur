@@ -6,7 +6,7 @@
 //! cancel that stops the models between their steps. What decides the result
 //! is in `analysis_local`, which a test runs without models.
 
-use anyhow::{anyhow, bail, Context};
+use anyhow::Context;
 use std::ops::Range;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -22,6 +22,7 @@ use super::merge::Track;
 use super::models::Models;
 use super::protocol::{ErrorCode, Message, Phase};
 use super::store::SpeakerAnalysis;
+use super::track_audio;
 use crate::audio_toolkit::constants::TARGET_SAMPLE_RATE;
 use crate::audio_toolkit::pauses::{is_silent, speech_pieces};
 use crate::engine::local::cpu::{load_model, run_options};
@@ -352,25 +353,11 @@ impl TrackAudio for Disk {
     }
 }
 
+/// A track too long for the memory left is an error, not an abort.
 fn read_track(path: &Path) -> anyhow::Result<Vec<f32>> {
-    let mut reader =
-        hound::WavReader::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
-    let spec = reader.spec();
-    if spec.channels != 1
-        || spec.sample_rate != TARGET_SAMPLE_RATE
-        || spec.bits_per_sample != 16
-        || spec.sample_format != hound::SampleFormat::Int
-    {
-        bail!("{} is not a 16 kHz mono track", path.display());
-    }
-    // A track too long for the memory left is an error, not an abort.
-    let mut samples: Vec<f32> = Vec::new();
-    samples
-        .try_reserve_exact(reader.duration() as usize)
-        .map_err(|_| anyhow!("Not enough memory to read {}", path.display()))?;
-    for sample in reader.samples::<i16>() {
-        samples.push(f32::from(sample?) / f32::from(i16::MAX));
-    }
+    let mut samples = Vec::new();
+    track_audio::read_range(path, 0, u64::from(u32::MAX), &mut samples)
+        .with_context(|| format!("Cannot read {}", path.display()))?;
     Ok(samples)
 }
 
