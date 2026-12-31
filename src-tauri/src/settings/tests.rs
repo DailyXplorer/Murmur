@@ -3,6 +3,8 @@ use chrono::{DateTime, Utc};
 use std::path::Path;
 
 mod learn_words;
+#[cfg(unix)]
+mod recovery;
 #[cfg(target_os = "windows")]
 mod windows;
 

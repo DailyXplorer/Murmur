@@ -95,10 +95,22 @@ impl Fetch<'_> {
         for attempt in 0..2 {
             self.transfer(url, &part, expected.size, on_bytes).await?;
             let checked = part.clone();
-            let intact =
-                tauri::async_runtime::spawn_blocking(move || verify::matches(&checked, expected))
-                    .await
-                    .map_err(|_| Stopped::Failed(DownloadFailure::Disk))??;
+            let intact = tauri::async_runtime::spawn_blocking(move || {
+                let intact = verify::matches(&checked, expected)?;
+                if intact {
+                    // On the disk before it takes its name: the models are not
+                    // checked again once they are marked ready, and a power
+                    // cut could leave a named file with holes. Windows syncs
+                    // only a file open for writing.
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .open(&checked)?
+                        .sync_all()?;
+                }
+                std::io::Result::Ok(intact)
+            })
+            .await
+            .map_err(|_| Stopped::Failed(DownloadFailure::Disk))??;
             if intact {
                 std::fs::rename(&part, dest)?;
                 return Ok(());
