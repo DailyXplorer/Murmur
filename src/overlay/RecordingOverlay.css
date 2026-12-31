@@ -139,8 +139,19 @@
 }
 .ov-orb {
   display: block;
+  position: relative;
   width: var(--ov-orb);
   height: var(--ov-orb);
+}
+/* The ring and the arc each have a layer of their own: the ring is drawn again
+   at each frame of a dictation, without the pill and its shadow, and the arc
+   turns with nothing drawn again. */
+.ov-orb svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
 }
 .ov-orb-ring {
   fill: var(--ov-ink);
@@ -165,7 +176,6 @@
   stroke-linecap: round;
   /* An arc of 1.6 radians on the 8.5-point ring. */
   stroke-dasharray: 13.6 100;
-  transform-origin: center;
   animation: ov-spin 1.15s linear infinite;
 }
 @keyframes ov-spin {
