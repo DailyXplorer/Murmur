@@ -12,7 +12,17 @@ use rusqlite::{Connection, OpenFlags};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
+
+/// How long the check behind the launch may read at a stretch. Nothing is
+/// written to the database meanwhile, and a write gives up after 5 s.
+const STRETCH: Duration = Duration::from_secs(2);
+/// Between two stretches, for the writes that waited.
+const PAUSE: Duration = Duration::from_secs(1);
+/// A check cut short starts again, on pages the system now has in memory, so
+/// it gets further each time.
+const STRETCHES: u32 = 10;
 
 /// What the check behind the launch found.
 #[derive(Debug, PartialEq, Eq)]
@@ -65,7 +75,7 @@ pub(crate) fn check_rest_in_background(db_path: PathBuf) {
 fn check_rest(db_path: &Path) -> Result<Rest> {
     let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     conn.busy_timeout(Duration::from_secs(5))?;
-    let Some(damage) = check(&conn, None)? else {
+    let Some(damage) = check_in_stretches(&conn, STRETCH, PAUSE)? else {
         return Ok(Rest::Sound);
     };
     warn!("Database damage: {damage}");
@@ -80,22 +90,69 @@ fn check_rest(db_path: &Path) -> Result<Rest> {
     if let Err(error) = &rebuilt {
         warn!("Cannot build a search index again: {error}");
     }
-    if rebuilt.is_ok() && check(&conn, None)?.is_none() {
+    if rebuilt.is_ok() && check_in_stretches(&conn, STRETCH, PAUSE)?.is_none() {
         return Ok(Rest::Repaired);
     }
     fs::write(damage_marker(db_path), b"")?;
     Ok(Rest::Damaged)
 }
 
-/// The first damage SQLite finds in `table`, or in the whole file.
+/// `check` of the whole file, never reading longer than `stretch`. An error
+/// when no stretch was long enough.
+fn check_in_stretches(
+    conn: &Connection,
+    stretch: Duration,
+    pause: Duration,
+) -> rusqlite::Result<Option<String>> {
+    let mut found = interrupted_after(conn, stretch, || check(conn, None));
+    for _ in 1..STRETCHES {
+        if !is_interrupted(&found) {
+            break;
+        }
+        std::thread::sleep(pause);
+        found = interrupted_after(conn, stretch, || check(conn, None));
+    }
+    found
+}
+
+fn is_interrupted<T>(result: &rusqlite::Result<T>) -> bool {
+    result.as_ref().is_err_and(|error| {
+        error.sqlite_error_code() == Some(rusqlite::ErrorCode::OperationInterrupted)
+    })
+}
+
+/// Runs `work` on `conn` and interrupts it once it took `limit`.
+fn interrupted_after<T>(conn: &Connection, limit: Duration, work: impl FnOnce() -> T) -> T {
+    let interrupt = conn.get_interrupt_handle();
+    let (done, waiting) = mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            if waiting.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+                interrupt.interrupt();
+            }
+        });
+        let result = work();
+        drop(done);
+        result
+    })
+}
+
+/// The first damage SQLite finds in `table`, or in the whole file. Some
+/// damage it tells in the answer, some stops the check with an error.
 fn check(conn: &Connection, table: Option<&str>) -> rusqlite::Result<Option<String>> {
     let of = table.map(|name| format!("({})", quoted(name)));
-    let found: String = conn.query_row(
+    let found = conn.query_row(
         &format!("PRAGMA quick_check{}", of.unwrap_or_default()),
         [],
-        |row| row.get(0),
-    )?;
-    Ok((found != "ok").then_some(found))
+        |row| row.get::<_, String>(0),
+    );
+    match found {
+        Ok(answer) => Ok((answer != "ok").then_some(answer)),
+        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseCorrupt) => {
+            Ok(Some(error.to_string()))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn sound(damage: Option<String>) -> Result<()> {
@@ -131,7 +188,7 @@ fn damage_marker(db_path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read, Seek, SeekFrom, Write};
+    use std::io::{Seek, SeekFrom, Write};
 
     const ROWS: u32 = 400;
 
@@ -166,7 +223,7 @@ mod tests {
         path
     }
 
-    /// Writes over the last page of the table or index `name`.
+    /// Writes over the first page of the table or index `name`.
     fn damage(path: &Path, name: &str) {
         let conn = Connection::open(path).unwrap();
         let size: u32 = conn
@@ -180,15 +237,8 @@ mod tests {
             )
             .unwrap();
         drop(conn);
-        let mut file = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-            .unwrap();
+        let mut file = fs::OpenOptions::new().write(true).open(path).unwrap();
         let at = u64::from(page - 1) * u64::from(size);
-        let mut before = vec![0; size as usize];
-        file.seek(SeekFrom::Start(at)).unwrap();
-        file.read_exact(&mut before).unwrap();
         file.seek(SeekFrom::Start(at)).unwrap();
         file.write_all(&vec![0xA5; size as usize]).unwrap();
     }
@@ -278,5 +328,41 @@ mod tests {
         assert!(launch(&path).is_err());
         // The file that replaces it starts without the marker.
         assert!(!damage_marker(&path).exists());
+    }
+
+    /// SQLite cannot even open this index: the check ends with an error.
+    #[test]
+    fn damage_that_stops_the_check_fails_the_next_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        damage(&path, "entries_fts_config");
+        let answer = Connection::open(&path)
+            .unwrap()
+            .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0));
+        assert!(answer.is_err(), "{answer:?}");
+
+        launch(&path).unwrap();
+        assert_eq!(check_rest(&path).unwrap(), Rest::Damaged);
+        assert!(launch(&path).is_err());
+    }
+
+    /// A check never holds the writers back longer than a stretch, and gives
+    /// up when no stretch is long enough.
+    #[test]
+    fn long_work_on_the_database_is_interrupted() {
+        let conn = Connection::open_in_memory().unwrap();
+        let endless = || {
+            conn.query_row(
+                "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
+                 SELECT COUNT(*) FROM n",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+        };
+        let cut = interrupted_after(&conn, Duration::from_millis(20), endless);
+        assert!(is_interrupted(&cut), "{cut:?}");
+        // The connection goes on, and work that is quick enough is not cut.
+        let checked = check_in_stretches(&conn, Duration::from_secs(60), Duration::ZERO);
+        assert_eq!(checked.unwrap(), None);
     }
 }
