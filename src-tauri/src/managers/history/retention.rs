@@ -1,7 +1,7 @@
 use anyhow::Result;
 use chrono::Utc;
 use log::{debug, error};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -42,29 +42,44 @@ impl HistoryManager {
         }
     }
 
-    /// Deletes the unstarred entries among `entries` and their recordings, and
-    /// adds the ids of the rows it deleted to `deleted`, which holds the ones
-    /// before a row that could not be. `saved` is checked again here: the user
-    /// may have starred an entry since the cleanup selected it.
+    /// Deletes the unstarred entries among `entries`, then their recordings,
+    /// and adds the ids of the rows it deleted to `deleted`, which holds the
+    /// ones before a row that could not be. `saved` is checked again here: the
+    /// user may have starred an entry since the cleanup selected it. The rows
+    /// go in one transaction: a lower limit can drop a thousand of them, and
+    /// each commit waits for the disk.
     pub(super) fn delete_entries_and_files_with_conn(
         conn: &Connection,
         recordings_dir: &Path,
         entries: &[(i64, String)],
         deleted: &mut Vec<i64>,
     ) -> Result<()> {
-        for (id, file_name) in entries {
-            let rows = conn.execute(
-                "DELETE FROM transcription_history WHERE id = ?1 AND saved = 0",
-                params![id],
-            )?;
-            if rows == 0 {
-                continue;
-            }
-            Self::delete_recording_file(recordings_dir, file_name);
-            deleted.push(*id);
+        if entries.is_empty() {
+            return Ok(());
         }
-
-        Ok(())
+        let transaction = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        let mut gone = Vec::new();
+        let mut result = Ok(());
+        {
+            let mut delete = transaction
+                .prepare("DELETE FROM transcription_history WHERE id = ?1 AND saved = 0")?;
+            for (id, file_name) in entries {
+                match delete.execute(params![id]) {
+                    Ok(0) => {}
+                    Ok(_) => gone.push((*id, file_name)),
+                    Err(error) => {
+                        result = Err(error.into());
+                        break;
+                    }
+                }
+            }
+        }
+        transaction.commit()?;
+        for (id, file_name) in gone {
+            Self::delete_recording_file(recordings_dir, file_name);
+            deleted.push(id);
+        }
+        result
     }
 
     /// Deletes `entries` like `delete_entries_and_files_with_conn` and tells

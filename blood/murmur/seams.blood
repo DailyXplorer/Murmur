@@ -1,0 +1,98 @@
+/// Joins the texts of a dictation's pieces (`engine/local/seams.rs`). The
+/// model reads each piece as a whole, so a cut inside a sentence can leave a
+/// period before the word that goes on, or a capital on the word a piece
+/// starts with. Two repairs only, each deterministic and cautious: a period is
+/// dropped before a piece that starts in lowercase, and the capital of a
+/// piece's first word is dropped after a piece that ends without punctuation
+/// when the same word appears in lowercase elsewhere in the dictation, so a
+/// name keeps its capital.
+namespace murmur.seams
+
+/// The pieces' texts, empty ones left out, joined by a space.
+pub fn join(texts: [str]) -> str {
+    let pieces: Vec<view str> = Vec.new()
+    for text in texts {
+        let piece: view str = murmur.unicode.trim(text)
+        if !piece.is_empty() { pieces.push(piece) }
+    }
+    let joined = ""
+    // A sentence's period at the end of `joined`, until the next piece says
+    // whether it stays.
+    let period = false
+    for index in 0..pieces.len() {
+        let text = pieces[index]
+        if index > 0 {
+            if period && !starts_lowercase(text) {
+                joined.push(".")
+            } else {
+                period = false
+            }
+        }
+        let end = if ends_with_one_period(text) { text.len - 1 } else { text.len }
+        let start = 0
+        if index > 0 {
+            let inside = !period && ends_inside_sentence(joined)
+            joined.push(" ")
+            if inside { start = push_lowered_start(mut joined, text, pieces) }
+        }
+        joined.push(text[start..end])
+        period = end < text.len
+    }
+    if period { joined.push(".") }
+    joined
+}
+
+fn starts_lowercase(text: str) -> bool {
+    if murmur.unicode.first(text) is .Some(c) { murmur.unicode.is_lowercase(c) } else { false }
+}
+
+/// A sentence's period, not an ellipsis nor the dot of an abbreviation such
+/// as "U.S.": a letter comes before it, and no period two characters back.
+fn ends_with_one_period(text: str) -> bool {
+    if !text.ends_with(".") || text.len == 1 { return false }
+    let letter = text.char_start_before(text.len - 1)
+    std.text.is_alphabetic(murmur.unicode.at(text, letter).c) && (letter == 0 || text.byte(letter - 1) != '.')
+}
+
+fn ends_inside_sentence(text: str) -> bool {
+    if murmur.unicode.last(text) is .Some(c) { std.text.is_alphanumeric(c) || c == ',' } else { false }
+}
+
+/// Pushes the first word of `text` in lowercase when that word, written with
+/// a capital only by the cut, appears in lowercase in another piece. Gives the
+/// bytes of `text` it stands for, 0 when the word is left as it is.
+fn push_lowered_start(mut joined: str, text: str, pieces: [view str]) -> u64 {
+    let end = word_end(text, 0)
+    let word = text[0..end]
+    if !murmur.unicode.starts_uppercase(word) { return 0 }
+    let rest = word[murmur.unicode.at(word, 0).len..word.len]
+    if rest.is_empty() || !murmur.unicode.all(rest, { c => murmur.unicode.is_lowercase(c) }) { return 0 }
+    let lowered = ""
+    murmur.unicode.push_lower(mut lowered, murmur.unicode.at(word, 0).c)
+    lowered.push(rest)
+    if !pieces.any({ piece => has_word(piece, lowered) }) { return 0 }
+    joined.push(lowered)
+    end
+}
+
+/// Where the letters that start at `at` end.
+fn word_end(text: str, at: u64) -> u64 {
+    let end = at
+    while end < text.len {
+        let d = murmur.unicode.at(text, end)
+        if !std.text.is_alphabetic(d.c) { break }
+        end += d.len
+    }
+    end
+}
+
+/// Whether `word` is one of the words of `text`, a run of letters each.
+fn has_word(text: str, word: str) -> bool {
+    let at = 0
+    while at < text.len {
+        let end = word_end(text, at)
+        if text[at..end] == word { return true }
+        at = if end < text.len { end + murmur.unicode.at(text, end).len } else { end }
+    }
+    false
+}

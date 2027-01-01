@@ -35,8 +35,9 @@ pub fn is_clamshell() -> Result<bool, String> {
 ///
 /// This uses pmset to check for battery information.
 /// Returns true if a battery is detected (laptop), false otherwise (desktop)
+// Off the main thread, which the windows are drawn from: `pmset` is a process.
 #[cfg(target_os = "macos")]
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn is_laptop() -> Result<bool, String> {
     let output = Command::new("pmset")

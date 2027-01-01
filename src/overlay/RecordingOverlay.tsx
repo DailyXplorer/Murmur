@@ -74,6 +74,8 @@ export interface MeetingNoticeLabels {
   meeting_id: number | null;
 }
 
+const ORB_BOX = `0 0 ${ORB_SIZE} ${ORB_SIZE}`;
+
 const sameMeetingNotice = (
   current: MeetingNoticeLabels,
   shown: MeetingNoticeLabels,
@@ -797,21 +799,16 @@ const RecordingOverlay: React.FC = () => {
         className={`ov-capsule ov-dictation ${phase}${hasAside ? " with-text" : ""}`}
         dir={hasAside ? "auto" : undefined}
       >
-        <svg
-          className="ov-orb"
-          viewBox={`0 0 ${ORB_SIZE} ${ORB_SIZE}`}
-          aria-hidden="true"
-        >
-          <path ref={ringRef} className="ov-orb-ring" d={RESTING_PATH} />
+        <span className="ov-orb" aria-hidden="true">
+          <svg viewBox={ORB_BOX}>
+            <path ref={ringRef} className="ov-orb-ring" d={RESTING_PATH} />
+          </svg>
           {phase === "processing" && !reducedMotion && (
-            <circle
-              className="ov-orb-arc"
-              cx={ORB_SIZE / 2}
-              cy={ORB_SIZE / 2}
-              r={ORB_RADIUS}
-            />
+            <svg className="ov-orb-arc" viewBox={ORB_BOX}>
+              <circle cx={ORB_SIZE / 2} cy={ORB_SIZE / 2} r={ORB_RADIUS} />
+            </svg>
           )}
-        </svg>
+        </span>
         {view.confirmCancel ? (
           <span className="ov-cancel-confirm" role="status">
             {view.confirmCancel}

@@ -18,11 +18,11 @@ export const WhatsNewPreview: React.FC<WhatsNewPreviewProps> = ({
   const [note, setNote] = useState<ReleaseNote | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const preview = () => {
+  const preview = async () => {
     setIsLoading(true);
 
     try {
-      const releaseNote = findLatestReleaseNote();
+      const releaseNote = await findLatestReleaseNote();
 
       if (!releaseNote) {
         toast.info(t("settings.debug.whatsNewPreview.noNotes"));
@@ -45,7 +45,7 @@ export const WhatsNewPreview: React.FC<WhatsNewPreviewProps> = ({
         description={t("settings.debug.whatsNewPreview.description")}
         grouped={grouped}
       >
-        <Button onClick={preview} disabled={isLoading}>
+        <Button onClick={() => void preview()} disabled={isLoading}>
           {t("settings.debug.whatsNewPreview.button")}
         </Button>
       </SettingContainer>

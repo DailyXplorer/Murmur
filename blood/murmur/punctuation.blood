@@ -1,0 +1,71 @@
+/// Spoken punctuation (`audio_toolkit/text_passes/punctuation.rs`).
+namespace murmur.punctuation
+
+struct Mark { phrase: str, words: u64, mark: str }
+
+/// "period", "point", "deux points" and "colon" are left out: each is also an
+/// everyday word.
+const EN: [Mark; 5] = [
+    Mark { phrase: "comma", words: 1, mark: "," },
+    Mark { phrase: "question mark", words: 2, mark: "?" },
+    Mark { phrase: "exclamation mark", words: 2, mark: "!" },
+    Mark { phrase: "exclamation point", words: 2, mark: "!" },
+    Mark { phrase: "full stop", words: 2, mark: "." },
+]
+const FR: [Mark; 4] = [
+    Mark { phrase: "point d'interrogation", words: 2, mark: "?" },
+    Mark { phrase: "point d'exclamation", words: 2, mark: "!" },
+    Mark { phrase: "point à la ligne", words: 4, mark: ".\n" },
+    Mark { phrase: "virgule", words: 1, mark: "," },
+]
+
+const FR_NUMBERS: [str; 33] = [
+    "zéro", "un", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix",
+    "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf",
+    "vingt", "trente", "quarante", "cinquante", "soixante", "soixante-dix", "quatre-vingt",
+    "quatre-vingts", "quatre-vingt-dix", "cent", "cents", "mille",
+]
+
+/// Turns spoken punctuation into the mark, attached to the word before it.
+/// A command needs a word before it, and never sits in a noun phrase ("a
+/// full stop", "la virgule").
+pub fn apply(mut words: murmur.words.Words, language: murmur.passes.Language) {
+    let marks: [Mark] = if language.is_fr() { FR } else { EN }
+    let index = 1
+    while index < words.items.len() {
+        let found = marks.find_index({ mark => fires(words, index, mark, language) })
+        let .Some(at) = found else {
+            index += 1
+            continue
+        }
+        let mark: view str = marks[at].mark
+        let space = if language.is_fr() && (mark == "?" || mark == "!") { " " } else { "" }
+        words.splice(index, index + marks[at].words, { before, after, has_next =>
+            let before = murmur.unicode.trim_end_of(before, " \t,.;:!?")
+            let after = murmur.unicode.trim_start_of(after, " \t,.;:")
+            let then = if has_next && !mark.ends_with("\n") && !after.starts_with("\n") { " " } else { "" }
+            "$before$space$mark$then$after"
+        })
+        if mark != "," { words.capitalize(index) }
+    }
+}
+
+fn fires(words: murmur.words.Words, index: u64, mark: Mark, language: murmur.passes.Language) -> bool {
+    if !words.matches(index, mark.phrase) { return false }
+    if mark.mark == "," {
+        !murmur.passes.after_opener(words, index, language) && !decimal(words, index, mark.words, language)
+    } else {
+        !murmur.passes.inside_noun_phrase(words, index, mark.words, language)
+    }
+}
+
+/// "trois virgule cinq" is a number, not a comma.
+fn decimal(words: murmur.words.Words, index: u64, len: u64, language: murmur.passes.Language) -> bool {
+    is_number(words.key_before(index), language) && is_number(words.key(index + len), language)
+}
+
+fn is_number(word: str, language: murmur.passes.Language) -> bool {
+    if word.is_empty() { return false }
+    murmur.unicode.all(word, { c => c >= '0' && c <= '9' })
+        || (language.is_fr() && murmur.words.is_one_of(word, FR_NUMBERS))
+}

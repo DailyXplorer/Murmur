@@ -1,16 +1,15 @@
 /*
  * The stylesheet an older WebKit loads in place of the main one.
  *
- * The main stylesheet is built for a WebKit with `@scope` (Safari 17.4) and
- * `light-dark()` (Safari 17.5), the floor of the Astryx theme CSS. Without
- * `@scope` a browser drops every Astryx theme rule, so each accent falls back
- * to Astryx's default blue; without `light-dark()` every theme colour is
- * invalid. Lowering the whole sheet for Safari 14 instead made it 1.6 MB, for
- * every user. So the build keeps the main sheet modern and writes this second
- * copy, which `src/lib/legacyWebKit.ts` swaps in only where those features
- * are missing:
+ * The main stylesheet is built for a WebKit with `light-dark()` (Safari 17.5),
+ * the floor of the Astryx theme CSS; without it every theme colour is invalid.
+ * Lowering the whole sheet for Safari 14 instead made it 1.6 MB, for every
+ * user. So the build keeps the main sheet modern and writes this second copy,
+ * which `src/lib/legacyWebKit.ts` swaps in only where that is missing:
  *
- * 1. `@scope` blocks become ordinary rules (`flattenScopes`).
+ * 1. `@scope` blocks (Safari 17.4) become ordinary rules (`flattenScopes`).
+ *    The main sheet has none left either: they are slow in every WebKit
+ *    (scripts/fast-webkit-css.ts).
  * 2. Lightning CSS lowers the rest for Safari 14, `light-dark()` included,
  *    as the main sheet was lowered before Astryx.
  */
@@ -102,8 +101,7 @@ function rescope(body: Container, root: string): void {
  * carry the same theme, so a limit could only stop a rule at an element that
  * re-declares the same values.
  */
-export function flattenScopes(css: string): string {
-  const root: Root = postcss.parse(css);
+export function flattenIn(root: Root): void {
   root.walkAtRules("scope", (scope: AtRule) => {
     const group = firstGroup(scope.params);
     // A scope with no root is scoped to the parent of the sheet's owner
@@ -117,6 +115,12 @@ export function flattenScopes(css: string): string {
     rescope(scope, group.inner);
     scope.replaceWith(scope.nodes ?? []);
   });
+}
+
+/** `css` without its `@scope` blocks (see `flattenIn`). */
+export function flattenScopes(css: string): string {
+  const root: Root = postcss.parse(css);
+  flattenIn(root);
   return root.toString();
 }
 

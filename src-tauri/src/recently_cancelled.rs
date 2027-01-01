@@ -135,10 +135,11 @@ pub fn keep(
         transcript,
         raw,
     };
-    // A recording that started since owns the overlay.
+    // A recording that started since owns the overlay. The recording that was
+    // cancelled may still be closing its microphone, which is no reason.
     let recording = app
         .try_state::<Arc<AudioRecordingManager>>()
-        .is_some_and(|audio| audio.is_recording());
+        .is_some_and(|audio| audio.is_recording_started());
     if recording {
         return;
     }

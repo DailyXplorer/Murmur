@@ -232,6 +232,8 @@ pub fn archive(store: &MeetingsStore, root: &Path, id: i64) -> Result<()> {
         }
     }
     paths::remove_meeting_files(root, id, &files)?;
+    // What a quit in the middle of the analysis left behind.
+    paths::remove_meeting_files(root, id, &[paths::MIC_HEARD, paths::SYSTEM_HEARD])?;
     Ok(())
 }
 
@@ -399,6 +401,8 @@ mod tests {
             let meeting_dir = paths::meeting_dir(&root, id);
             std::fs::create_dir_all(&meeting_dir).unwrap();
             tone(&meeting_dir.join(MIC_TRACK), 3, 440.0);
+            // Murmur quit in the middle of an earlier analysis.
+            tone(&meeting_dir.join(paths::MIC_HEARD), 1, 440.0);
 
             archive(&store, &root, id).unwrap();
             let meeting = store.get(id).unwrap().unwrap();
@@ -407,6 +411,7 @@ mod tests {
             assert!(meeting.audio_bytes > 0);
             assert!(meeting_dir.join(AUDIO_FILE).exists());
             assert!(!meeting_dir.join(MIC_TRACK).exists());
+            assert!(!meeting_dir.join(paths::MIC_HEARD).exists());
             // Again: nothing to do.
             archive(&store, &root, id).unwrap();
             assert!(meeting_dir.join(AUDIO_FILE).exists());

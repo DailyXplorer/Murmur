@@ -4,7 +4,7 @@
 //! so they are never uploaded: that saves requests, and a recogniser fed
 //! silence tends to invent words.
 
-use crate::audio_toolkit::gain::DIGITAL_SILENCE_DBFS;
+use crate::audio_toolkit::gain::{nth_lowest, signal_levels, DIGITAL_SILENCE_DBFS};
 
 /// Every level covers 20 ms of audio.
 pub const FRAME_MS: u64 = 20;
@@ -44,16 +44,12 @@ impl ChunkPlan {
 /// percentile of the frames that hold any signal) plus a margin, kept within
 /// fixed bounds. `None` when the track holds no signal at all.
 pub fn speech_threshold(levels: &[f32]) -> Option<f32> {
-    let mut sorted: Vec<f32> = levels
-        .iter()
-        .copied()
-        .filter(|level| *level > DIGITAL_SILENCE_DBFS)
-        .collect();
-    if sorted.is_empty() {
+    let mut signal = signal_levels(levels);
+    if signal.is_empty() {
         return None;
     }
-    sorted.sort_by(f32::total_cmp);
-    let floor = sorted[(sorted.len() - 1) / 5];
+    let index = (signal.len() - 1) / 5;
+    let floor = nth_lowest(&mut signal, index);
     Some((floor + SPEECH_OVER_NOISE_DB).clamp(MIN_SPEECH_DBFS, MAX_SPEECH_DBFS))
 }
 
@@ -163,6 +159,13 @@ mod tests {
 
     fn frames(ms: u64) -> usize {
         (ms / FRAME_MS) as usize
+    }
+
+    #[test]
+    fn the_speech_threshold_stands_over_a_fifth_of_the_signal() {
+        let levels = [-61.0, -65.0, -180.0, -63.0, -62.0, -64.0];
+        assert_eq!(speech_threshold(&levels), Some(-55.0));
+        assert_eq!(speech_threshold(&[-180.0]), None);
     }
 
     /// Speech everywhere, with quiet gaps `(start_ms, length_ms)`.

@@ -177,11 +177,12 @@ impl AudioFormat {
         }
     }
 
+    /// About 50 ms per minute of audio, so half a second for a meeting piece.
     fn encode(self, samples: &[f32]) -> Result<Bytes> {
-        match self {
+        crate::runtime::blocking(|| match self {
             Self::Flac => pcm_f32_to_flac_bytes(samples),
             Self::Wav => pcm_f32_to_wav_bytes(samples),
-        }
+        })
         .map(Bytes::from)
     }
 }

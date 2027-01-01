@@ -415,14 +415,17 @@ impl Processor {
             .as_ref()
             .and_then(|analysis| analysis.diarized)
             .unwrap_or(by_levels);
-        let built = build_transcript(
-            &chunks,
-            &source.0,
-            analysis.as_ref(),
-            diarize,
-            language,
-            self.store.output_route(id)?,
-        );
+        let route = self.store.output_route(id)?;
+        let built = crate::runtime::blocking(|| {
+            build_transcript(
+                &chunks,
+                &source.0,
+                analysis.as_ref(),
+                diarize,
+                language,
+                route,
+            )
+        });
         // A recorded track that could not be read leaves one side of the
         // conversation out: never a Ready meeting, nor a summary of half of
         // it, nor half a transcript in place of the whole one. Nor does a

@@ -79,6 +79,18 @@ test("lists meetings newest first with their duration and status", async ({
   ).toEqual([]);
 });
 
+test("the page shows its meetings, the recording and the import when it cannot listen to events", async ({
+  page,
+}) => {
+  await openMeetings(page, "&meeting=recording&import=running&eventsRefused=1");
+
+  await expect(page.getByRole("listitem")).toHaveCount(3);
+  await expect(
+    page.getByRole("button", { name: "Stop", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Quarterly review.m4a")).toBeVisible();
+});
+
 test("deleting asks first, then removes the meeting", async ({ page }) => {
   await openMeetings(page);
   const items = page.getByRole("listitem");
@@ -244,6 +256,67 @@ test("discarding names the meeting, and the dialog closes once that meeting stop
     window.settingsPages.emitMeetingState({ state: "idle" }),
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+/** Holds the backend's answer to the page's first `command`, as it was when
+ * asked, and returns what lets it through. */
+const holdAnswer = async (page: Page, command: string) => {
+  const release = await page.evaluateHandle((held) => {
+    const internals = window.__TAURI_INTERNALS__;
+    if (!internals) throw new Error("Tauri internals missing");
+    const invoke = internals.invoke;
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    internals.invoke = async (name, ...rest) => {
+      const answer = await invoke(name, ...rest);
+      if (name === held) await gate;
+      return answer;
+    };
+    return { open };
+  }, command);
+  return () => release.evaluate(({ open }) => open());
+};
+
+test("a meeting that starts while the page reads the state stays shown", async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?meetings=1`);
+  const release = await holdAnswer(page, "get_meeting_runtime");
+  await sidebarButton(page, "Meetings").click();
+  await expect.poll(() => calls(page)).toContain("get_meeting_runtime");
+  await page.evaluate(() =>
+    window.settingsPages.emitMeetingState({
+      id: 4,
+      started_at_ms: Date.now(),
+      state: "recording",
+      stops_at_ms: Date.now() + 3_600_000,
+      tracks: "both",
+    }),
+  );
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+
+  await release();
+  await page.waitForTimeout(100);
+  await expect(stop).toBeVisible();
+});
+
+test("an import that ends while the page reads it does not stay shown", async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?meetings=1&import=running`);
+  const release = await holdAnswer(page, "get_meeting_import");
+  await sidebarButton(page, "Meetings").click();
+  await expect.poll(() => calls(page)).toContain("get_meeting_import");
+  await page.evaluate(() => window.settingsPages.emitMeetingImport(null));
+
+  await release();
+  await page.waitForTimeout(100);
+  await expect(
+    page.getByRole("button", { name: "Import audio…" }),
+  ).toBeEnabled();
 });
 
 test("a Discard dialog its meeting outlived never opens for the next meeting", async ({

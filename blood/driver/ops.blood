@@ -1,0 +1,304 @@
+/// The operations, each as three steps: read a record, run the port on it,
+/// write what it returned. Only the middle one is timed. The formats are those
+/// of `oracle/src/ops.rs`.
+namespace driver.ops
+
+/// `default_word_correction_threshold` in `settings.rs`.
+const THRESHOLD: f64 = 0.18
+
+@derive(Copy)
+pub struct NoSuchOp {}
+
+/// What to do with an operation: its outputs, or its times.
+@derive(Copy)
+enum Job { Run, Bench(u64) }
+
+pub fn run(op: str, corpus: [u8]) -> Vec<u8> fails { NoSuchOp } {
+    dispatch(op, corpus, .Run)?
+}
+
+pub fn bench(op: str, corpus: [u8], rounds: u64) -> str fails { NoSuchOp } {
+    driver.wire.text(dispatch(op, corpus, .Bench(rounds))?)
+}
+
+/// `weigh` gives a number that depends on an output, so that the optimizer
+/// cannot leave out the work a bench throws away.
+fn drive<I, O>(
+    corpus: [u8],
+    job: Job,
+    read: |[u8]| -> I,
+    apply: |I| -> O,
+    write: |O, mut Vec<u8>| -> (),
+    weigh: |O| -> u64,
+) -> Vec<u8> {
+    let inputs: Vec<I> = Vec.new()
+    for record in driver.wire.records(corpus) { inputs.push(read(record)) }
+    let out: Vec<u8> = Vec.new()
+    match job {
+        .Run => {
+            for input in inputs {
+                let record: Vec<u8> = Vec.new()
+                write(apply(input), mut record)
+                push_u32(mut out, record.len())
+                out.push_bytes(record)
+            }
+        }
+        .Bench(rounds) => {
+            let allocs = std.perf.heap_allocs()
+            let bytes = std.perf.heap_bytes()
+            for input in inputs { let _ = weigh(apply(input)).black_box() }
+            push_text(mut out, "allocs ${std.perf.heap_allocs() - allocs} ${std.perf.heap_bytes() - bytes}\n")
+            for _ in 0..rounds {
+                let start = std.perf.now_ns()
+                for input in inputs { let _ = weigh(apply(input)).black_box() }
+                push_text(mut out, "${std.perf.now_ns() - start}\n")
+            }
+        }
+    }
+    out
+}
+
+fn dispatch(op: str, corpus: [u8], job: Job) -> Vec<u8> fails { NoSuchOp } {
+    match op {
+        "normalize" => drive(corpus, job, driver.wire.text, { text => murmur.text.normalize(text) }, push_text_out, { text => text.len }),
+        "custom_words" => drive(corpus, job, read_custom_words, { input => murmur.text.apply_custom_words(input.text, input.words, THRESHOLD) }, push_corrected, { corrected => corrected.text.len + corrected.fixes.to_u64() }),
+        "detect" => drive(corpus, job, read_detect, { input => murmur.passes.detect(input.setting, input.text) }, push_language, { language => if language is .Some(_) { 1 } else { 0 } }),
+        "before_cleanup" => drive(corpus, job, read_pass, { input => murmur.passes.before_cleanup(input.text, input.language) }, push_text_out, { text => text.len }),
+        "raw_only" => drive(corpus, job, read_pass, { input => murmur.passes.raw_only(input.text, input.language) }, push_text_out, { text => text.len }),
+        "after_cleanup" => drive(corpus, job, read_pass, { input => murmur.passes.after_cleanup(input.text, input.language) }, push_text_out, { text => text.len }),
+        "seams" => drive(corpus, job, { record => driver.wire.items(driver.wire.text(record)) }, { texts => murmur.seams.join(texts) }, push_text_out, { text => text.len }),
+        "unknown" => drive(corpus, job, driver.wire.text, { text => murmur.unknown.text_without_unknown(text) }, push_text_out, { text => text.len }),
+        "pipeline" => drive(corpus, job, read_pipeline, pipeline, push_corrected, { corrected => corrected.text.len + corrected.fixes.to_u64() }),
+        "levels" => drive(corpus, job, read_samples, { samples => murmur.gain.frame_levels(samples) }, push_f32s, { values => values.len() }),
+        "gain" => drive(corpus, job, read_sized, { input => murmur.gain.normalize_quiet_speech(input.samples, murmur.gain.Profile.new(input.number != 0)) }, push_raised, { raised => if raised is .Some(samples) { samples.len() } else { 0 } }),
+        "split" => drive(corpus, job, read_sized, { input => murmur.pauses.split_at_pauses(input.samples, input.number) }, push_spans, { spans => spans.len() }),
+        "speech_pieces" => drive(corpus, job, read_sized, { input => murmur.pauses.speech_pieces(input.samples, input.number) }, push_spans, { spans => spans.len() }),
+        "speech_frames" => drive(corpus, job, read_samples, { samples => murmur.pauses.speech_frames(samples) }, push_flags, { flags => flags.len() }),
+        "is_silent" => drive(corpus, job, read_samples, { samples => murmur.pauses.is_silent(samples) }, push_flag, { flag => if flag { 1 } else { 0 } }),
+        "release_tail" => drive(corpus, job, read_tail, release_tail, push_tail, { length => if length is .Some(tail) { tail.frames } else { 0 } }),
+        "holes" => drive(corpus, job, read_holes, holes, push_holes, { filled => filled.text.len + filled.holes.len() }),
+        "chars" => drive(corpus, job, read_range, chars, push_text_out, { text => text.len }),
+        _ => fail NoSuchOp {},
+    }
+}
+
+fn push_u32(mut out: Vec<u8>, value: u64) {
+    for shift in 0..4 { out.push((value >> (8 * shift) & 0xff).to_u8()) }
+}
+
+fn push_text(mut out: Vec<u8>, text: str) {
+    let bytes: [u8] = text
+    out.push_bytes(bytes)
+}
+
+fn push_text_out(text: str, mut out: Vec<u8>) {
+    push_text(mut out, text)
+}
+
+fn push_f32s(values: Vec<f32>, mut out: Vec<u8>) {
+    for value in values { push_u32(mut out, value.to_bits().to_u64()) }
+}
+
+fn push_raised(raised: Option<Vec<f32>>, mut out: Vec<u8>) {
+    if raised is .Some(samples) { push_f32s(samples, mut out) }
+}
+
+fn push_spans(spans: Vec<murmur.pauses.Span>, mut out: Vec<u8>) {
+    for span in spans {
+        push_u32(mut out, span.start)
+        push_u32(mut out, span.end)
+    }
+}
+
+fn push_flag(flag: bool, mut out: Vec<u8>) {
+    out.push(if flag { 1 } else { 0 })
+}
+
+fn push_flags(flags: Vec<bool>, mut out: Vec<u8>) {
+    for flag in flags { push_flag(flag, mut out) }
+}
+
+struct CustomWords { words: Vec<str>, text: str }
+
+fn read_custom_words(record: [u8]) -> CustomWords {
+    let fields = driver.wire.text(record).split(driver.wire.FIELD)
+    CustomWords { words: driver.wire.items(fields[0]), text: fields[1].clone() }
+}
+
+fn push_corrected(corrected: murmur.text.Corrected, mut out: Vec<u8>) {
+    push_text(mut out, "${corrected.text}${driver.wire.FIELD}${corrected.fixes}")
+}
+
+struct Detect { setting: str, text: str }
+
+fn read_detect(record: [u8]) -> Detect {
+    let fields = driver.wire.text(record).split(driver.wire.FIELD)
+    Detect { setting: fields[0].clone(), text: fields[1].clone() }
+}
+
+fn push_language(language: Option<murmur.passes.Language>, mut out: Vec<u8>) {
+    push_text(mut out, match language {
+        .None => "none",
+        .Some(.En) => "en",
+        .Some(.Fr(.Standard)) => "fr",
+        .Some(.Fr(.Canada)) => "fr-CA",
+        .Some(.Fr(.Switzerland)) => "fr-CH",
+    })
+}
+
+struct Pass { language: murmur.passes.Language, text: str }
+
+fn read_pass(record: [u8]) -> Pass {
+    let fields = driver.wire.text(record).split(driver.wire.FIELD)
+    let code: view str = fields[0]
+    let language: murmur.passes.Language = match code {
+        "en" => .En,
+        "fr-CA" => .Fr(.Canada),
+        "fr-CH" => .Fr(.Switzerland),
+        _ => .Fr(.Standard),
+    }
+    Pass { language, text: fields[1].clone() }
+}
+
+struct Pipeline { setting: str, words: Vec<str>, text: str }
+
+fn read_pipeline(record: [u8]) -> Pipeline {
+    let fields = driver.wire.text(record).split(driver.wire.FIELD)
+    Pipeline { setting: fields[0].clone(), words: driver.wire.items(fields[1]), text: fields[2].clone() }
+}
+
+/// Every text step of a dictation AI cleanup does not edit.
+fn pipeline(input: Pipeline) -> murmur.text.Corrected {
+    let corrected = murmur.text.apply_custom_words(murmur.text.normalize(input.text), input.words, THRESHOLD)
+    let .Some(language) = murmur.passes.detect(input.setting, corrected.text) else { return corrected }
+    let text = murmur.passes.before_cleanup(corrected.text, language)
+    let text = murmur.passes.raw_only(text, language)
+    murmur.text.Corrected { text: murmur.passes.after_cleanup(text, language), fixes: corrected.fixes }
+}
+
+fn read_samples(record: [u8]) -> Vec<f32> {
+    let reader = driver.wire.Reader.new(record)
+    reader.rest_f32s()
+}
+
+struct Sized { number: u64, samples: Vec<f32> }
+
+fn read_sized(record: [u8]) -> Sized {
+    let reader = driver.wire.Reader.new(record)
+    let number = reader.u32()
+    Sized { number, samples: reader.rest_f32s() }
+}
+
+struct Tail { min_ms: u64, guard_ms: u64, recorded: Vec<f32>, after: Vec<f32> }
+
+fn read_tail(record: [u8]) -> Tail {
+    let reader = driver.wire.Reader.new(record)
+    let min_ms = reader.u32()
+    let guard_ms = reader.u32()
+    let before = reader.u32()
+    let recorded = reader.f32s(before)
+    Tail { min_ms, guard_ms, recorded, after: reader.rest_f32s() }
+}
+
+@derive(Copy)
+struct TailLength { threshold: f32, frames: u64 }
+
+fn release_tail(input: Tail) -> Option<TailLength> {
+    let .Some(threshold) = murmur.tail.threshold_for(input.recorded) else { return .None }
+    let config = murmur.tail.Config.new(input.min_ms, input.guard_ms)
+    let quiet = murmur.tail.ended_quiet(input.recorded, threshold)
+    let tail = murmur.tail.ReleaseTail.new(config, threshold, quiet)
+    let frames: u64 = 0
+    let whole = input.after.len() / murmur.gain.FRAME * murmur.gain.FRAME
+    let after: [f32] = input.after
+    for level in murmur.gain.frame_levels(after[0..whole]) {
+        frames += 1
+        if tail.push_frame(level) == .Finish { break }
+    }
+    .Some(TailLength { threshold, frames })
+}
+
+fn push_tail(length: Option<TailLength>, mut out: Vec<u8>) {
+    if length is .Some(tail) {
+        push_u32(mut out, tail.threshold.to_bits().to_u64())
+        push_u32(mut out, tail.frames)
+    }
+}
+
+struct Heard { text: str, words: Vec<murmur.holes.Times>, piece_len: u64, speech: Vec<bool> }
+
+fn read_holes(record: [u8]) -> Heard {
+    let reader = driver.wire.Reader.new(record)
+    let len = reader.u32()
+    let text = driver.wire.text(reader.bytes(len))
+    let words: Vec<murmur.holes.Times> = Vec.new()
+    for _ in 0..reader.u32() {
+        let start = reader.f64()
+        words.push(murmur.holes.Times { start, end: reader.f64() })
+    }
+    let piece_len = reader.u32()
+    let speech: Vec<bool> = Vec.new()
+    for byte in reader.rest() { speech.push(byte != 0) }
+    Heard { text, words, piece_len, speech }
+}
+
+struct Filled { holes: Vec<murmur.holes.Hole>, text: str }
+
+fn holes(input: Heard) -> Filled {
+    let holes = murmur.holes.find(input.text, input.words, input.piece_len, input.speech)
+    let fills: Vec<murmur.holes.Fill> = Vec.new()
+    for hole in holes { fills.push(murmur.holes.Fill { words_before: hole.words_before, text: " heard  again " }) }
+    Filled { holes, text: murmur.holes.fill(input.text, fills) }
+}
+
+fn push_holes(filled: Filled, mut out: Vec<u8>) {
+    for hole in filled.holes {
+        push_u32(mut out, hole.audio.start)
+        push_u32(mut out, hole.audio.end)
+        push_u32(mut out, hole.words_before)
+    }
+    push_text(mut out, filled.text)
+}
+
+fn read_range(record: [u8]) -> murmur.pauses.Span {
+    let reader = driver.wire.Reader.new(record)
+    let start = reader.u32()
+    murmur.pauses.Span { start, end: reader.u32() }
+}
+
+fn chars(range: murmur.pauses.Span) -> str {
+    let out = ""
+    for scalar in range.start..range.end {
+        if scalar >= 0xd800 && scalar < 0xe000 { continue }
+        let c = std.text.Char(scalar.to_u32())
+        let bits = bit(std.text.is_alphabetic(c), 0)
+            | bit(std.text.is_alphanumeric(c), 1)
+            | bit(std.text.is_whitespace(c), 2)
+            | bit(murmur.unicode.is_uppercase(c), 3)
+            | bit(murmur.unicode.is_lowercase(c), 4)
+            | bit(std.text.mark_kind(c) is .Some(_), 5)
+        out.push_scalar(bits + 32)
+        murmur.unicode.push_lower(mut out, c)
+        out.push("|")
+        murmur.unicode.push_upper(mut out, c)
+        out.push("|")
+        push_decomposed(mut out, c)
+        out.push("\n")
+    }
+    out
+}
+
+fn bit(holds: bool, at: u32) -> u32 {
+    if holds { 1 << at } else { 0 }
+}
+
+fn push_decomposed(mut out: str, c: std.text.Char) {
+    match std.text.decompose(c) {
+        .None => out.push_char(c),
+        .Some(.Single(a)) => push_decomposed(mut out, a),
+        .Some(.Pair(a, b)) => {
+            push_decomposed(mut out, a)
+            push_decomposed(mut out, b)
+        }
+    }
+}

@@ -31,6 +31,13 @@
 //! user's words lost. It takes about a minute, in a temporary folder:
 //!
 //! `cargo test --locked echoes_without_the_models -- --ignored --nocapture`
+//!
+//! `words_heard_without_the_dead_air` has the models recognise the
+//! dialogue's system audio as recorded and as the analysis gives it to them
+//! (`dead_air`), and compares both with what was said. The `meetings helper`
+//! workflow runs it, with the models in `MURMUR_SOAK_MODELS`:
+//!
+//! `cargo test --locked words_heard_without_the_dead_air -- --ignored --nocapture`
 
 mod children;
 mod fake_codex;
@@ -148,7 +155,7 @@ struct Processed {
     /// Peak memory of the processing process as macOS counts it (its
     /// footprint, which Activity Monitor shows), in bytes.
     footprint: u64,
-    /// Peak resident memory of its largest child, the meetings helper.
+    /// Peak resident memory of its children together, the meetings helpers.
     helper_rss: u64,
     /// The log lines with timings and results.
     log: Vec<String>,
@@ -284,21 +291,13 @@ fn meetings_soak() {
     std::fs::create_dir_all(&bin).unwrap();
     let exe = bin.join("murmur-soak");
     std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
-    let built = manifest_dir.join("binaries").join(format!(
-        "{}-{}-apple-darwin",
-        helper::HELPER_NAME,
-        std::env::consts::ARCH
-    ));
+    let built = built_helper();
     std::fs::copy(&built, bin.join(helper::HELPER_NAME))
         .unwrap_or_else(|error| panic!("No helper at {}: {error}", built.display()));
 
     // A clone of the models: APFS shares their blocks, and the original is
     // only read.
-    let models_from = std::env::var_os("MURMUR_SOAK_MODELS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            dirs_home().join("Library/Application Support/com.dailyxplorer.murmur/meetings/models")
-        });
+    let models_from = models_dir();
     let models = work.path().join("models");
     let cloned = Command::new("cp")
         .arg("-Rc")
@@ -398,7 +397,10 @@ fn meetings_soak() {
             "A: processing holds under 1 GiB",
             processed_held.footprint < GIB,
         ),
-        check("A: helper under 3 GiB", processed_a.helper_rss < 3 * GIB),
+        check(
+            "A: helpers under 3 GiB together",
+            processed_a.helper_rss < 3 * GIB,
+        ),
         check(
             "A: analysis under 10 min",
             analysis_a.is_some_and(|seconds| seconds < 600.0),
@@ -415,7 +417,10 @@ fn meetings_soak() {
         ),
         check("C: no transcribed piece sent again", resent == 0),
         check("C is ready", outcome_c.status == MeetingStatus::Ready),
-        check("C: helper under 3 GiB", processed_c.helper_rss < 3 * GIB),
+        check(
+            "C: helpers under 3 GiB together",
+            processed_c.helper_rss < 3 * GIB,
+        ),
         check("C: both speakers present", outcome_c.both_speakers()),
     ];
 
@@ -492,7 +497,7 @@ fn meetings_soak() {
         "not run".into(),
     ));
     line(both(
-        "Peak resident memory, meetings helper",
+        "Peak resident memory, meetings helpers together",
         gib(processed_a.helper_rss),
         gib(processed_c.helper_rss),
     ));

@@ -8,8 +8,13 @@ import { commands, type HistoryEntry } from "@/bindings";
 import { Input } from "@/components/ui/Input";
 import { IconButton } from "@/components/ui/IconButton";
 import { isWindows } from "@/lib/platform";
+import { perLocale } from "@/utils/perLocale";
 
 const LIMIT = 50;
+const clockOf = perLocale(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
+);
 const hasRaw = (row?: HistoryEntry) =>
   !!row?.raw_text?.trim() && row.raw_text !== row.transcription_text;
 
@@ -34,10 +39,7 @@ export function HistoryPicker() {
   const input = useRef<HTMLInputElement>(null);
   const closing = useRef(false);
   const active = rows[selected];
-  const clock = new Intl.DateTimeFormat(i18n.language, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const clock = clockOf(i18n.language);
   useEffect(() => {
     input.current?.focus();
     const focus = () => input.current?.focus();

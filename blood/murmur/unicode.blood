@@ -1,0 +1,271 @@
+/// Characters and words read as Rust's standard library reads them. `std.text`
+/// differs in three places that a dictation meets:
+///
+/// - `words_views` and `split_whitespace` split at ASCII whitespace only, and
+///   French text holds U+00A0 and U+202F, which Rust splits at;
+/// - `lower` and `upper` map one scalar to one ("ß" stays "ß", not "SS");
+/// - there is no `is_uppercase` nor `is_lowercase`.
+namespace murmur.unicode
+
+const SIGMA: std.text.Char = 'Σ'
+
+/// The characters `text_passes` trims, spaces inside a line.
+pub const BLANKS: str = " \t"
+
+/// The scalar at byte `at` of `s`: `decode_char`, with ASCII read in place.
+@inline(always)
+pub fn at(s: str, at: u64) -> std.text.Decoded {
+    let byte = s.byte(at)
+    if byte < 128 { std.text.Decoded { c: std.text.Char(byte.to_u32()), len: 1 } } else { s.decode_char(at) }
+}
+
+pub fn is_uppercase(c: std.text.Char) -> bool {
+    if c < 128 { c >= 'A' && c <= 'Z' } else { in_ranges(UPPERCASE, c) }
+}
+
+pub fn is_lowercase(c: std.text.Char) -> bool {
+    if c < 128 { c >= 'a' && c <= 'z' } else { in_ranges(LOWERCASE, c) }
+}
+
+/// Whether `c` is in one of `bounds`, a start then an end for each range.
+/// An odd number of bounds at or under `c` means it is inside one.
+fn in_ranges(bounds: [u32], c: u32) -> bool {
+    bounds.partition_point({ bound => bound <= c }) % 2 == 1
+}
+
+/// The first scalar of `s`.
+pub fn first(s: str) -> Option<std.text.Char> {
+    if s.len == 0 { .None } else { .Some(murmur.unicode.at(s, 0).c) }
+}
+
+/// The last scalar of `s`.
+pub fn last(s: str) -> Option<std.text.Char> {
+    if s.len == 0 { .None } else { .Some(murmur.unicode.at(s, s.char_start_before(s.len)).c) }
+}
+
+pub fn starts_uppercase(s: str) -> bool {
+    if first(s) is .Some(c) { is_uppercase(c) } else { false }
+}
+
+/// Whether every scalar of `s` is one `accepts` takes: true for no scalar at all.
+pub fn all(s: str, accepts: |std.text.Char| -> bool) -> bool {
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if !accepts(d.c) { return false }
+        at += d.len
+    }
+    true
+}
+
+/// Whether `s` holds any scalar of `set`.
+pub fn contains_any(s: str, set: str) -> bool {
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if holds(set, d.c) { return true }
+        at += d.len
+    }
+    false
+}
+
+/// Whether `c` is one of the scalars of `set`.
+pub fn holds(set: str, c: std.text.Char) -> bool {
+    if c < 128 {
+        let bytes: [u8] = set
+        for byte in bytes {
+            if byte.to_u32() == c { return true }
+        }
+        return false
+    }
+    let at = 0
+    while at < set.len {
+        let d = murmur.unicode.at(set, at)
+        if d.c == c { return true }
+        at += d.len
+    }
+    false
+}
+
+/// Whether `s` ends with one of the scalars of `set`.
+pub fn ends_with_any(s: str, set: str) -> bool {
+    if last(s) is .Some(c) { holds(set, c) } else { false }
+}
+
+/// Whether `s` starts with one of the scalars of `set`.
+pub fn starts_with_any(s: str, set: str) -> bool {
+    if first(s) is .Some(c) { holds(set, c) } else { false }
+}
+
+/// `s` without the scalars of `set` at its start.
+pub fn trim_start_of(s: view str, set: str) -> view str {
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if !holds(set, d.c) { break }
+        at += d.len
+    }
+    s[at..s.len]
+}
+
+/// `s` without the scalars of `set` at its end.
+pub fn trim_end_of(s: view str, set: str) -> view str {
+    let end = s.len
+    while end > 0 {
+        let at = s.char_start_before(end)
+        if !holds(set, murmur.unicode.at(s, at).c) { break }
+        end = at
+    }
+    s[0..end]
+}
+
+/// `s` without Unicode whitespace at its start.
+pub fn trim_start(s: view str) -> view str {
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if !std.text.is_whitespace(d.c) { break }
+        at += d.len
+    }
+    s[at..s.len]
+}
+
+/// `s` without Unicode whitespace at its end.
+pub fn trim_end(s: view str) -> view str {
+    let end = s.len
+    while end > 0 {
+        let at = s.char_start_before(end)
+        if !std.text.is_whitespace(murmur.unicode.at(s, at).c) { break }
+        end = at
+    }
+    s[0..end]
+}
+
+pub fn trim(s: view str) -> view str {
+    trim_start(trim_end(s))
+}
+
+/// The words of `s`, split at Unicode whitespace.
+pub fn words(s: view str) -> Vec<view str> {
+    let out: Vec<view str> = Vec.new()
+    let start = 0
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if std.text.is_whitespace(d.c) {
+            if at > start {
+                let word: view str = s[start..at]
+                out.push(word)
+            }
+            start = at + d.len
+        }
+        at += d.len
+    }
+    if s.len > start {
+        let word: view str = s[start..s.len]
+        out.push(word)
+    }
+    out
+}
+
+/// Pushes the uppercase of `c`, up to 3 scalars.
+pub fn push_upper(mut out: str, c: std.text.Char) {
+    if c >= 128 {
+        let rows: [u32] = UPPER_EXPANSIONS
+        let row = 0
+        while row < rows.len && rows[row] < c { row += 4 }
+        if row < rows.len && rows[row] == c {
+            for at in row + 1..row + 4 {
+                if rows[at] != 0 { out.push_scalar(rows[at]) }
+            }
+            return
+        }
+    }
+    out.push_char(std.text.upper_char(c))
+}
+
+pub fn upper(s: str) -> str {
+    let out = std.text.with_capacity(s.len)
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        push_upper(mut out, d.c)
+        at += d.len
+    }
+    out
+}
+
+/// Pushes the lowercase of `c` on its own: only "İ" is written with two
+/// scalars.
+pub fn push_lower(mut out: str, c: std.text.Char) {
+    if c == 'İ' {
+        out.push("i\u{307}")
+    } else {
+        out.push_char(std.text.lower_char(c))
+    }
+}
+
+/// The lowercase of `s`, where a sigma that ends a word is "ς".
+pub fn lower(s: str) -> str {
+    let at = 0
+    while at < s.len && s.byte(at) < 128 && !(s.byte(at) >= 'A' && s.byte(at) <= 'Z') { at += 1 }
+    let ready: view str = s[0..at]
+    let out = ready.to_owned()
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if d.c == SIGMA {
+            out.push(if ends_a_word(s, at) { "ς" } else { "σ" })
+        } else {
+            push_lower(mut out, d.c)
+        }
+        at += d.len
+    }
+    out
+}
+
+/// Whether the sigma at `at` follows a letter and no letter follows it,
+/// marks between them looked through.
+fn ends_a_word(s: str, at: u64) -> bool {
+    let before = at
+    let follows = false
+    while before > 0 {
+        before = s.char_start_before(before)
+        let c = murmur.unicode.at(s, before).c
+        if !in_ranges(CASE_IGNORABLE, c) {
+            follows = in_ranges(CASED, c)
+            break
+        }
+    }
+    if !follows { return false }
+    let after = at + SIGMA_LEN
+    while after < s.len {
+        let d = murmur.unicode.at(s, after)
+        if !in_ranges(CASE_IGNORABLE, d.c) { return !in_ranges(CASED, d.c) }
+        after += d.len
+    }
+    true
+}
+
+const SIGMA_LEN: u64 = 2
+
+/// Pushes `c` decomposed, its combining marks left out: "é" gives "e".
+pub fn push_unaccented(mut out: str, c: std.text.Char) {
+    match std.text.decompose(c) {
+        .None => if std.text.mark_kind(c) is .None { out.push_char(c) }
+        .Some(.Single(a)) => push_unaccented(mut out, a)
+        .Some(.Pair(a, b)) => {
+            push_unaccented(mut out, a)
+            push_unaccented(mut out, b)
+        }
+    }
+}
+
+/// `word` with its first scalar in uppercase.
+pub fn capitalized(word: str) -> str {
+    if word.len == 0 { return "" }
+    let d = murmur.unicode.at(word, 0)
+    let out = std.text.with_capacity(word.len)
+    push_upper(mut out, d.c)
+    out.push(word[d.len..word.len])
+    out
+}

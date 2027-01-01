@@ -106,6 +106,14 @@ fn undo(moves: &[(PathBuf, PathBuf)]) {
     }
 }
 
+/// The analysis deletes its copies of the tracks as it ends, but a deletion
+/// does not wait for it.
+fn remove_heard_copies(dir: &Path) {
+    for name in [paths::MIC_HEARD, paths::SYSTEM_HEARD] {
+        let _ = fs::remove_file(dir.join(name));
+    }
+}
+
 /// Moves meeting `id`'s folder to the Trash as `<name>/` holding `<name>.md`
 /// and everything the folder held. A meeting without a folder (its audio is
 /// gone) still sends its notes. The folder is renamed inside `root` first, so
@@ -135,6 +143,7 @@ pub fn trash_meeting(root: &Path, id: i64, notes: &Notes, trash: &dyn Trash) -> 
         discard_notes(&dir);
         return Err(error);
     }
+    remove_heard_copies(&staged);
     if let Err(error) = trash.trash(&staged) {
         // A Trash that failed midway may have taken it already.
         if staged.exists() {
@@ -153,6 +162,7 @@ pub fn trash_audio(root: &Path, id: i64, notes: &Notes, trash: &dyn Trash) -> io
     let Some(dir) = paths::safe_meeting_dir(root, id)? else {
         return Ok(());
     };
+    remove_heard_copies(&dir);
     let present: Vec<&str> = AUDIO_FILES
         .into_iter()
         .filter(|name| fs::symlink_metadata(dir.join(name)).is_ok())
@@ -185,7 +195,7 @@ pub fn trash_audio(root: &Path, id: i64, notes: &Notes, trash: &dyn Trash) -> io
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::meetings::paths::{AUDIO_FILE, MIC_TRACK};
+    use crate::meetings::paths::{AUDIO_FILE, MIC_HEARD, MIC_TRACK, SYSTEM_HEARD};
 
     /// A folder standing in for the Trash. The real one is never touched.
     pub struct FolderTrash {
@@ -360,6 +370,31 @@ pub mod tests {
 
         assert_eq!(names(&dir), [AUDIO_FILE, MIC_TRACK].map(String::from));
         assert_eq!(names(&root), ["5"].map(String::from));
+    }
+
+    /// The analysis may still be running: its copies of the tracks do not
+    /// fill the Trash.
+    #[test]
+    fn the_copies_the_analysis_listens_to_are_erased() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("meetings");
+        let trash = FolderTrash::new(&tmp.path().join("trash"));
+        for id in [5, 6] {
+            meeting_with(&root, id, &[MIC_TRACK, MIC_HEARD, SYSTEM_HEARD]);
+        }
+
+        trash_meeting(&root, 5, &notes(), &trash).unwrap();
+        trash_audio(&root, 6, &notes(), &trash).unwrap();
+
+        assert_eq!(
+            names(&trash.bin.join("2026-10-17 Q4 plan")),
+            ["2026-10-17 Q4 plan.md", MIC_TRACK].map(String::from)
+        );
+        assert_eq!(
+            names(&trash.bin.join("2026-10-17 Q4 plan audio")),
+            [MIC_TRACK].map(String::from)
+        );
+        assert!(names(&paths::meeting_dir(&root, 6)).is_empty());
     }
 
     /// Moves a real folder to the real Trash of the machine it runs on.

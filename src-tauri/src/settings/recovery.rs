@@ -52,8 +52,12 @@ pub(super) fn check_store_file(
     let backup = with_suffix(path, "bak");
     match fs::read(path) {
         Ok(bytes) if stored_settings(&bytes).is_some() => {
-            if let Err(error) = durable::write(&backup, &bytes) {
-                warn!("Cannot keep a copy of the settings: {error}");
+            // Most launches find the copy up to date: no write to wait for.
+            let kept = fs::read(&backup).is_ok_and(|copy| copy == bytes);
+            if !kept {
+                if let Err(error) = durable::write(&backup, &bytes) {
+                    warn!("Cannot keep a copy of the settings: {error}");
+                }
             }
             return None;
         }

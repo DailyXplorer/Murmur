@@ -1,0 +1,34 @@
+# The Rust side of the Blood port: a bench and a reference for the modules
+# `blood/murmur` rewrites. It compiles the files the app ships, by path, so
+# the port is compared with the real code and never with a copy of it.
+[package]
+name = "murmur-oracle"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Not a member of any workspace, and never part of the app's build.
+[workspace]
+
+[dependencies]
+# The versions of src-tauri/Cargo.lock, pinned: another version is another
+# reference (and another speed).
+natural = "=0.5.0"
+once_cell = "1"
+regex = "=1.13.2"
+strsim = "=0.11.1"
+unicode-normalization = "=0.1.26"
+# Blood brings its own allocator, so one Rust column gets a fast one too.
+mimalloc = { version = "=0.1.48", default-features = false, optional = true }
+
+[features]
+count-allocs = []
+mimalloc = ["dep:mimalloc"]
+
+# src-tauri's release profile, without the debug tables.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"

@@ -14,7 +14,7 @@ import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 import type { AppSettings } from "@/bindings";
 import { openProjectPage } from "@/lib/projectPage";
 import MurmurTextLogo from "./icons/MurmurTextLogo";
-import { useSettings } from "../hooks/useSettings";
+import { useSettingsValue } from "../hooks/useSettings";
 import {
   GeneralSettings,
   AdvancedSettings,
@@ -128,10 +128,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSectionChange,
 }) => {
   const { t } = useTranslation();
-  const { settings } = useSettings();
-
-  const availableSections = SECTION_ORDER.filter((sectionId) =>
-    SECTIONS_CONFIG[sectionId].enabled(settings),
+  const availableSections = useSettingsValue((settings) =>
+    SECTION_ORDER.filter((sectionId) =>
+      SECTIONS_CONFIG[sectionId].enabled(settings),
+    ),
   );
 
   return (

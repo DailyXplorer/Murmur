@@ -1,0 +1,89 @@
+/// Speech the model skipped inside a piece (`engine/local/holes.rs`). Over a
+/// whole stretch of a piece, at its start or its end, Parakeet sometimes emits
+/// no word, mostly where a sentence sits next to one from another speaker. The
+/// same stretch decoded alone is heard, so it is transcribed again on its own
+/// and its text goes where the stretch was.
+namespace murmur.holes
+
+/// A stretch with no word is a pause for up to this long.
+const MIN_HOLE_SECONDS: f64 = 3.0
+/// Less speech than this in it is a breath or a click, which a second try
+/// would only turn into an invented word.
+const MIN_SPEECH_SECONDS: f64 = 1.0
+const SAMPLES_PER_SECOND: f64 = 16_000.0
+const FRAMES_PER_SECOND: f64 = 50.0
+
+/// When a word was heard, in seconds.
+@derive(Copy)
+pub struct Times { pub start: f64, pub end: f64 }
+
+/// A stretch of a piece that holds speech and no word.
+@derive(Copy, Eq, Show)
+pub struct Hole {
+    /// Where it lies in the piece, in samples.
+    pub audio: murmur.pauses.Span,
+    /// How many words of the piece come before it.
+    pub words_before: u64,
+}
+
+/// The holes of a piece of `piece_len` samples, whose frames are judged
+/// speech or not by `speech`. Empty when the word times do not match
+/// `text`, or when there is no word at all: that piece is the same audio
+/// again, and the model already runs a window that came back blank once more.
+pub fn find(text: str, words: [Times], piece_len: u64, speech: [bool]) -> Vec<Hole> {
+    let holes: Vec<Hole> = Vec.new()
+    if words.is_empty() || words.len != murmur.unicode.words(text).len() { return holes }
+    let duration = piece_len.to_f64() / SAMPLES_PER_SECOND
+    // Where the last word ended: nothing was heard since.
+    let quiet_since: f64 = 0.0
+    for index in 0..words.len + 1 {
+        let until = if index < words.len { std.f64.min(words[index].start, duration) } else { duration }
+        if until - quiet_since >= MIN_HOLE_SECONDS && speech_seconds(speech, quiet_since, until) >= MIN_SPEECH_SECONDS {
+            let audio = murmur.pauses.Span { start: sample_at(quiet_since, piece_len), end: sample_at(until, piece_len) }
+            holes.push(Hole { audio, words_before: index })
+        }
+        if index < words.len {
+            quiet_since = std.f64.max(std.f64.max(quiet_since, words[index].end), words[index].start)
+        }
+    }
+    holes
+}
+
+fn sample_at(seconds: f64, piece_len: u64) -> u64 {
+    std.num.min(std.f64.round(seconds * SAMPLES_PER_SECOND).to_u64(), piece_len)
+}
+
+fn speech_seconds(speech: [bool], from: f64, to: f64) -> f64 {
+    let first = std.num.min((from * FRAMES_PER_SECOND).to_u64(), speech.len)
+    let last = std.num.min(std.f64.ceil(to * FRAMES_PER_SECOND).to_u64(), speech.len)
+    let speaking: u64 = 0
+    for frame in first..last {
+        if speech[frame] { speaking += 1 }
+    }
+    speaking.to_f64() / FRAMES_PER_SECOND
+}
+
+/// What a second try heard, and the word of the piece it goes before.
+pub struct Fill { pub words_before: u64, pub text: str }
+
+/// `text` with each text of `fills` put before the word it names. The
+/// words of `text` keep their order, separated by one space.
+pub fn fill(text: str, fills: [Fill]) -> str {
+    if fills.is_empty() { return murmur.unicode.trim(text).to_owned() }
+    let words = murmur.unicode.words(text)
+    let out = std.text.with_capacity(text.len)
+    for index in 0..words.len() + 1 {
+        for filled in fills {
+            if filled.words_before == index {
+                for word in murmur.unicode.words(filled.text) { push_word(mut out, word) }
+            }
+        }
+        if index < words.len() { push_word(mut out, words[index]) }
+    }
+    out
+}
+
+fn push_word(mut out: str, word: str) {
+    if !out.is_empty() { out.push(" ") }
+    out.push(word)
+}

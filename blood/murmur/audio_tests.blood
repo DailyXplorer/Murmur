@@ -1,0 +1,341 @@
+/// The tests of `audio_toolkit/{gain,pauses}.rs`.
+namespace murmur.audio_tests
+
+const RATE: u64 = 16_000
+const FRAME: u64 = murmur.gain.FRAME
+const PI: f32 = 3.1415927
+
+/// Deterministic pseudo-random noise in [-amplitude, amplitude].
+@overflow(wrap)
+fn noise(len: u64, amplitude: f32, seed: u32) -> Vec<f32> {
+    let state = seed
+    let samples: Vec<f32> = Vec.with_capacity(len)
+    for _ in 0..len {
+        state = state * 1_664_525 + 1_013_904_223
+        samples.push(((state >> 8).to_f32() / 16_777_216.0 * 2.0 - 1.0) * amplitude)
+    }
+    samples
+}
+
+pub fn constant(len: u64, value: f32) -> Vec<f32> { Vec.filled(len, value) }
+
+fn tone(len: u64, amplitude: f32) -> Vec<f32> {
+    let samples: Vec<f32> = Vec.with_capacity(len)
+    for at in 0..len { samples.push(std.f32.sin(at.to_f32() * 2.0 * PI * 220.0 / RATE.to_f32()) * amplitude) }
+    samples
+}
+
+fn append(mut samples: Vec<f32>, more: [f32]) {
+    for sample in more { samples.push(sample) }
+}
+
+fn append_mix(mut samples: Vec<f32>, left: [f32], right: [f32]) {
+    for at in 0..left.len { samples.push(left[at] + right[at]) }
+}
+
+/// Half a second of room noise, one second of "speech", half a second of room
+/// noise.
+fn quiet_dictation(speech_amplitude: f32, noise_amplitude: f32) -> Vec<f32> {
+    let samples = noise(RATE / 2, noise_amplitude, 1)
+    append_mix(mut samples, tone(RATE, speech_amplitude), noise(RATE, noise_amplitude, 2))
+    append(mut samples, noise(RATE / 2, noise_amplitude, 3))
+    samples
+}
+
+fn rms_dbfs(samples: [f32]) -> f32 {
+    let energy: f32 = 0.0
+    for sample in samples { energy += sample * sample }
+    murmur.gain.dbfs(std.f32.sqrt(energy / samples.len.to_f32()))
+}
+
+fn near(value: f32, expected: f32, within: f32) -> bool {
+    std.f32.abs(value - expected) < within
+}
+
+fn normalized(samples: [f32], whisper_mode: bool) -> Option<Vec<f32>> {
+    murmur.gain.normalize_quiet_speech(samples, murmur.gain.Profile.new(whisper_mode))
+}
+
+test "decibel conversions agree" {
+    assert near(murmur.gain.dbfs(0.1), -20.0, 0.0001)
+    assert near(murmur.gain.from_db(-20.0), 0.1, 0.000001)
+    assert near(murmur.gain.from_db(6.0), 1.9953, 0.001)
+}
+
+test "silence and steady room noise are never amplified" {
+    assert normalized(constant(RATE * 2, 0.0), true) is .None
+    let room = noise(RATE * 2, 0.003, 9)
+    assert normalized(room, false) is .None
+    assert normalized(room, true) is .None
+}
+
+/// What the recorder hands over for a clip under a second: the samples
+/// followed by exact zeros up to 1.25 s.
+fn padded(samples: [f32]) -> Vec<f32> {
+    let clip = samples.to_vec()
+    while clip.len() < RATE * 5 / 4 { clip.push(0.0) }
+    clip
+}
+
+test "padded room noise is left alone" {
+    // 0.8 s of fan noise at about -55 dBFS, an accidental tap.
+    let room = noise(RATE * 4 / 5, 0.0031, 4)
+    assert near(rms_dbfs(room), -55.0, 0.5)
+    assert normalized(padded(room), true) is .None
+    let warm_up: Vec<f32> = Vec.filled(RATE / 2, 0.0)
+    append(mut warm_up, room)
+    assert normalized(warm_up, true) is .None
+    assert normalized(padded(noise(RATE * 4 / 5, 0.0055, 5)), false) is .None
+}
+
+test "padded quiet speech is still raised" {
+    let input = noise(RATE / 5, 0.0005, 6)
+    append_mix(mut input, tone(RATE / 2, 0.01), noise(RATE / 2, 0.0005, 7))
+    assert normalized(padded(input), false) is .Some(_)
+}
+
+test "normal speech is not touched" {
+    assert normalized(quiet_dictation(0.2, 0.001), false) is .None
+}
+
+test "a private meeting buffer gets the same gain as a shared dictation" {
+    for amplitude in [0.01f32, 0.2] {
+        let input = quiet_dictation(amplitude, 0.0005)
+        // Leave an incomplete final frame.
+        input.truncate(input.len() - 13)
+        let piece = input.clone()
+        murmur.gain.normalize_quiet_speech_in_place(mut piece, murmur.gain.Profile.new(false))
+        let expected = normalized(input, false) ?? input
+        assert piece == expected
+    }
+}
+
+/// How much the second of speech in `input` was raised, in dB.
+fn speech_gain(input: [f32], output: [f32]) -> f32 {
+    let start = RATE / 2 + FRAME * 2
+    let end = RATE / 2 + RATE - FRAME * 2
+    rms_dbfs(output[start..end]) - rms_dbfs(input[start..end])
+}
+
+test "quiet speech is raised and the pauses are not" {
+    let input = quiet_dictation(0.01, 0.0005)
+    let .Some(output) = normalized(input, false) else { assert false; return }
+    assert output.len() == input.len()
+    assert near(speech_gain(input, output), 18.0, 0.5)
+    let pause = RATE / 2 - FRAME * 2
+    let (before, after): ([f32], [f32]) = (input, output)
+    assert near(rms_dbfs(after[0..pause]) - rms_dbfs(before[0..pause]), 0.0, 0.1)
+}
+
+test "whisper mode allows more gain than normal mode" {
+    let input = quiet_dictation(0.005, 0.0001)
+    let normal = speech_gain(input, normalized(input, false) ?? Vec.new())
+    let whisper = speech_gain(input, normalized(input, true) ?? Vec.new())
+    assert near(normal, 18.0, 0.5)
+    assert whisper > normal + 5.0
+}
+
+test "gain is capped so the noise floor stays low" {
+    // Speech only 12 dB above a fairly loud background: raising speech to the
+    // target would lift the background above the noise ceiling.
+    let input = quiet_dictation(0.008, 0.002)
+    let output = normalized(input, true) ?? Vec.new()
+    assert output.len() == input.len()
+    let levels = murmur.gain.sorted_signal(murmur.gain.frame_levels(input))
+    let floor = levels[std.f32.round((levels.len() - 1).to_f32() * 0.1).to_u64()]
+    assert floor + speech_gain(input, output) <= -50.0 + 0.1
+}
+
+test "the limiter keeps peaks below full scale" {
+    assert murmur.gain.limit(0.5) == 0.5
+    assert murmur.gain.limit(-0.85) == -0.85
+    assert murmur.gain.limit(4.0) <= 0.98 && murmur.gain.limit(4.0) > 0.97
+    assert murmur.gain.limit(-4.0) > -1.0
+    assert murmur.gain.limit(0.9) > 0.85 && murmur.gain.limit(0.9) < 0.9
+
+    let input = quiet_dictation(0.01, 0.0005)
+    input[RATE] = 0.2
+    let .Some(output) = normalized(input, true) else { assert false; return }
+    for sample in output { assert std.f32.abs(sample) < 1.0 }
+}
+
+const SPEECH: f32 = -22.0
+const ROOM: f32 = -60.0
+const MAX_LEN: u64 = 14_500 * RATE / 1_000
+
+/// So many milliseconds at a level.
+@derive(Copy)
+struct Segment { ms: u64, dbfs: f32 }
+
+fn at(ms: u64, dbfs: f32) -> Segment { Segment { ms, dbfs } }
+
+/// A 440 Hz tone whose level follows `segments`.
+fn clip(segments: [Segment]) -> Vec<f32> {
+    let samples: Vec<f32> = Vec.new()
+    for segment in segments {
+        let amplitude = 1.4142135 * std.f32.pow(10.0, segment.dbfs / 20.0)
+        for _ in 0..segment.ms * RATE / 1_000 {
+            let time = samples.len().to_f32() / RATE.to_f32()
+            samples.push(amplitude * std.f32.sin(2.0 * PI * 440.0 * time))
+        }
+    }
+    samples
+}
+
+/// Speech at syllable rhythm, loud then softer frames, with no pause.
+fn talk(mut segments: Vec<Segment>, ms: u64) {
+    for _ in 0..ms / 60 {
+        segments.push(at(40, SPEECH))
+        segments.push(at(20, SPEECH - 10.0))
+    }
+}
+
+fn talking(ms: u64) -> Vec<Segment> {
+    let segments: Vec<Segment> = Vec.new()
+    talk(mut segments, ms)
+    segments
+}
+
+fn assert_covers(pieces: [murmur.pauses.Span], len: u64, max_len: u64) {
+    let end: u64 = 0
+    for piece in pieces {
+        assert piece.start == end
+        assert piece.end > piece.start && piece.end - piece.start <= max_len
+        end = piece.end
+    }
+    assert end == len
+}
+
+/// Where the first cut of `segments` lands, in milliseconds.
+fn first_cut(segments: [Segment]) -> u64 {
+    let samples = clip(segments)
+    let pieces = murmur.pauses.split_at_pauses(samples, MAX_LEN)
+    assert_covers(pieces, samples.len(), MAX_LEN)
+    pieces[0].end * 1_000 / RATE
+}
+
+test "a clip under the limit is one piece" {
+    let samples = clip(talking(9_000))
+    let whole = murmur.pauses.Span { start: 0, end: samples.len() }
+    for max_len in [MAX_LEN, 9_000 * RATE / 1_000] {
+        let pieces = murmur.pauses.split_at_pauses(samples, max_len)
+        assert pieces.len() == 1 && pieces[0] == whole
+    }
+    assert murmur.pauses.split_at_pauses([], MAX_LEN).is_empty()
+}
+
+test "the cut lands inside the longest pause near the limit" {
+    let segments = talking(3_000)
+    // A long pause, but too early: it would leave a short first piece.
+    segments.push(at(1_000, ROOM))
+    talk(mut segments, 6_000)
+    segments.push(at(300, ROOM))
+    talk(mut segments, 1_680)
+    segments.push(at(600, ROOM))
+    talk(mut segments, 8_040)
+    let cut = first_cut(segments)
+    assert cut >= 12_000 && cut < 12_600
+}
+
+test "equal pauses cut at the latest" {
+    let segments = talking(9_000)
+    segments.push(at(400, ROOM))
+    talk(mut segments, 3_000)
+    segments.push(at(400, ROOM))
+    talk(mut segments, 6_000)
+    let cut = first_cut(segments)
+    assert cut >= 12_400 && cut < 12_800
+}
+
+test "without a pause the cut lands in the quietest moment" {
+    let segments = talking(11_040)
+    // A dip shorter than a pause, between two words.
+    segments.push(at(100, SPEECH - 30.0))
+    talk(mut segments, 9_000)
+    let cut = first_cut(segments)
+    assert cut >= 11_040 && cut < 11_140
+}
+
+@overflow(wrap)
+fn next(mut state: u32) -> u64 {
+    state = state * 1_664_525 + 1_013_904_223
+    (state >> 8).to_u64()
+}
+
+test "no piece is ever longer than the limit" {
+    let state: u32 = 11
+    for _ in 0..30 {
+        let max_len = (1_000 + next(mut state) % 20_000) * RATE / 1_000
+        let segments: Vec<Segment> = Vec.new()
+        for _ in 0..next(mut state) % 120 {
+            let ms = 20 * (1 + next(mut state) % 40)
+            segments.push(at(ms, -90.0 + (next(mut state) % 80).to_f32()))
+        }
+        let samples = clip(segments)
+        append(mut samples, constant(next(mut state) % 300, 0.0))
+        assert_covers(murmur.pauses.split_at_pauses(samples, max_len), samples.len(), max_len)
+    }
+}
+
+test "a limit under one frame still cuts at frames, past the end if it must" {
+    // One frame and a half, at most 100 samples a piece: the second cut lands
+    // half a frame after the last sample.
+    let pieces = murmur.pauses.split_at_pauses(constant(480, SPEECH), 100)
+    assert pieces.len() == 2
+    assert pieces[0] == murmur.pauses.Span { start: 0, end: 320 }
+    assert pieces[1] == murmur.pauses.Span { start: 320, end: 640 }
+}
+
+test "a steady tone is still cut within the limit" {
+    let _ = first_cut([at(40_000, SPEECH)])
+}
+
+test "silence, room noise and a click hold no speech" {
+    assert murmur.pauses.is_silent([])
+    assert murmur.pauses.is_silent(constant(3 * RATE, 0.0))
+    assert murmur.pauses.is_silent(clip([at(3_000, ROOM)]))
+    // A 100 ms click in a quiet room is not a dictation.
+    assert murmur.pauses.is_silent(clip([at(1_500, ROOM), at(100, SPEECH), at(1_400, ROOM)]))
+}
+
+test "short or continuous speech is not silent" {
+    assert !murmur.pauses.is_silent(clip([at(1_000, ROOM), at(400, SPEECH), at(1_000, ROOM)]))
+    assert !murmur.pauses.is_silent(clip(talking(5_000)))
+    assert !murmur.pauses.is_silent(clip([at(2_000, SPEECH)]))
+}
+
+/// The pieces of 13 s of talk, a pause, `last`, and room noise.
+fn pieces_ending(pause_ms: u64, last: Segment, room_ms: u64) -> Vec<murmur.pauses.Span> {
+    let segments = talking(13_000)
+    segments.push(at(pause_ms, ROOM))
+    segments.push(last)
+    segments.push(at(room_ms, ROOM))
+    murmur.pauses.speech_pieces(clip(segments), MAX_LEN)
+}
+
+test "a click in the closing pause does not make it speech" {
+    // 40 ms of a click or a breath, well over the speech threshold.
+    let pieces = pieces_ending(1_000, at(40, -30.0), 1_600)
+    assert pieces.len() == 1
+    assert pieces[0].end < MAX_LEN
+}
+
+test "a short word alone in its piece is kept" {
+    assert pieces_ending(1_000, at(400, SPEECH), 1_600).len() == 2
+    // A clipped "Oui." of 160 ms after the closing pause.
+    assert pieces_ending(1_000, at(160, SPEECH), 1_600).len() == 2
+    // An "OK" of 170 ms alone in a long silence.
+    assert pieces_ending(5_000, at(170, SPEECH), 5_000).len() == 2
+}
+
+test "each frame is speech by the level of the whole clip" {
+    let samples = clip([at(1_000, ROOM), at(2_000, SPEECH), at(1_000, ROOM)])
+    let frames = murmur.pauses.speech_frames(samples)
+    let second = RATE / FRAME
+    assert frames.len() == samples.len() / FRAME
+    for frame in 0..frames.len() {
+        let near_an_edge = (frame + 2 >= second && frame < second + 2) || (frame + 2 >= 3 * second && frame < 3 * second + 2)
+        if !near_an_edge { assert frames[frame] == (frame >= second && frame < 3 * second) }
+    }
+    assert murmur.pauses.speech_frames(clip([at(3_000, ROOM)])).is_empty()
+}

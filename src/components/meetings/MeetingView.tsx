@@ -294,6 +294,10 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
   const [renaming, setRenaming] = useState<{ focus: string | null } | null>(
     null,
   );
+  const renameSpeaker = useCallback(
+    (focus: string | null) => setRenaming({ focus }),
+    [],
+  );
   const requestRef = useRef(0);
   const models = useLocalModel();
   const draft = useLiveDraft(
@@ -489,7 +493,7 @@ export const MeetingView: React.FC<MeetingViewProps> = ({
         ) : (
           <TranscriptTab
             meeting={meeting}
-            onRenameSpeaker={(focus) => setRenaming({ focus })}
+            onRenameSpeaker={renameSpeaker}
             onRetry={hasAudio ? () => void retry() : undefined}
             draft={
               meeting.turns.length === 0 && draft?.entries.length ? (

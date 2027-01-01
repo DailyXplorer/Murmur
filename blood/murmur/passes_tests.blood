@@ -1,0 +1,405 @@
+/// The corpora of `audio_toolkit/text_passes/tests.rs`.
+namespace murmur.passes_tests
+
+fn before_en(text: str) -> str { murmur.passes.before_cleanup(text, .En) }
+fn before_fr(text: str) -> str { murmur.passes.before_cleanup(text, .Fr(.Standard)) }
+fn raw_en(text: str) -> str { murmur.passes.raw_only(text, .En) }
+fn raw_fr(text: str) -> str { murmur.passes.raw_only(text, .Fr(.Standard)) }
+
+pub fn check(pass: |str| -> str, corpus: [(str, str)]) {
+    for row in corpus { assert pass(row.0) == row.1 }
+}
+
+pub fn check_unchanged(pass: |str| -> str, corpus: [str]) {
+    for text in corpus { assert pass(text) == text }
+}
+
+test "fillers corpus en" {
+    check(before_en, [
+        ("Um, so I think we should go.", "So I think we should go."),
+        ("I think, um, we should go.", "I think, we should go."),
+        ("I um think so", "I think so"),
+        ("that's it um.", "that's it."),
+        ("that's it um", "that's it"),
+        ("Uh, what time is it?", "What time is it?"),
+        ("Hello. Um, how are you?", "Hello. How are you?"),
+        ("um... I guess so", "I guess so"),
+        ("Umm let me check", "Let me check"),
+        ("and uhh the report", "and the report"),
+        ("It's erm about ten", "It's about ten"),
+        ("Er, I meant Tuesday.", "I meant Tuesday."),
+        ("We can, uh, um, start now.", "We can, start now."),
+        ("so uh… what now", "so what now"),
+        ("Well uh I don't know uh maybe", "Well I don't know maybe"),
+        ("Erm, the build failed.", "The build failed."),
+        ("Um.", ""),
+        ("Hello. Um. How are you?", "Hello. How are you?"),
+    ])
+    check_unchanged(before_en, [
+        "Bring an umbrella tomorrow.",
+        "Uhura was on the bridge.",
+        "We went to the ER last night.",
+        "UM is a short code here.",
+        "The umpire called it.",
+        "Uh-oh, that went badly.",
+        "She bought a summer dress.",
+        "Hum the tune for me.",
+        "Euh is not an English word.",
+        "The error was in the user module.",
+        "Umami is the fifth taste.",
+        "Herbs and other spices.",
+        "Ernest arrived at noon.",
+        "He said erase the board.",
+        "This is UH, the airport code.",
+        "Plain text with no hesitation at all.",
+    ])
+}
+
+test "fillers corpus fr" {
+    check(before_fr, [
+        ("Euh, je pense qu'on peut y aller.", "Je pense qu'on peut y aller."),
+        ("Je pense, euh, qu'on peut y aller.", "Je pense, qu'on peut y aller."),
+        ("je euh pense", "je pense"),
+        ("c'est tout euh.", "c'est tout."),
+        ("c'est tout euh", "c'est tout"),
+        ("Heu, on se voit demain ?", "On se voit demain ?"),
+        ("Bonjour. Euh, ça va ?", "Bonjour. Ça va ?"),
+        ("euh... je sais pas", "je sais pas"),
+        ("Euhh attends", "Attends"),
+        ("Hum, pas sûr.", "Pas sûr."),
+        ("on a euh fini", "on a fini"),
+        ("alors euh, hum, voilà", "alors voilà"),
+        ("et heu le rapport", "et le rapport"),
+        ("donc euh… on verra", "donc on verra"),
+        ("Euh euh je reviens", "Je reviens"),
+        ("le budget hum est validé", "le budget est validé"),
+    ])
+    check_unchanged(before_fr, [
+        "Le corps humain est fascinant.",
+        "On part dans une heure.",
+        "Il est humble et heureux.",
+        "La humeur du jour est bonne.",
+        "Un dia de sol, um dia de chuva.",
+        "Er sagt, dass er kommt.",
+        "Les heures sup sont payées.",
+        "HUM est un sigle ici.",
+        "Le reuh n'existe pas.",
+        "Elle a fumé une cigarette.",
+        "Le humus est riche.",
+        "Ça sent l'humidité.",
+        "Il a eu de la chance.",
+        "Texte sans aucune hésitation.",
+        "Un huit et un neuf.",
+    ])
+}
+
+test "breaks corpus" {
+    check(before_en, [
+        ("first point new line second point", "first point\nSecond point"),
+        ("first point, new line, second point", "first point\nSecond point"),
+        ("Hello. New line. Thanks.", "Hello.\nThanks."),
+        ("Dear team new paragraph the results", "Dear team\n\nThe results"),
+        ("Hi all, new paragraph, we shipped.", "Hi all\n\nWe shipped."),
+        ("item one, new line, item two", "item one\nItem two"),
+        ("thanks new line", "thanks\n"),
+        ("Okay New Line next", "Okay\nNext"),
+        ("a, new line new line b", "a\n\nB"),
+        ("intro new paragraph body new line end", "intro\n\nBody\nEnd"),
+    ])
+    check(before_fr, [
+        ("premier point nouvelle ligne deuxième point", "premier point\nDeuxième point"),
+        ("Bonjour, nouveau paragraphe, voici le compte rendu.", "Bonjour\n\nVoici le compte rendu."),
+        ("merci à la ligne Bonne journée", "merci\nBonne journée"),
+        ("Il faut revenir à la ligne.", "Il faut revenir\n"),
+        ("le titre, à la ligne, le texte", "le titre\nLe texte"),
+        ("liste nouvelle ligne pain nouvelle ligne lait", "liste\nPain\nLait"),
+    ])
+    check_unchanged(before_en, [
+        "We launched a new line of products.",
+        "The new line manager starts Monday.",
+        "Our new paragraph style is cleaner.",
+        "This new line is faster.",
+        "Every new line needs a test.",
+        "Draw the new line here.",
+        "Their new line of work is odd.",
+        "A newline character ends it.",
+        "Line up the new hires.",
+        "The paragraph was new.",
+        "We launched a whole new line of products.",
+        "We launched a brand new line of shoes.",
+        "It is an entire new line of thinking.",
+        "Add a whole new paragraph of notes.",
+        "The brand new line of chairs sold out.",
+    ])
+    check_unchanged(before_fr, [
+        "Il faut aller à la ligne de départ.",
+        "Une nouvelle ligne de métro ouvre.",
+        "La nouvelle ligne est ouverte.",
+        "Un nouveau paragraphe de loi.",
+        "Cette nouvelle ligne de bus passe ici.",
+        "Il marche à la ligne droite près de la gare.",
+        "Le point à la ligne reste au texte brut.",
+        "Notre toute nouvelle ligne de produits est prête.",
+        "C'est une toute nouvelle ligne de vêtements.",
+        "Voici un véritable nouveau paragraphe de réflexion.",
+    ])
+}
+
+test "punctuation corpus" {
+    check(raw_en, [
+        ("hello comma how are you question mark", "hello, how are you?"),
+        ("we won exclamation mark", "we won!"),
+        ("we won exclamation point great", "we won! Great"),
+        ("that is all full stop thanks", "that is all. Thanks"),
+        ("red comma green comma blue", "red, green, blue"),
+        ("Is it done, question mark.", "Is it done?"),
+        ("ready? Question mark", "ready?"),
+        ("Hi team comma", "Hi team,"),
+        ("first, comma, second", "first, second"),
+        ("stop full stop", "stop."),
+        ("big comma small comma tiny", "big, small, tiny"),
+        ("did he leave really question mark", "did he leave really?"),
+        ("yes comma of course we will", "yes, of course we will"),
+        ("Hi John comma about the invoice", "Hi John, about the invoice"),
+        ("better comma than worse", "better, than worse"),
+    ])
+    check(raw_fr, [
+        ("bonjour virgule ça va point d'interrogation", "bonjour, ça va ?"),
+        ("c'est génial point d'exclamation", "c'est génial !"),
+        ("merci point à la ligne bonne journée", "merci.\nBonne journée"),
+        ("oui virgule non", "oui, non"),
+        ("tu viens point d’interrogation", "tu viens ?"),
+        ("Bravo point d'exclamation on a gagné", "Bravo ! On a gagné"),
+        ("pain virgule lait virgule œufs", "pain, lait, œufs"),
+        ("Bonjour Marie virgule de la part de l'équipe", "Bonjour Marie, de la part de l'équipe"),
+        ("Merci virgule sur ce point", "Merci, sur ce point"),
+    ])
+    check_unchanged(raw_en, [
+        "Comma is a word I avoid.",
+        "Put a comma after the name.",
+        "The comma was misplaced.",
+        "It ends with a question mark.",
+        "That question mark is odd.",
+        "We came to a full stop.",
+        "Add an exclamation mark here.",
+        "Every exclamation point counts.",
+        "It was a trial period.",
+        "Make your point clearly.",
+        "The colon is a punctuation mark.",
+        "Mark asked a question.",
+        "A full stop ends the line.",
+        "This comma splice is wrong.",
+        "My question mark key is broken.",
+        "There is no comma here.",
+        "She drew a big question mark over the launch.",
+        "A question mark about the budget stayed on the board.",
+        "We saw a whole question mark of doubt.",
+        "That is a brand exclamation mark of joy.",
+    ])
+    check_unchanged(raw_fr, [
+        "Le prix est de trois virgule cinq euros.",
+        "Il reste 2 virgule 5 litres.",
+        "Mets une virgule ici.",
+        "La virgule est mal placée.",
+        "Il marque un point d'honneur.",
+        "On fait le point demain.",
+        "Ajoute deux points à la liste.",
+        "Cette virgule est inutile.",
+        "Il a mis un point d'interrogation à la fin.",
+        "Le point d'exclamation est de trop.",
+        "Virgule est un mot.",
+        "Un point à la ligne suffit.",
+        "Zéro virgule huit pour cent.",
+        "Chaque virgule compte.",
+        "Elle a ajouté des virgules.",
+        "Un point d'interrogation sur le budget reste ouvert.",
+        "Un véritable point d'exclamation de joie.",
+    ])
+}
+
+test "symbols corpus" {
+    check(before_en, [
+        ("john at sign example", "john@example"),
+        ("write to john at sign example now", "write to john@example now"),
+        ("at sign alice", "@alice"),
+        ("Thanks, at sign alice for this", "Thanks, @alice for this"),
+        ("use hashtag release today", "use #release today"),
+        ("Hashtag launch", "#launch"),
+        ("tag it hash sign 42", "tag it #42"),
+        ("my underscore variable", "my_variable"),
+        ("max underscore retry underscore count", "max_retry_count"),
+        ("I underscore the importance of tests", "I underscore the importance of tests"),
+        ("i underscore index", "i_index"),
+        ("it underscore value", "it_value"),
+        ("we underscore several risks", "we underscore several risks"),
+        ("to underscore key lessons", "to underscore key lessons"),
+        ("i underscore the point", "i underscore the point"),
+        ("will underscore power", "will_power"),
+        ("he forward slash she", "he/she"),
+        ("may forward slash june", "may/june"),
+        ("docs forward slash guide", "docs/guide"),
+        ("and forward slash or", "and/or"),
+        ("24 forward slash 7", "24/7"),
+        ("forward slash etc", "/etc"),
+        ("windows backslash system", "windows\\system"),
+        ("windows back slash system", "windows\\system"),
+        ("well hyphen known", "well-known"),
+    ])
+    check(before_fr, [
+        ("jean arobase exemple", "jean@exemple"),
+        ("arobase marie", "@marie"),
+        ("écris à jean arobase exemple maintenant", "écris à jean@exemple maintenant"),
+        ("Merci, arobase paul pour ça", "Merci, @paul pour ça"),
+        ("utilise hashtag lancement", "utilise #lancement"),
+        ("signe dièse lancement", "#lancement"),
+        ("ajoute dièse projet", "ajoute #projet"),
+        ("mot-dièse projet", "#projet"),
+        ("ma tiret bas variable", "ma_variable"),
+        ("nom tiret du huit complet", "nom_complet"),
+        ("nom tiret du 8 complet", "nom_complet"),
+        ("nom underscore complet", "nom_complet"),
+        ("docs slash guide", "docs/guide"),
+        ("docs barre oblique guide", "docs/guide"),
+        ("dossier antislash système", "dossier\\système"),
+        ("dossier anti-slash système", "dossier\\système"),
+        ("dossier barre oblique inversée système", "dossier\\système"),
+        ("dossier backslash système", "dossier\\système"),
+        ("porte trait d'union monnaie", "porte-monnaie"),
+    ])
+    check_unchanged(before_en, [
+        "Add a hashtag to the post.",
+        "The hashtag trend ended.",
+        "My hashtag went viral.",
+        "Press the underscore key.",
+        "The underscore character is hidden.",
+        "Press underscore key twice.",
+        "An at sign is shown here.",
+        "We underscore the risk.",
+        "They want to underscore this point.",
+        "The at sign symbol is small.",
+        "They slash prices every year.",
+        "Add a dash of salt.",
+        "Eat hash browns today.",
+        "The hash function is slow.",
+        "Use a forward slash of sorts.",
+        "He hit the hashtag.",
+        "Say at sign.",
+        "hashtag",
+        "Hashtags are everywhere.",
+        "The underscores are gone.",
+        "Meet at the sign over there.",
+        "A hyphen is shorter than a dash.",
+        "A hashtag of the day.",
+        "Hashtag, release",
+        "Is it a backslash or a slash?",
+    ])
+    check_unchanged(before_fr, [
+        "Ajoute un hashtag au message.",
+        "Le hashtag a explosé.",
+        "Il joue un do dièse.",
+        "La sonate en ré dièse majeur.",
+        "Un fa dièse suffit.",
+        "Appuie sur la touche slash.",
+        "Le slash est petit.",
+        "Une barre oblique sépare les deux.",
+        "La barre oblique est penchée.",
+        "Un trait d'union relie les deux mots.",
+        "Cette arobase est grande.",
+        "Un tiret bas ne se voit pas.",
+        "Le caractère arobase est rare.",
+        "Le symbole arobase est connu.",
+        "Il a mis un arobase.",
+        "arobase",
+        "Un tiret sépare les deux.",
+        "Écris dièse de la liste.",
+    ])
+}
+
+test "quotes corpus" {
+    check(before_en, [
+        ("He said open quote hello world close quote and left", "He said “hello world” and left"),
+        ("He said open quote hello world close quote.", "He said “hello world”."),
+        ("He said, open quote, hello world, close quote, and left.", "He said, “hello world,” and left."),
+        ("She called it quote the best thing ever unquote yesterday", "She called it “the best thing ever” yesterday"),
+        ("They call it begin quote cloud end quote now", "They call it “cloud” now"),
+        ("open quotes yes close quotes", "“yes”"),
+        ("He said open quote I am done. Close quote and left", "He said “I am done.” and left"),
+        ("He said open quote hello close quote, and left.", "He said “hello”, and left."),
+        ("open quote hello close quote open quote there close quote", "“hello” “there”"),
+    ])
+    check(before_fr, [
+        ("Il a dit ouvrez les guillemets bonjour à tous fermez les guillemets et il est parti", "Il a dit « bonjour à tous » et il est parti"),
+        ("Il a dit ouvre les guillemets bonjour ferme les guillemets.", "Il a dit « bonjour »."),
+        ("Il a dit, ouvrir les guillemets, bonjour, fermer les guillemets, puis il est parti.", "Il a dit, « bonjour » puis il est parti."),
+    ])
+    check_unchanged(before_en, [
+        "Please get a quote for the repairs.",
+        "I will quote you a fair price.",
+        "He ended with a quote from the book.",
+        "It was the quote unquote expert again.",
+        "Quote me a price today.",
+        "Close quote requests are rare.",
+        "The close quote key sits here.",
+        "At the end quote the figure.",
+        "The unquote word is rare.",
+        "Use the open quote character.",
+        "He asked to end quote",
+        "Open quote character is shown.",
+        "He said open quote hello there",
+        "Say quote hello there the unquote",
+        "Close quote key sits here.",
+        "He said open quote hi close quote key twice",
+        "Say open quote hello\nclose quote then go",
+        "Open quote",
+    ])
+    check_unchanged(before_fr, [
+        "Fermez les guillemets.",
+        "Les guillemets sont mal placés.",
+        "Il faut des guillemets ici.",
+        "Fermez les guillemets pour finir.",
+        "Ouvrez les guillemets",
+        "Il a dit ouvrez les guillemets bonjour",
+    ])
+}
+
+test "symbols and punctuation compose" {
+    assert raw_en(before_en("mail john at sign example comma then hashtag release")) == "mail john@example, then #release"
+    assert raw_fr(before_fr("écris jean arobase exemple virgule puis hashtag lancement")) == "écris jean@exemple, puis #lancement"
+}
+
+fn check_detect(setting: str, text: str, expected: Option<murmur.passes.Language>) {
+    assert murmur.passes.detect(setting, text) == expected
+}
+
+test "detect uses the setting first" {
+    let french = "je pense que la réunion est demain et que les notes sont prêtes"
+    let english = "the cat and the dog"
+    check_detect("en", french, .Some(.En))
+    check_detect("en-US", french, .Some(.En))
+    check_detect("fr", english, .Some(.Fr(.Standard)))
+    check_detect("fr-FR", english, .Some(.Fr(.Standard)))
+    check_detect("fr-BE", english, .Some(.Fr(.Standard)))
+    check_detect("fr-CA", english, .Some(.Fr(.Canada)))
+    check_detect("fr_ca", english, .Some(.Fr(.Canada)))
+    check_detect("fr-Latn-CA", english, .Some(.Fr(.Canada)))
+    check_detect("fr-CH", english, .Some(.Fr(.Switzerland)))
+    check_detect("fr_CH", english, .Some(.Fr(.Switzerland)))
+    check_detect("fr-FR-u-ca-gregory", english, .Some(.Fr(.Standard)))
+    check_detect("de", french, .None)
+    check_detect("zh-Hans", french, .None)
+}
+
+test "detect votes on stopwords in auto" {
+    check_detect("auto", "I think that the meeting is at three and you know it", .Some(.En))
+    check_detect("auto", "Je pense que la réunion est demain, c'est pas sûr", .Some(.Fr(.Standard)))
+    // Fewer than 3 hits.
+    check_detect("auto", "the end", .None)
+    // Not twice the other side.
+    check_detect("auto", "the cat and the chat est la", .None)
+}
+
+test "detect gives nothing for portuguese, german and spanish" {
+    check_detect("auto", "Um dia eu vou para o Brasil com a minha família e os meus amigos", .None)
+    check_detect("auto", "Er sagt, dass er morgen mit dem Zug nach Berlin kommt und bleibt", .None)
+    check_detect("auto", "Hoy es un día de sol y vamos a la playa con los niños", .None)
+}

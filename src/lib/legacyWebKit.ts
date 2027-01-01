@@ -9,7 +9,7 @@
  * changes.
  */
 
-/** The file `legacyWebKitCss` in vite.config.ts writes beside the main one. */
+/** The file `webKitCss` in vite.config.ts writes beside the main one. */
 const LEGACY_STYLESHEET = "legacy-webkit.css";
 
 /** Whether this WebKit lacks what the main stylesheet is built for. */

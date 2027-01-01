@@ -45,7 +45,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       isDisabled={disabled}
       data-control={resolvedSize === "control" ? "icon" : undefined}
       data-active={active ? "true" : undefined}
-      className={`${active ? "murmur-icon-active" : ""} ${className}`}
+      className={`${resolvedSize === "compact" ? "murmur-icon-toolbar" : ""} ${active ? "murmur-icon-active" : ""} ${className}`}
     />
   );
 };

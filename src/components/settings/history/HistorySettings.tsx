@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -15,6 +15,8 @@ import {
   type HistoryUpdatePayload,
 } from "@/bindings";
 import { formatDateTime } from "@/utils/dateFormat";
+import { useNearViewport } from "../../../hooks/useNearViewport";
+import { useProgressiveCount } from "../../../hooks/useProgressiveCount";
 import { useSearch } from "../../../hooks/useSearch";
 import { Highlighted, SearchField } from "../../shared";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
@@ -31,6 +33,12 @@ import { HistoryVersions } from "./HistoryVersions";
 import { RetranscribeMenu } from "./RetranscribeMenu";
 
 const PAGE_SIZE = 30;
+/** The rows a tall window can show at once, drawn whole from the first frame. */
+const FIRST_SCREEN = 8;
+/** The rows that keep their controls, drawn a few at a time once the page is
+ * open. Those of a longer list have them near the screen only. */
+const KEPT_CONTROLS = 60;
+const CONTROLS_STEP = 4;
 
 interface PendingHistoryEntry {
   entry: HistoryEntry;
@@ -119,8 +127,39 @@ const withEntry = (hits: HistoryHit[], entry: HistoryEntry): HistoryHit[] =>
         },
   );
 
-const withoutEntry = (hits: HistoryHit[], id: number) =>
-  hits.filter((hit) => hit.entry.id !== id);
+/** The same list when it does not hold `id`, so nothing renders again:
+ * lowering the history limit deletes hundreds of rows, each with its event,
+ * and few of them are loaded. */
+const withoutEntry = (entries: HistoryEntry[], id: number) =>
+  entries.some((entry) => entry.id === id)
+    ? entries.filter((entry) => entry.id !== id)
+    : entries;
+
+const withoutHit = (hits: HistoryHit[], id: number) =>
+  hits.some((hit) => hit.entry.id === id)
+    ? hits.filter((hit) => hit.entry.id !== id)
+    : hits;
+
+const copyToClipboard = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    console.error("Failed to copy to clipboard:", error);
+  }
+};
+
+const getAudioUrl = async (id: number): Promise<string | null> => {
+  try {
+    const result = await commands.getAudioFilePath(id);
+    if (result.status === "ok") {
+      return convertFileSrc(result.data, "asset");
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to get audio file path:", error);
+    return null;
+  }
+};
 
 const stopHistoryUpdateListener = async (stopListening: () => void) => {
   try {
@@ -271,10 +310,8 @@ export const HistorySettings: React.FC = () => {
           if (activeHistoryRequestRevisionRef.current !== null) {
             deletedDuringRequestIdsRef.current.add(payload.id);
           }
-          setEntries((prev) =>
-            prev.filter((existingEntry) => existingEntry.id !== payload.id),
-          );
-          updateHits((hits) => withoutEntry(hits, payload.id));
+          setEntries((prev) => withoutEntry(prev, payload.id));
+          updateHits((hits) => withoutHit(hits, payload.id));
         } else if (payload.action === "cleared") {
           // Every row that was not starred is gone, and so is whatever a
           // request still in flight may bring from before the clear. The
@@ -320,93 +357,86 @@ export const HistorySettings: React.FC = () => {
     };
   }, [updateHits]);
 
-  const flipSaved = (id: number) => {
-    setEntries((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, saved: !e.saved } : e)),
-    );
-    updateHits((hits) =>
-      hits.map((hit) =>
-        hit.entry.id === id
-          ? { ...hit, entry: { ...hit.entry, saved: !hit.entry.saved } }
-          : hit,
-      ),
-    );
-  };
+  // The actions of a row keep their identity, so a letter typed in the search
+  // or a new dictation renders the rows it changes, not all of them.
+  const flipSaved = useCallback(
+    (id: number) => {
+      setEntries((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, saved: !e.saved } : e)),
+      );
+      updateHits((hits) =>
+        hits.map((hit) =>
+          hit.entry.id === id
+            ? { ...hit, entry: { ...hit.entry, saved: !hit.entry.saved } }
+            : hit,
+        ),
+      );
+    },
+    [updateHits],
+  );
 
-  const toggleSaved = async (id: number) => {
-    flipSaved(id);
-    try {
-      const result = await commands.toggleHistoryEntrySaved(id);
-      if (result.status !== "ok") {
+  const toggleSaved = useCallback(
+    async (id: number) => {
+      flipSaved(id);
+      try {
+        const result = await commands.toggleHistoryEntrySaved(id);
+        if (result.status !== "ok") {
+          flipSaved(id);
+        }
+      } catch (error) {
+        console.error("Failed to toggle saved status:", error);
         flipSaved(id);
       }
-    } catch (error) {
-      console.error("Failed to toggle saved status:", error);
-      flipSaved(id);
-    }
-  };
+    },
+    [flipSaved],
+  );
 
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch (error) {
-      console.error("Failed to copy to clipboard:", error);
-    }
-  };
-
-  const getAudioUrl = useCallback(async (id: number) => {
-    try {
-      const result = await commands.getAudioFilePath(id);
-      if (result.status === "ok") {
-        return convertFileSrc(result.data, "asset");
+  const deleteAudioEntry = useCallback(
+    async (id: number) => {
+      setEntries((prev) => withoutEntry(prev, id));
+      updateHits((hits) => withoutHit(hits, id));
+      try {
+        const result = await commands.deleteHistoryEntry(id);
+        if (result.status !== "ok") {
+          throw new Error(String(result.error));
+        }
+      } catch (error) {
+        // The entry comes back, in the list and in a search still open.
+        void loadPage();
+        searchAgain();
+        throw error;
       }
-      return null;
-    } catch (error) {
-      console.error("Failed to get audio file path:", error);
-      return null;
-    }
-  }, []);
+    },
+    [loadPage, searchAgain, updateHits],
+  );
 
-  const deleteAudioEntry = async (id: number) => {
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-    updateHits((hits) => withoutEntry(hits, id));
-    try {
-      const result = await commands.deleteHistoryEntry(id);
+  const retryHistoryEntry = useCallback(
+    async (id: number, language: string | null): Promise<HistoryEntry> => {
+      const result = await commands.retryHistoryEntryTranscription(
+        id,
+        language,
+      );
       if (result.status !== "ok") {
         throw new Error(String(result.error));
       }
-    } catch (error) {
-      // The entry comes back, in the list and in a search still open.
-      void loadPage();
-      searchAgain();
-      throw error;
-    }
-  };
+      setEntries((prev) => updateHistoryEntry(prev, result.data));
+      updateHits((hits) => withEntry(hits, result.data));
+      return result.data;
+    },
+    [updateHits],
+  );
 
-  const retryHistoryEntry = async (
-    id: number,
-    language: string | null,
-  ): Promise<HistoryEntry> => {
-    const result = await commands.retryHistoryEntryTranscription(id, language);
-    if (result.status !== "ok") {
-      throw new Error(String(result.error));
-    }
-    setEntries((prev) => updateHistoryEntry(prev, result.data));
-    updateHits((hits) => withEntry(hits, result.data));
-    return result.data;
-  };
-
-  const restoreHistoryVersion = async (
-    id: number,
-    versionId: number,
-  ): Promise<void> => {
-    const result = await commands.restoreHistoryVersion(id, versionId);
-    if (result.status !== "ok") {
-      throw new Error(String(result.error));
-    }
-    setEntries((prev) => updateHistoryEntry(prev, result.data));
-    updateHits((hits) => withEntry(hits, result.data));
-  };
+  const restoreHistoryVersion = useCallback(
+    async (id: number, versionId: number): Promise<void> => {
+      const result = await commands.restoreHistoryVersion(id, versionId);
+      if (result.status !== "ok") {
+        throw new Error(String(result.error));
+      }
+      setEntries((prev) => updateHistoryEntry(prev, result.data));
+      updateHits((hits) => withEntry(hits, result.data));
+    },
+    [updateHits],
+  );
 
   const openRecordingsFolder = async () => {
     try {
@@ -419,20 +449,23 @@ export const HistorySettings: React.FC = () => {
     }
   };
 
+  const listed = "hits" in search ? search.hits : entries;
+  const keptControls = useProgressiveCount(
+    Math.min(listed.length, KEPT_CONTROLS),
+    { whole: false, first: FIRST_SCREEN, step: CONTROLS_STEP },
+  );
   const rows = (
     shown: { entry: HistoryEntry; ranges?: [number, number][] }[],
   ) => (
     <AudioPlayerGroup>
       <div className="divide-y divide-[var(--settings-divider)]">
-        {shown.map(({ entry, ranges }) => (
+        {shown.map(({ entry, ranges }, index) => (
           <HistoryEntryComponent
             key={entry.id}
             entry={entry}
+            keepsControls={index < keptControls}
             highlight={ranges}
-            onToggleSaved={() => toggleSaved(entry.id)}
-            onCopyText={() => copyToClipboard(entry.transcription_text)}
-            copyText={copyToClipboard}
-            getAudioUrl={getAudioUrl}
+            toggleSaved={toggleSaved}
             deleteAudio={deleteAudioEntry}
             retryTranscription={retryHistoryEntry}
             restoreVersion={restoreHistoryVersion}
@@ -536,10 +569,9 @@ interface HistoryEntryProps {
   entry: HistoryEntry;
   /** Search matches to mark in the transcription. */
   highlight?: [number, number][];
-  onToggleSaved: () => void;
-  onCopyText: () => void;
-  copyText: (text: string) => Promise<void>;
-  getAudioUrl: (id: number) => Promise<string | null>;
+  /** Draws the buttons and the player wherever the row is. */
+  keepsControls: boolean;
+  toggleSaved: (id: number) => Promise<void>;
   deleteAudio: (id: number) => Promise<void>;
   /** `language` is for this run only: "auto", a code, or null for the setting. */
   retryTranscription: (
@@ -553,18 +585,31 @@ interface HistoryEntryProps {
 const RECORDING_UNAVAILABLE_ERROR = "Recording unavailable";
 const NO_SPEECH_ERROR = "Recording contains no speech";
 
-const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
+/** Its props change only with the entry, so a row is not rendered for what
+ * happens around it. */
+const HistoryEntryComponent = memo<HistoryEntryProps>(function HistoryRow({
   entry,
   highlight,
-  onToggleSaved,
-  onCopyText,
-  copyText,
-  getAudioUrl,
+  keepsControls,
+  toggleSaved,
   deleteAudio,
   retryTranscription,
   restoreVersion,
-}) => {
+}) {
   const { t, i18n } = useTranslation();
+  // The buttons and the player are most of a row's elements, and hundreds of
+  // them made the page slow to open and to scroll: far down a long list, a row
+  // keeps their place and draws them when it comes near the screen. A row the
+  // user clicked in keeps them: a menu may be open or a recording playing.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const usedRef = useRef(false);
+  const mayLeave = useCallback(
+    () =>
+      !usedRef.current &&
+      rowRef.current?.contains(document.activeElement) !== true,
+    [],
+  );
+  const showControls = useNearViewport(rowRef, keepsControls, mayLeave);
   const [showCopied, setShowCopied] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -574,17 +619,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const original = entry.cleanup === "cleaned" ? entry.raw_text : null;
   const hasRecording = entry.file_name.length > 0;
 
-  const handleLoadAudio = useCallback(
-    () => getAudioUrl(entry.id),
-    [getAudioUrl, entry.id],
-  );
+  const handleLoadAudio = useCallback(() => getAudioUrl(entry.id), [entry.id]);
 
   const handleCopyText = () => {
     if (!hasTranscription) {
       return;
     }
 
-    onCopyText();
+    void copyToClipboard(entry.transcription_text);
     setShowCopied(true);
     setTimeout(() => setShowCopied(false), 2000);
   };
@@ -610,7 +652,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       toast.success(t("settings.history.retrySuccess"), {
         action: {
           label: t("settings.history.copy"),
-          onClick: () => void copyText(updated.transcription_text),
+          onClick: () => void copyToClipboard(updated.transcription_text),
         },
       });
     } catch (error) {
@@ -647,8 +689,16 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   );
 
   return (
-    <div className="flex flex-col gap-3 py-3.5">
-      <div className="flex justify-between items-center">
+    <div
+      ref={rowRef}
+      className="flex flex-col gap-3 py-3.5"
+      onClickCapture={() => {
+        usedRef.current = true;
+      }}
+    >
+      {/* As tall as the buttons and the player, so that a row keeps its height
+          when they come and go. */}
+      <div className="flex min-h-[28px] justify-between items-center">
         <p className="min-w-0 truncate text-xs font-medium text-mid-gray">
           {formattedDate}
           {hasTranscription && (
@@ -657,61 +707,63 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             </span>
           )}
         </p>
-        <IconToolbar>
-          <IconButton
-            onClick={handleCopyText}
-            disabled={!hasTranscription || retrying}
-            label={t("settings.history.copyToClipboard")}
-          >
-            {showCopied ? (
-              <CheckIcon size={15} aria-hidden="true" />
-            ) : (
-              <CopyIcon size={15} aria-hidden="true" />
-            )}
-          </IconButton>
-          <IconButton
-            onClick={onToggleSaved}
-            disabled={retrying}
-            active={entry.saved}
-            label={
-              entry.saved
-                ? t("settings.history.unsave")
-                : t("settings.history.save")
-            }
-          >
-            <StarIcon
-              size={15}
-              weight={entry.saved ? "fill" : "light"}
-              aria-hidden="true"
-            />
-          </IconButton>
-          <IconButton
-            onClick={() => void handleRetranscribe()}
-            disabled={retrying || !hasRecording}
-            label={t("settings.history.retranscribe")}
-          >
-            <ArrowCounterClockwiseIcon
-              size={15}
-              aria-hidden="true"
-              style={
-                retrying
-                  ? { animation: "spin 1s linear infinite reverse" }
-                  : undefined
+        {showControls && (
+          <IconToolbar>
+            <IconButton
+              onClick={handleCopyText}
+              disabled={!hasTranscription || retrying}
+              label={t("settings.history.copyToClipboard")}
+            >
+              {showCopied ? (
+                <CheckIcon size={15} aria-hidden="true" />
+              ) : (
+                <CopyIcon size={15} aria-hidden="true" />
+              )}
+            </IconButton>
+            <IconButton
+              onClick={() => void toggleSaved(entry.id)}
+              disabled={retrying}
+              active={entry.saved}
+              label={
+                entry.saved
+                  ? t("settings.history.unsave")
+                  : t("settings.history.save")
               }
+            >
+              <StarIcon
+                size={15}
+                weight={entry.saved ? "fill" : "light"}
+                aria-hidden="true"
+              />
+            </IconButton>
+            <IconButton
+              onClick={() => void handleRetranscribe()}
+              disabled={retrying || !hasRecording}
+              label={t("settings.history.retranscribe")}
+            >
+              <ArrowCounterClockwiseIcon
+                size={15}
+                aria-hidden="true"
+                style={
+                  retrying
+                    ? { animation: "spin 1s linear infinite reverse" }
+                    : undefined
+                }
+              />
+            </IconButton>
+            <RetranscribeMenu
+              disabled={retrying || !hasRecording}
+              onPick={(language) => void handleRetranscribe(language)}
             />
-          </IconButton>
-          <RetranscribeMenu
-            disabled={retrying || !hasRecording}
-            onPick={(language) => void handleRetranscribe(language)}
-          />
-          <IconButton
-            onClick={handleDeleteEntry}
-            disabled={retrying}
-            label={t("settings.history.delete")}
-          >
-            <TrashIcon size={15} aria-hidden="true" />
-          </IconButton>
-        </IconToolbar>
+            <IconButton
+              onClick={handleDeleteEntry}
+              disabled={retrying}
+              label={t("settings.history.delete")}
+            >
+              <TrashIcon size={15} aria-hidden="true" />
+            </IconButton>
+          </IconToolbar>
+        )}
       </div>
 
       <p
@@ -801,12 +853,16 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           count={entry.version_count}
           currentText={entry.transcription_text}
           disabled={restoring}
-          copyText={copyText}
+          copyText={copyToClipboard}
           restore={(versionId) => handleRestore(versionId)}
         />
       )}
 
-      <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      <div className="min-h-[28px]">
+        {showControls && (
+          <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+        )}
+      </div>
     </div>
   );
-};
+});

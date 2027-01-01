@@ -6,26 +6,22 @@ export interface ReleaseNote {
   markdown: string;
 }
 
-interface ReleaseNoteRecord {
-  version: string;
-  markdown: string;
-}
-
 interface FindReleaseNoteOptions {
   currentVersion: string;
   lastSeenVersion: string;
 }
 
-const releaseNoteModules = import.meta.glob<string>(
+// Each note is a file of its own, read when it is shown: the window opens
+// without the text of every release so far.
+const releaseNoteLoaders = import.meta.glob<string>(
   "../../content/release-notes/*.md",
   {
-    eager: true,
     import: "default",
     query: "?raw",
   },
 );
 
-const releaseNotesByVersion = new Map<string, ReleaseNoteRecord>();
+const loadersByVersion = new Map<string, () => Promise<string>>();
 
 const parseVersion = (version: string): [number, number, number] | null => {
   const normalized = version.trim().replace(/^v/i, "");
@@ -35,7 +31,7 @@ const parseVersion = (version: string): [number, number, number] | null => {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 };
 
-for (const [path, markdown] of Object.entries(releaseNoteModules)) {
+for (const [path, load] of Object.entries(releaseNoteLoaders)) {
   const match = path.match(/release-notes\/([^/]+)\.md$/);
   if (!match) continue;
 
@@ -43,11 +39,21 @@ for (const [path, markdown] of Object.entries(releaseNoteModules)) {
 
   if (!parseVersion(version)) continue;
 
-  releaseNotesByVersion.set(version, {
+  loadersByVersion.set(version, load);
+}
+
+const loadReleaseNote = async (
+  version: string | undefined,
+): Promise<ReleaseNote | null> => {
+  const load =
+    version === undefined ? undefined : loadersByVersion.get(version);
+  if (version === undefined || !load) return null;
+  const markdown = await load();
+  return {
     version,
     markdown: isWindows ? withoutWindowsSection(markdown) : markdown,
-  });
-}
+  };
+};
 
 const compareVersions = (a: string, b: string) => {
   const parsedA = parseVersion(a);
@@ -64,33 +70,26 @@ const compareVersions = (a: string, b: string) => {
   return 0;
 };
 
-export const findReleaseNoteToShow = ({
+/** Versions with a note, newest first. */
+const newestFirst = () =>
+  Array.from(loadersByVersion.keys()).sort((a, b) => compareVersions(b, a));
+
+export const findReleaseNoteToShow = async ({
   currentVersion,
   lastSeenVersion,
-}: FindReleaseNoteOptions): ReleaseNote | null => {
+}: FindReleaseNoteOptions): Promise<ReleaseNote | null> => {
   if (!parseVersion(currentVersion)) return null;
 
   const hasValidLastSeenVersion = parseVersion(lastSeenVersion) !== null;
-  const candidate = Array.from(releaseNotesByVersion.values())
-    .filter((note) => compareVersions(note.version, currentVersion) <= 0)
-    .filter(
-      (note) =>
-        !hasValidLastSeenVersion ||
-        compareVersions(note.version, lastSeenVersion) > 0,
-    )
-    .sort((a, b) => compareVersions(b.version, a.version))[0];
-
-  if (!candidate) return null;
-
-  return candidate;
+  return loadReleaseNote(
+    newestFirst().find(
+      (version) =>
+        compareVersions(version, currentVersion) <= 0 &&
+        (!hasValidLastSeenVersion ||
+          compareVersions(version, lastSeenVersion) > 0),
+    ),
+  );
 };
 
-export const findLatestReleaseNote = (): ReleaseNote | null => {
-  const candidate = Array.from(releaseNotesByVersion.values()).sort((a, b) =>
-    compareVersions(b.version, a.version),
-  )[0];
-
-  if (!candidate) return null;
-
-  return candidate;
-};
+export const findLatestReleaseNote = (): Promise<ReleaseNote | null> =>
+  loadReleaseNote(newestFirst()[0]);

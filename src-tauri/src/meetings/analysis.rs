@@ -11,11 +11,14 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::oneshot;
 
+use super::dead_air::Heard;
 use super::helper::{self, AnalysisSupport, Ended};
 use super::merge::Track;
 use super::models::Models;
-use super::protocol::{timed_words, ErrorCode, Message, Turn, Word};
+use super::paths;
+use super::protocol::{timed_words, ErrorCode, Message, Phase, Turn, Word};
 use super::store::SpeakerAnalysis;
 use crate::local_models::manifest::Asr;
 use crate::ProcessingOperation;
@@ -238,8 +241,22 @@ fn runs_again(
         && !cancelled
 }
 
+/// The track whose voices will be told apart, once the words heard so far
+/// settle it: enough of them on system audio, or a single track. The final
+/// word stays `diarized_track`'s, on the words of every track.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+fn settled_track(words: &BTreeMap<Track, Vec<Word>>, request: &AnalysisRequest) -> Option<Track> {
+    if request.tracks.len() == 1 {
+        return Some(request.by_levels);
+    }
+    let system = words.get(&Track::System)?;
+    (timed_words(system).len() >= REMOTE_WORDS).then_some(Track::System)
+}
+
 /// The words first: what was said on each track picks the one whose voices
-/// are told apart.
+/// are told apart. System audio is heard first and mostly settles it, so its
+/// voices are told apart while the microphone's words are still being
+/// recognised: neither keeps every core busy alone.
 #[cfg_attr(target_os = "windows", allow(dead_code))]
 async fn analyze_and_diarize(
     program: &Path,
@@ -248,51 +265,151 @@ async fn analyze_and_diarize(
     request: &AnalysisRequest,
     operation: &ProcessingOperation,
 ) -> (Analysis, Option<Ended>) {
-    let mut analysis = Analysis::default();
-    let mut ended = run_helper(
-        program,
-        "analyze",
-        models,
-        asr,
-        &request.tracks,
-        operation,
-        &mut analysis,
-    )
-    .await;
-    if ended == Some(Ended::Done) && !analysis.models_missing {
-        let diarize = diarized_track(&analysis.words, request.by_levels);
-        analysis.diarized = Some(diarize);
-        let track: Vec<(Track, PathBuf)> = request
+    let heard: Vec<(Track, Heard)> = crate::runtime::blocking(|| {
+        request
             .tracks
             .iter()
-            .filter(|(track, _)| *track == diarize)
-            .cloned()
+            .map(|(track, path)| {
+                let copy = path.with_file_name(match track {
+                    Track::Mic => paths::MIC_HEARD,
+                    Track::System => paths::SYSTEM_HEARD,
+                });
+                (*track, Heard::of(path, copy))
+            })
+            .collect()
+    });
+    let (settle, settled) = oneshot::channel();
+    let analyzing = async {
+        let mut analysis = Analysis::default();
+        let mut early = None;
+        let mut settle = Some(settle);
+        let tracks: Vec<(Track, &Path)> = heard
+            .iter()
+            .map(|(track, heard)| (*track, heard.path()))
             .collect();
-        ended = run_helper(
+        let ended = run_helper(
             program,
-            "diarize",
+            "analyze",
             models,
             asr,
-            &track,
+            &tracks,
             operation,
-            &mut analysis,
+            |mut message| {
+                if let Message::Words { track, words } = &mut message {
+                    if let Some((_, heard)) = heard.iter().find(|(heard, _)| heard == track) {
+                        heard.put_back(words);
+                    }
+                }
+                // The models are loaded: a helper that misses them has no
+                // voices to look for either.
+                let listening = matches!(
+                    message,
+                    Message::Words { .. }
+                        | Message::Progress {
+                            phase: Phase::Asr,
+                            ..
+                        }
+                );
+                analysis.absorb(message);
+                if let Some(track) = settled_track(&analysis.words, request).filter(|_| listening) {
+                    if let Some(settle) = settle.take() {
+                        early = settle.send(track).is_ok().then_some(track);
+                    }
+                }
+            },
         )
         .await;
+        (analysis, ended, early)
+    };
+    let tell_apart = |track| tell_apart(program, models, asr, request, track, operation);
+    let mut meanwhile = Box::pin(async {
+        match settled.await {
+            Ok(track) => Some(tell_apart(track).await),
+            Err(_) => None,
+        }
+    });
+    let mut told = None;
+    let mut analyzing = Box::pin(analyzing);
+    let (mut analysis, ended, early) = loop {
+        tokio::select! {
+            analyzed = &mut analyzing => break analyzed,
+            voices = &mut meanwhile, if told.is_none() => told = Some(voices),
+        }
+    };
+    if ended != Some(Ended::Done) || analysis.models_missing {
+        return (analysis, ended);
     }
+    let track = diarized_track(&analysis.words, request.by_levels);
+    analysis.diarized = Some(track);
+    let early = match (early == Some(track), told) {
+        (true, Some(voices)) => voices,
+        (true, None) => meanwhile.await,
+        // Nothing settled the choice early, or a track that could not be
+        // heard changed it.
+        (false, _) => {
+            drop(meanwhile);
+            None
+        }
+    };
+    let (mut voices, mut ended) = match early {
+        Some(told) => told,
+        None => tell_apart(track).await,
+    };
+    if ended == Some(Ended::Crashed) {
+        // Core ML can crash on audio it gets through the next time. One more
+        // run, alone, costs a few minutes; none costs every speaker.
+        log::warn!("Meeting analysis: telling the voices apart again after a crash");
+        (voices, ended) = tell_apart(track).await;
+    }
+    analysis.turns = voices.turns;
+    analysis.models_missing |= voices.models_missing;
     (analysis, ended)
 }
 
-/// Runs one helper `command` on `tracks`, adding what it prints to
-/// `analysis`. `None` when the helper cannot be run.
+/// Who spoke when on `track`: an analysis with its turns only.
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+async fn tell_apart(
+    program: &Path,
+    models: &Models,
+    asr: Asr,
+    request: &AnalysisRequest,
+    track: Track,
+    operation: &ProcessingOperation,
+) -> (Analysis, Option<Ended>) {
+    let mut voices = Analysis {
+        diarized: Some(track),
+        ..Analysis::default()
+    };
+    let tracks: Vec<(Track, &Path)> = request
+        .tracks
+        .iter()
+        .filter(|(asked, _)| *asked == track)
+        .map(|(track, path)| (*track, path.as_path()))
+        .collect();
+    let ended = run_helper(
+        program,
+        "diarize",
+        models,
+        asr,
+        &tracks,
+        operation,
+        |message| voices.absorb(message),
+    )
+    .await;
+    (voices, ended)
+}
+
+/// Runs one helper `command` on `tracks`. `None` when the helper cannot be
+/// run.
 #[cfg_attr(target_os = "windows", allow(dead_code))]
 async fn run_helper(
     program: &Path,
     command: &str,
     models: &Models,
     asr: Asr,
-    tracks: &[(Track, PathBuf)],
+    tracks: &[(Track, &Path)],
     operation: &ProcessingOperation,
-    analysis: &mut Analysis,
+    on_message: impl FnMut(Message),
 ) -> Option<Ended> {
     let mut args: Vec<OsString> = vec![
         command.into(),
@@ -303,14 +420,12 @@ async fn run_helper(
     ];
     for (track, path) in tracks {
         args.push(format!("--{}", track_arg(*track)).into());
-        args.push(path.clone().into_os_string());
+        args.push(path.as_os_str().to_owned());
     }
-    helper::run(program, &args, operation, ANALYZE_TIMEOUT, |message| {
-        analysis.absorb(message)
-    })
-    .await
-    .inspect_err(|error| log::error!("Cannot run the meetings helper: {error}"))
-    .ok()
+    helper::run(program, &args, operation, ANALYZE_TIMEOUT, on_message)
+        .await
+        .inspect_err(|error| log::error!("Cannot run the meetings helper: {error}"))
+        .ok()
 }
 
 #[cfg_attr(target_os = "windows", allow(dead_code))]
@@ -423,6 +538,212 @@ echo '{{"type":"done"}}'"#,
         assert_eq!(asr, Asr::Current);
         assert!(!analysis.models_missing);
         assert_eq!(analysis.outcome(), SpeakerAnalysis::Separated);
+    }
+
+    /// A meeting with both tracks and a stand-in helper that runs `analyze`
+    /// or `diarize`, shell code that finds the meeting's folder in `$dir`
+    /// and the audio of `--system` and `--mic` in `$system` and `$mic`. Each
+    /// run is logged to `runs`.
+    #[cfg(unix)]
+    struct StandIn {
+        dir: tempfile::TempDir,
+        models: Arc<Models>,
+        request: AnalysisRequest,
+    }
+
+    #[cfg(unix)]
+    impl StandIn {
+        fn new(analyze: &str, diarize: &str) -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let (models, program, _) = switching_helper(dir.path());
+            std::fs::write(
+                program,
+                format!(
+                    r#"#!/bin/sh
+dir="{dir}"
+command="$1"
+shift 5
+system= mic=
+while [ $# -gt 0 ]; do
+case "$1" in --system) system="$2";; --mic) mic="$2";; esac
+shift 2
+done
+heard() {{ i=0; while [ $i -lt "$2" ]; do printf '{{"w":"mot","s":%s,"e":%s.4}},' $i $i; i=$((i+1)); done | sed 's/,$//;s/^/{{"type":"words","track":"'"$1"'","words":[/;s/$/]}}/'; echo; }}
+voices() {{ echo '{{"type":"diarization","track":"'"$1"'","segments":[{{"spk":"A","s":0,"e":2}}]}}'; }}
+if [ "$command" = analyze ]; then
+echo "analyze" >> "$dir/runs"
+{analyze}
+else
+echo "diarize${{system:+ system}}${{mic:+ mic}}" >> "$dir/runs"
+{diarize}
+fi
+echo '{{"type":"done"}}'"#,
+                    dir = dir.path().display(),
+                ),
+            )
+            .unwrap();
+            let request = AnalysisRequest {
+                tracks: vec![
+                    (Track::Mic, dir.path().join("mic.wav")),
+                    (Track::System, dir.path().join("system.wav")),
+                ],
+                by_levels: Track::Mic,
+            };
+            Self {
+                dir,
+                models,
+                request,
+            }
+        }
+
+        async fn run(&self) -> (Analysis, Option<Ended>, Vec<String>) {
+            let (analysis, ended) = analyze_and_diarize(
+                &self.dir.path().join("helper.sh"),
+                &self.models,
+                Asr::Current,
+                &self.request,
+                &ProcessingOperation::new(crate::OperationId(1)),
+            )
+            .await;
+            let runs = std::fs::read_to_string(self.dir.path().join("runs")).unwrap();
+            (analysis, ended, runs.lines().map(String::from).collect())
+        }
+    }
+
+    /// The microphone's words only come once the voices have been told
+    /// apart: one after the other, the helper would wait for nothing.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_voices_are_told_apart_while_the_microphone_is_still_heard() {
+        let helper = StandIn::new(
+            r#"heard system 20
+i=0; until [ -e "$dir/told" ]; do i=$((i+1)); [ $i -lt 200 ] || exit 1; sleep 0.05; done
+heard mic 700"#,
+            r#"voices system; : > "$dir/told""#,
+        );
+        let (analysis, ended, runs) = helper.run().await;
+        assert_eq!(ended, Some(Ended::Done));
+        assert_eq!(runs, ["analyze", "diarize system"]);
+        assert_eq!(analysis.words[&Track::Mic].len(), 700);
+        assert_eq!(analysis.diarized, Some(Track::System));
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Separated);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn too_few_words_on_system_audio_wait_for_the_microphones() {
+        let helper = StandIn::new(
+            r#"heard system 5; sleep 0.3; [ -e "$dir/told" ] && exit 1; heard mic 700"#,
+            r#": > "$dir/told"; voices system; voices mic"#,
+        );
+        let (analysis, ended, runs) = helper.run().await;
+        assert_eq!(ended, Some(Ended::Done));
+        assert_eq!(runs, ["analyze", "diarize mic"]);
+        assert_eq!(analysis.diarized, Some(Track::Mic));
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Separated);
+    }
+
+    /// The microphone could not be heard: the levels pick the track, as they
+    /// did before the voices were told apart early, and the early run stops.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_choice_made_too_early_is_made_again() {
+        let helper = StandIn::new(
+            r#"heard system 20
+i=0; until [ -e "$dir/started" ]; do i=$((i+1)); [ $i -lt 200 ] || exit 1; sleep 0.05; done
+echo '{"type":"error","stage":"asr","code":"io","message":"m"}'"#,
+            r#"[ -n "$system" ] && { : > "$dir/started"; exec sleep 30; }; voices mic"#,
+        );
+        let started = std::time::Instant::now();
+        let (analysis, ended, runs) = helper.run().await;
+        assert!(started.elapsed() < Duration::from_secs(25));
+        assert_eq!(ended, Some(Ended::Done));
+        assert_eq!(runs, ["analyze", "diarize system", "diarize mic"]);
+        assert_eq!(analysis.diarized, Some(Track::Mic));
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Separated);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_crash_while_telling_the_voices_apart_gets_one_more_run() {
+        let hears = "heard system 20; heard mic 700";
+        let once = StandIn::new(
+            hears,
+            r#"[ -e "$dir/crashed" ] || { : > "$dir/crashed"; kill -9 $$; }; voices system"#,
+        );
+        let (analysis, ended, runs) = once.run().await;
+        assert_eq!(ended, Some(Ended::Done));
+        assert_eq!(runs, ["analyze", "diarize system", "diarize system"]);
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Separated);
+
+        // One that comes back ends the analysis, with the words kept.
+        let always = StandIn::new(hears, "kill -9 $$");
+        let (analysis, ended, runs) = always.run().await;
+        assert_eq!(ended, Some(Ended::Crashed));
+        assert_eq!(runs, ["analyze", "diarize system", "diarize system"]);
+        assert_eq!(analysis.words.len(), 2);
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Failed);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_helper_that_crashes_on_the_words_ends_the_analysis() {
+        let helper = StandIn::new("heard system 20; sleep 0.2; kill -9 $$", "exec sleep 30");
+        let started = std::time::Instant::now();
+        let (analysis, ended, _) = helper.run().await;
+        assert!(started.elapsed() < Duration::from_secs(25));
+        assert_eq!(ended, Some(Ended::Crashed));
+        assert_eq!(analysis.outcome(), SpeakerAnalysis::Failed);
+    }
+
+    /// System audio with 20 s of dead air between two stretches of 3 s: the
+    /// words are recognised on a copy without it, the voices told apart on
+    /// the track.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn words_heard_without_the_dead_air_keep_their_times() {
+        let helper = StandIn::new(
+            r#"echo "$system $mic" > "$dir/analyzed"
+wc -c < "$system" >> "$dir/analyzed"
+echo '{"type":"words","track":"system","words":[{"w":"oui","s":1,"e":1.2},{"w":"non","s":5,"e":5.2}]}'
+heard mic 1"#,
+            r#"echo "$system" >> "$dir/analyzed"; voices system"#,
+        );
+        let folder = helper.dir.path();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut track = hound::WavWriter::create(folder.join("system.wav"), spec).unwrap();
+        for second in 0..26 {
+            let level = if (3..23).contains(&second) { 0 } else { 4_000 };
+            for _ in 0..16_000 {
+                track.write_sample(level).unwrap();
+            }
+        }
+        track.finalize().unwrap();
+
+        let (analysis, ended, _) = helper.run().await;
+        assert_eq!(ended, Some(Ended::Done));
+        let system = &analysis.words[&Track::System];
+        assert_eq!((system[0].s, system[1].s), (1.0, 24.0));
+        let copy = folder.join(paths::SYSTEM_HEARD);
+        // Seven seconds are left, and the track without dead air is itself.
+        assert_eq!(
+            std::fs::read_to_string(folder.join("analyzed"))
+                .unwrap()
+                .split_whitespace()
+                .collect::<Vec<_>>(),
+            [
+                copy.to_str().unwrap(),
+                folder.join("mic.wav").to_str().unwrap(),
+                "224044",
+                folder.join("system.wav").to_str().unwrap(),
+            ]
+        );
+        assert!(!copy.exists());
     }
 
     #[test]

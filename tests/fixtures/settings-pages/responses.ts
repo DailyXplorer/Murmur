@@ -6,11 +6,13 @@ import {
   RAW_HISTORY,
   VERSIONS,
   FALLBACK_HISTORY,
+  longHistory,
 } from "./history";
 import {
   analysis,
   callDetection,
   engine,
+  historyEntries,
   historyFallback,
   historyRaw,
   language,
@@ -101,7 +103,9 @@ export const RESPONSES: Record<string, unknown> = {
       ? FALLBACK_HISTORY
       : historyRaw
         ? RAW_HISTORY
-        : HISTORY,
+        : historyEntries > 0
+          ? longHistory(historyEntries)
+          : HISTORY,
     has_more: false,
   },
   get_insights:

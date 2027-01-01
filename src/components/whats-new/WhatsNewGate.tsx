@@ -1,18 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { useSettings } from "../../hooks/useSettings";
+import { useSettingsValue } from "../../hooks/useSettings";
+import { useSettingsStore } from "../../stores/settingsStore";
 import { findReleaseNoteToShow } from "./releaseNotes";
 import type { ReleaseNote } from "./releaseNotes";
 import { LazyWhatsNewModal } from "./LazyWhatsNewModal";
 
 export const WhatsNewGate: React.FC = () => {
-  const { settings, isLoading, updateSetting } = useSettings();
+  const { show, lastSeenVersion } = useSettingsValue((settings) => ({
+    show: settings?.show_whats_new_on_update === true,
+    lastSeenVersion: settings?.whats_new_last_seen_version ?? "",
+  }));
+  const updateSetting = useSettingsStore((state) => state.updateSetting);
   const [note, setNote] = useState<ReleaseNote | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const dismissedVersionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isLoading || !settings || !settings.show_whats_new_on_update) {
+    if (!show) {
       setIsOpen(false);
       setNote(null);
       return;
@@ -25,10 +30,11 @@ export const WhatsNewGate: React.FC = () => {
         const currentVersion = await getVersion();
         if (cancelled) return;
 
-        const releaseNote = findReleaseNoteToShow({
+        const releaseNote = await findReleaseNoteToShow({
           currentVersion,
-          lastSeenVersion: settings.whats_new_last_seen_version ?? "",
+          lastSeenVersion,
         });
+        if (cancelled) return;
 
         if (
           !releaseNote ||
@@ -51,12 +57,7 @@ export const WhatsNewGate: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [
-    isLoading,
-    settings,
-    settings?.show_whats_new_on_update,
-    settings?.whats_new_last_seen_version,
-  ]);
+  }, [show, lastSeenVersion]);
 
   const dismiss = () => {
     if (!note) return;

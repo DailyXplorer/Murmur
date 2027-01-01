@@ -31,7 +31,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-use crate::managers::history::{open_or_reset_database, DatabaseStartup};
+use crate::managers::history::{integrity, open_or_reset_database, DatabaseStartup};
 
 pub struct MeetingsStore {
     db_path: PathBuf,
@@ -39,15 +39,7 @@ pub struct MeetingsStore {
 
 fn init_database(db_path: &Path) -> Result<()> {
     let mut conn = Connection::open(db_path)?;
-    // Reading the schema fails fast on a file that is not a database.
-    let integrity: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
-    if integrity != "ok" {
-        return Err(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
-            Some(integrity),
-        )
-        .into());
-    }
+    integrity::check_tables(&conn, db_path)?;
     migrations().to_latest(&mut conn)?;
     Ok(())
 }
@@ -58,6 +50,11 @@ impl MeetingsStore {
     pub fn open(db_path: PathBuf, now: DateTime<Utc>) -> (Self, DatabaseStartup) {
         let startup = open_or_reset_database(&db_path, now, init_database);
         (Self { db_path }, startup)
+    }
+
+    /// Checks what the opening of the library left unchecked.
+    pub fn check_rest_in_background(&self) {
+        integrity::check_rest_in_background(self.db_path.clone());
     }
 
     fn connection(&self) -> Result<Connection> {

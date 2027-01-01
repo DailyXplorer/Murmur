@@ -18,6 +18,7 @@ declare global {
       settings: number;
       unhandledRejections: number;
       emitSettingsChanged: () => Promise<void>;
+      theme: () => string | undefined;
       runSettingsEventDuringWrite: () => Promise<{
         listeners: number;
         settingsReadsAfterRelease: number;
@@ -105,6 +106,11 @@ const configuredListenerFailures = Number(
   new URLSearchParams(window.location.search).get("listener-failures") ?? 0,
 );
 
+/** Another window or the tray changes the theme right after the first read. */
+const changesDuringLoad = new URLSearchParams(window.location.search).has(
+  "changes-during-load",
+);
+
 window.settingsInitialization = {
   customSounds: 0,
   defaultSettings: 0,
@@ -112,6 +118,7 @@ window.settingsInitialization = {
   settings: 0,
   unhandledRejections: 0,
   emitSettingsChanged: () => emit("settings-changed", { setting: "theme" }),
+  theme: () => useSettingsStore.getState().settings?.theme,
   runSettingsEventDuringWrite: async () => {
     deferThemeWrite = true;
     const update = useSettingsStore.getState().updateSetting("theme", "dark");
@@ -236,9 +243,15 @@ window.addEventListener("unhandledrejection", (event) => {
 mockIPC(
   (command) => {
     switch (command) {
-      case "get_app_settings":
+      case "get_app_settings": {
         window.settingsInitialization.settings += 1;
-        return respondAfterDelay({ ...backendSettings });
+        const answer = respondAfterDelay({ ...backendSettings });
+        if (changesDuringLoad && window.settingsInitialization.settings === 1) {
+          backendSettings = { ...backendSettings, theme: "dark" };
+          void emit("settings-changed", { setting: "theme" });
+        }
+        return answer;
+      }
       case "get_default_settings":
         window.settingsInitialization.defaultSettings += 1;
         return respondAfterDelay(TEST_SETTINGS);
