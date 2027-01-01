@@ -35,6 +35,8 @@ const sizeViolations = (page: Page) =>
         'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), [aria-haspopup="listbox"]',
       );
       for (const element of Array.from(fieldLike).filter(visible)) {
+        // Astryx's Slider sizes its track with a disabled input nobody sees.
+        if (element.closest('[aria-hidden="true"]')) continue;
         if (!element.hasAttribute("data-control")) {
           violations.push(`${describe(element)} bypasses the shared controls`);
         }
