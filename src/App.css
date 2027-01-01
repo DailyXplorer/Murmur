@@ -12,7 +12,7 @@
 /* Murmur's theme, one member per accent, picked by `data-astryx-theme` on
    <html> (applyAccentColor). Generated: bun run theme:build. */
 @import "./styles/astryx/murmur-family.css";
-@import "@fontsource-variable/hubot-sans";
+@import "@fontsource-variable/hubot-sans/standard.css"; /* the default file is condensed since 6.0.0 */
 @import "@fontsource-variable/libre-franklin";
 @import "./styles/theme.css";
 

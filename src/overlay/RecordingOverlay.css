@@ -1,5 +1,5 @@
 /* Match Settings. Long notices wrap at the natural glyph width. */
-@import "@fontsource-variable/hubot-sans";
+@import "@fontsource-variable/hubot-sans/standard.css"; /* the default file is condensed since 6.0.0 */
 
 :root {
   /* Capsule geometry. overlay.rs sizes the native window from these values
