@@ -141,7 +141,7 @@ pub fn set_log_level(app: AppHandle, level: LogLevel) -> Result<(), String> {
 }
 
 #[specta::specta]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_recordings_folder(app: AppHandle) -> Result<(), String> {
     let app_data_dir = app
         .path()
@@ -162,7 +162,7 @@ pub fn open_recordings_folder(app: AppHandle) -> Result<(), String> {
 }
 
 #[specta::specta]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_log_dir(app: AppHandle) -> Result<(), String> {
     let log_dir = app
         .path()
@@ -178,7 +178,7 @@ pub fn open_log_dir(app: AppHandle) -> Result<(), String> {
 }
 
 #[specta::specta]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_app_data_dir(app: AppHandle) -> Result<(), String> {
     let app_data_dir = app
         .path()
@@ -281,7 +281,7 @@ pub async fn open_microphone_settings() -> Result<(), String> {
 /// 1 restricted, 2 denied, 3 authorized.
 #[cfg(target_os = "macos")]
 #[specta::specta]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_microphone_authorization_status() -> Result<i32, String> {
     use objc2::{msg_send, runtime::AnyClass};
     use objc2_foundation::NSString;
@@ -345,7 +345,7 @@ fn microphone_status_from_consent(device: Consent, user: Consent, desktop_apps: 
 /// 1 restricted, 2 denied, 3 authorized.
 #[cfg(target_os = "windows")]
 #[specta::specta]
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_microphone_authorization_status() -> Result<i32, String> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 

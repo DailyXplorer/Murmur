@@ -152,9 +152,7 @@ fn names_the_mark(words: &Words, at: usize, language: PassLanguage) -> bool {
         PassLanguage::En => EN_NAMED,
         PassLanguage::Fr(_) => FR_NAMED,
     };
-    words
-        .key(at)
-        .is_some_and(|word| named.contains(&word.as_str()))
+    words.key(at).is_some_and(|word| named.contains(&word))
 }
 
 /// A closing command that would itself fire sits within reach from `from`.

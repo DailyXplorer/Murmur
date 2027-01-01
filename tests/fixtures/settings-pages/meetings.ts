@@ -25,6 +25,7 @@ import {
   processingStage,
   speakerAnalysis,
   systemAudioSilent,
+  transcriptTurns,
 } from "./params";
 
 const MINUTE_MS = 60_000;
@@ -163,37 +164,49 @@ const detailOf = (item: MeetingListItem): MeetingDetail => ({
   speaker_analysis: item.id === 3 ? speakerAnalysis : null,
   stage: item.status === "processing" ? processingStage : null,
   turns:
-    item.id === 3
-      ? [
-          turn("s1", 4, "Bonjour à tous, on commence par le point produit ?"),
+    item.id === 3 && transcriptTurns > 0
+      ? Array.from({ length: transcriptTurns }, (_, index) =>
           turn(
-            "me",
-            9,
-            "Oui. La nouvelle page d'accueil est prête pour la revue de jeudi.",
+            index % 3 === 0 ? "me" : "s1",
+            index * 5,
+            `Turn number ${index + 1}.`,
           ),
-          turn("me", 15, "Il reste deux écrans à finaliser, rien de bloquant."),
-          turn(
-            "s1",
-            31,
-            "Parfait. Et l'intégration avec la plateforme de paiement ?",
-          ),
-          turn(
-            "me",
-            38,
-            "Elle est déjà en test. On vise une mise en production début novembre.",
-          ),
-          ...(meetingFailed
-            ? [{ ...turn("_system", 600, ""), end_ms: 1_200_000 }]
-            : []),
-          turn("s1", 1_262, "Super, je préviens l'équipe support."),
-          turn(
-            "me",
-            1_270,
-            "Let's also schedule a quick demo for the sales team next week.",
-          ),
-          turn("s1", 1_278, "Sounds good, I'll send the invite."),
-        ]
-      : [],
+        )
+      : item.id === 3
+        ? [
+            turn("s1", 4, "Bonjour à tous, on commence par le point produit ?"),
+            turn(
+              "me",
+              9,
+              "Oui. La nouvelle page d'accueil est prête pour la revue de jeudi.",
+            ),
+            turn(
+              "me",
+              15,
+              "Il reste deux écrans à finaliser, rien de bloquant.",
+            ),
+            turn(
+              "s1",
+              31,
+              "Parfait. Et l'intégration avec la plateforme de paiement ?",
+            ),
+            turn(
+              "me",
+              38,
+              "Elle est déjà en test. On vise une mise en production début novembre.",
+            ),
+            ...(meetingFailed
+              ? [{ ...turn("_system", 600, ""), end_ms: 1_200_000 }]
+              : []),
+            turn("s1", 1_262, "Super, je préviens l'équipe support."),
+            turn(
+              "me",
+              1_270,
+              "Let's also schedule a quick demo for the sales team next week.",
+            ),
+            turn("s1", 1_278, "Sounds good, I'll send the invite."),
+          ]
+        : [],
 });
 export const DETAILS = new Map(
   MEETINGS.map((item) => [item.id, detailOf(item)]),

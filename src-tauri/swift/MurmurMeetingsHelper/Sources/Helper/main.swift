@@ -202,10 +202,17 @@ func diarize(_ url: URL, track: String, models: URL) async {
         config.postProcessing.exclusiveSegments = true
         let diarizer = OfflineDiarizerManager(config: config)
         diarizer.initialize(models: try await OfflineDiarizerModels.load(from: models))
-        let result = try await diarizer.process(url) { done, total in
+        let progress: @Sendable (Int, Int) -> Void = { done, total in
             guard total > 0 else { return }
             emit(Progress(phase: "diarize", track: track, fraction: Double(done) / Double(total)))
         }
+        let result =
+            if let samples = TrackSource(url, sampleRate: config.segmentation.sampleRate) {
+                try await diarizer.process(
+                    audioSource: samples, audioLoadingSeconds: 0, progressCallback: progress)
+            } else {
+                try await diarizer.process(url, progressCallback: progress)
+            }
         emit(
             Diarization(
                 track: track,

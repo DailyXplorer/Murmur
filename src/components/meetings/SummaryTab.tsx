@@ -14,7 +14,7 @@ import {
 import { Button } from "../ui/Button";
 import { FailureLine } from "../ui/FailureLine";
 import { IconButton } from "../ui/IconButton";
-import { TabHeaderBar, useTextSearch } from "./TabHeaderBar";
+import { MarkedText, TabHeaderBar, useTextSearch } from "./TabHeaderBar";
 import { useMeetingMarkdown } from "./useMeetingMarkdown";
 
 interface SummaryTabProps {
@@ -126,17 +126,16 @@ export const SummaryTab: React.FC<SummaryTabProps> = ({
   const hasText = blocks.length > 0;
 
   const renderSpans = (spans: Array<{ span: Span; item: number }>) =>
-    spans.map(({ span, item }) =>
-      span.bold ? (
+    spans.map(({ span, item }) => {
+      const text = <MarkedText text={span.text} {...search.marksOf(item)} />;
+      return span.bold ? (
         <strong key={item} className="font-semibold text-text">
-          {search.highlight(span.text, item)}
+          {text}
         </strong>
       ) : (
-        <React.Fragment key={item}>
-          {search.highlight(span.text, item)}
-        </React.Fragment>
-      ),
-    );
+        <React.Fragment key={item}>{text}</React.Fragment>
+      );
+    });
 
   let position = 0;
   const groups = group(blocks).map((entry, key) => {

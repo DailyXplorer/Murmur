@@ -4,8 +4,9 @@
 //! Levels are the 20 ms frame energies meetings already use.
 
 use super::constants::TARGET_SAMPLE_RATE;
-use super::gain::{frame_levels, DIGITAL_SILENCE_DBFS, FRAME};
+use super::gain::{frame_levels, nth_lowest, signal_levels, DIGITAL_SILENCE_DBFS, FRAME};
 use crate::meetings::chunking::speech_threshold;
+use std::cell::LazyCell;
 use std::ops::Range;
 
 /// A cut is searched for in the last 6 s before a piece's maximum length.
@@ -23,16 +24,17 @@ const MIN_WORD_FRAMES: usize = 5;
 
 /// The noise floor: the 10th percentile of the frames that hold any signal.
 pub(crate) fn noise_floor(levels: &[f32]) -> f32 {
-    let mut sorted: Vec<f32> = levels
-        .iter()
-        .copied()
-        .filter(|level| *level > DIGITAL_SILENCE_DBFS)
-        .collect();
-    if sorted.is_empty() {
+    let mut signal = signal_levels(levels);
+    if signal.is_empty() {
         return DIGITAL_SILENCE_DBFS;
     }
-    sorted.sort_by(f32::total_cmp);
-    sorted[(sorted.len() - 1) / 10]
+    let index = (signal.len() - 1) / 10;
+    nth_lowest(&mut signal, index)
+}
+
+/// The level under which a frame is a pause.
+fn pause_level(levels: &[f32]) -> f32 {
+    noise_floor(levels) + PAUSE_OVER_NOISE_DB
 }
 
 /// Splits 16 kHz `samples` into contiguous pieces of at most `max_len`
@@ -44,9 +46,12 @@ pub fn split_at_pauses(samples: &[f32], max_len: usize) -> Vec<Range<usize>> {
 /// `split_at_pauses` of `len` samples whose frame levels are `levels`, from
 /// `from` on, a cut it made.
 fn split_from(levels: &[f32], len: usize, from: usize, max_len: usize) -> Vec<Range<usize>> {
+    // Read once, not at every cut: a meeting's track is cut whole, and an hour
+    // has 180,000 levels and hundreds of cuts.
+    let quiet_below = LazyCell::new(|| pause_level(levels));
     let mut pieces = Vec::new();
     let mut start = from;
-    while let Some(cut) = next_cut(levels, len, start, max_len) {
+    while let Some(cut) = cut_from(levels, len, start, max_len, || *quiet_below) {
         pieces.push(start..cut);
         start = cut;
     }
@@ -63,12 +68,21 @@ fn split_from(levels: &[f32], len: usize, from: usize, max_len: usize) -> Vec<Ra
 /// cut the whole clip would, but for its noise floor, read from the audio so
 /// far.
 pub fn next_cut(levels: &[f32], len: usize, start: usize, max_len: usize) -> Option<usize> {
+    cut_from(levels, len, start, max_len, || pause_level(levels))
+}
+
+fn cut_from(
+    levels: &[f32],
+    len: usize,
+    start: usize,
+    max_len: usize,
+    quiet_below: impl Fn() -> f32,
+) -> Option<usize> {
     if len.saturating_sub(start) <= max_len {
         return None;
     }
     let max_frames = (max_len / FRAME).max(1);
-    let quiet_below = noise_floor(levels) + PAUSE_OVER_NOISE_DB;
-    Some(cut_frame(levels, quiet_below, start / FRAME, max_frames) * FRAME)
+    Some(cut_frame(levels, quiet_below(), start / FRAME, max_frames) * FRAME)
 }
 
 /// The frame boundary that ends the piece starting at frame `first`: the
@@ -214,6 +228,16 @@ mod tests {
             assert!(!piece.is_empty(), "{pieces:?}");
             assert!(piece.len() <= max_len, "{pieces:?}");
         }
+    }
+
+    #[test]
+    fn the_noise_floor_is_the_tenth_percentile_of_the_signal() {
+        // Twenty levels from -60 up, out of order, and frames of no signal.
+        let mut levels: Vec<f32> = (0..20).map(|at| -60.0 + (at * 7 % 20) as f32).collect();
+        levels.extend([-180.0; 5]);
+        assert_eq!(noise_floor(&levels), -59.0);
+        assert_eq!(noise_floor(&[-180.0; 5]), DIGITAL_SILENCE_DBFS);
+        assert_eq!(noise_floor(&[]), DIGITAL_SILENCE_DBFS);
     }
 
     #[test]

@@ -52,7 +52,6 @@ pub(super) fn apply(words: &mut Words, language: PassLanguage) {
                         && index
                             .checked_sub(1)
                             .and_then(|previous| words.key(previous))
-                            .as_deref()
                             != Some("point")))
         });
         let Some(command) = found else {

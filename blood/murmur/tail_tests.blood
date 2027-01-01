@@ -1,0 +1,124 @@
+/// The tests of `audio_toolkit/release_tail.rs`.
+namespace murmur.tail_tests
+
+const FRAME_MS: u64 = 20
+const SPEECH: f32 = -25.0
+const ROOM: f32 = -60.0
+const THRESHOLD: f32 = -50.0
+
+/// The tail's length in ms when, after the release, `ROOM` lasts `room_ms`,
+/// speech `speech_ms`, and `ROOM` again. `ended_quiet` says the recording's end
+/// was quiet.
+fn tail_ms(config: murmur.tail.Config, room_ms: u64, speech_ms: u64, ended_quiet: bool) -> u64 {
+    let levels = heard([(room_ms, ROOM), (speech_ms, SPEECH)])
+    length(config, levels, ended_quiet)
+}
+
+fn heard(segments: [(u64, f32)]) -> Vec<f32> {
+    let levels: Vec<f32> = Vec.new()
+    for segment in segments {
+        for _ in 0..segment.0 / FRAME_MS { levels.push(segment.1) }
+    }
+    levels
+}
+
+fn length(config: murmur.tail.Config, levels: [f32], ended_quiet: bool) -> u64 {
+    let tail = murmur.tail.ReleaseTail.new(config, THRESHOLD, ended_quiet)
+    let frames: u64 = 0
+    while true {
+        let level = if frames < levels.len { levels[frames] } else { ROOM }
+        frames += 1
+        if tail.push_frame(level) == .Finish { break }
+    }
+    frames * FRAME_MS
+}
+
+const BASE: u64 = murmur.tail.BASE_MS
+const QUIET: u64 = murmur.tail.QUIET_MS
+
+fn plain() -> murmur.tail.Config { murmur.tail.Config.new(0, 0) }
+
+test "a silent user gets only the base tail" {
+    assert tail_ms(plain(), 0, 0, false) == BASE
+    assert tail_ms(plain(), 0, 0, true) == murmur.tail.QUIET_BASE_MS
+}
+
+test "a quiet release still follows a word that starts in the tail" {
+    // Speech from 40 ms on, sustained: the short base does not cut it.
+    assert tail_ms(plain(), 40, 300, true) == 40 + 300 + QUIET
+    // A word that begins just as the short base ends is not cut either.
+    assert tail_ms(plain(), 60, 100, true) == 60 + 100 + QUIET
+    // A click right there costs one frame, then the tail ends.
+    assert tail_ms(plain(), 60, 20, true) == murmur.tail.QUIET_BASE_MS + FRAME_MS
+    // Continuous speech still ends at the cap.
+    assert tail_ms(plain(), 0, 5_000, true) == murmur.tail.CAP_MS
+}
+
+test "sustained speech extends the tail until quiet" {
+    assert tail_ms(plain(), 0, 300, false) == 300 + QUIET
+    assert tail_ms(plain(), 140, 200, false) == 140 + 200 + QUIET
+    // 80 ms is a syllable, not sustained speech.
+    assert tail_ms(plain(), 0, 80, false) == BASE
+    assert tail_ms(plain(), 0, 5_000, false) == murmur.tail.CAP_MS
+    // A short dip inside speech does not end the tail.
+    assert length(plain(), heard([(200, SPEECH), (60, ROOM), (100, SPEECH)]), false) == 200 + 60 + 100 + QUIET
+}
+
+test "a word that starts as the base ends is not cut" {
+    // Speech from 180 ms on: only 20 ms of it fits in the base, and the tail
+    // waits to find out whether it is a word.
+    assert tail_ms(plain(), 180, 100, false) == 280 + QUIET
+    // A syllable that is over before it can be one ends the wait.
+    assert tail_ms(plain(), 180, 60, false) == 260
+    // So does a click.
+    assert tail_ms(plain(), 180, 20, false) == BASE + FRAME_MS
+}
+
+test "the stop sound is not mistaken for speech" {
+    let guard = murmur.tail.leak_guard_ms(.Some(40))
+    assert guard == 100
+    // A loud tone through the guard, then room: only the base tail.
+    assert tail_ms(murmur.tail.Config.new(0, guard), 0, 100, false) == BASE
+    // Speech that goes on past the guard is believed.
+    assert tail_ms(murmur.tail.Config.new(0, guard), 0, 300, false) == 300 + QUIET
+    // Nothing heard inside a guard longer than the base counts.
+    let long = murmur.tail.Config.new(0, murmur.tail.leak_guard_ms(.Some(790)))
+    assert tail_ms(long, 0, 5_000, false) == BASE
+    assert tail_ms(long, 0, 0, false) == BASE
+    assert murmur.tail.leak_guard_ms(.None) == 0
+}
+
+test "the debug buffer is a minimum" {
+    let config = murmur.tail.Config.new(1_000, 0)
+    assert tail_ms(config, 0, 0, false) == 1_000
+    assert tail_ms(config, 0, 5_000, false) == 1_000
+    assert config.cap_ms() == 1_000
+    // Below the base it changes nothing.
+    assert tail_ms(murmur.tail.Config.new(100, 0), 0, 0, false) == BASE
+    assert tail_ms(murmur.tail.Config.new(50, 0), 0, 0, true) == murmur.tail.QUIET_BASE_MS
+    // Between base and cap it lifts the quiet floor only.
+    assert tail_ms(murmur.tail.Config.new(400, 0), 0, 0, false) == 400
+    assert tail_ms(murmur.tail.Config.new(400, 0), 0, 0, true) == 400
+}
+
+const RATE: u64 = 16_000
+
+test "only a recording that ends in quiet is a quiet release" {
+    let window = RATE / 10
+    let clip: Vec<f32> = Vec.filled(RATE, 0.1)
+    assert !murmur.tail.ended_quiet(clip, THRESHOLD)
+    for at in RATE - window..RATE { clip[at] = 0.0 }
+    assert murmur.tail.ended_quiet(clip, THRESHOLD)
+    // Speech 60 ms before the end is not quiet.
+    for at in RATE - window..RATE - window + RATE / 20 { clip[at] = 0.1 }
+    assert !murmur.tail.ended_quiet(clip, THRESHOLD)
+    // Too short to judge.
+    clip.truncate(window - 1)
+    assert !murmur.tail.ended_quiet(clip, THRESHOLD)
+}
+
+test "a tap gets no tail and a silent clip neither" {
+    assert murmur.tail.threshold_for(murmur.audio_tests.constant(RATE / 8, 0.1)) is .None
+    assert murmur.tail.threshold_for(murmur.audio_tests.constant(RATE, 0.0)) is .None
+    assert murmur.tail.threshold_for(murmur.audio_tests.constant(RATE, 0.1)) is .Some(_)
+}

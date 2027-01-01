@@ -32,6 +32,26 @@ test("a search shows the matching meetings with the words marked", async ({
   await expect(page.getByText("09:41 · Interrupted")).toHaveCount(0);
 });
 
+test("the cross that clears the search sits in the field and moves nothing", async ({
+  page,
+}) => {
+  await openMeetings(page);
+  const field = searchField(page);
+  const wrapper = field.locator("..");
+  const before = (await wrapper.boundingBox())!;
+  await field.fill("produit");
+
+  const clear = page.getByRole("button", { name: "Clear search" });
+  await expect(clear).toBeVisible();
+  const box = (await field.boundingBox())!;
+  const cross = (await clear.boundingBox())!;
+  expect(cross.x).toBeGreaterThan(box.x + box.width / 2);
+  expect(cross.x + cross.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(cross.y).toBeGreaterThanOrEqual(box.y);
+  expect(cross.y + cross.height).toBeLessThanOrEqual(box.y + box.height);
+  expect((await wrapper.boundingBox())!.height).toBe(before.height);
+});
+
 test("a search without results says so", async ({ page }) => {
   await openMeetings(page);
   await searchField(page).fill("zzzz");

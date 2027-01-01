@@ -99,7 +99,7 @@ fn decimal(words: &Words, index: usize, len: usize, language: PassLanguage) -> b
     let number = |at: Option<usize>| {
         at.and_then(|at| words.key(at)).is_some_and(|word| {
             word.chars().all(|c| c.is_ascii_digit())
-                || (language.is_fr() && FR_NUMBERS.contains(&word.as_str()))
+                || (language.is_fr() && FR_NUMBERS.contains(&word))
         })
     };
     number(index.checked_sub(1)) && number(Some(index + len))

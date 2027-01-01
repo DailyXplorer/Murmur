@@ -49,7 +49,7 @@ fn cancel_current_operation_impl(app: &AppHandle) -> Option<(Vec<f32>, String)> 
     crate::engine::local::stream::abort_parked();
     let samples = audio_manager.cancel_recording();
     shortcut::unregister_cancel_shortcut(app);
-    change_tray_icon(app, crate::tray::TrayIconState::Idle);
+    set_tray_state(app, crate::tray::TrayIconState::Idle);
     hide_recording_overlay(app);
     info!("Recording cancellation completed - returned to idle state");
     samples

@@ -1,0 +1,9 @@
+/// `murmur-driver`: runs one operation of the port over a corpus file, by the
+/// same protocol as `oracle`, the Rust side.
+Package {
+    name: "murmur-driver"
+    entry: "driver.main"
+    src: "."
+    deps: [Dep { name: "murmur" }]
+    caps: [.Env, .Fs, .Stdio]
+}

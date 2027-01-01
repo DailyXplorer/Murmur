@@ -1,0 +1,655 @@
+/// The user's custom words, and the repairs every transcript gets
+/// (`audio_toolkit/text.rs`).
+namespace murmur.text
+
+/// The lowercase letters and digits of a word, accents kept, as the
+/// everyday-word list is written: "Déjà," gives "déjà".
+fn push_word_key(mut key: str, word: str) {
+    let at = 0
+    while at < word.len {
+        let d = murmur.unicode.at(word, at)
+        if std.text.is_alphanumeric(d.c) { murmur.unicode.push_lower(mut key, d.c) }
+        at += d.len
+    }
+}
+
+/// [`push_word_key`] without accents, so a name compares equal however the
+/// transcriber accented it: "Zoé" and "Zoe" both give "zoe".
+fn push_match_key(mut key: str, word: str) {
+    let at = 0
+    while at < word.len {
+        let d = murmur.unicode.at(word, at)
+        if d.c < 128 {
+            if std.text.is_alphanumeric(d.c) { key.push_char(std.text.lower_char(d.c)) }
+        } else if d.c == 'İ' {
+            key.push("i")
+        } else if std.text.is_alphanumeric(d.c) {
+            murmur.unicode.push_unaccented(mut key, std.text.lower_char(d.c))
+        }
+        at += d.len
+    }
+}
+
+fn word_key(word: str) -> str {
+    let key = ""
+    push_word_key(mut key, word)
+    key
+}
+
+fn match_key(word: str) -> str {
+    let key = ""
+    push_match_key(mut key, word)
+    key
+}
+
+/// Everyday English and French words, lowercase.
+fn is_everyday_word(word: str) -> bool {
+    let lowered = murmur.unicode.lower(word)
+    let words: [str] = COMMON_WORDS
+    let at = words.partition_point({ common => common.cmp(lowered) == .Less })
+    at < words.len && words[at] == lowered
+}
+
+struct Key {
+    word_index: u64,
+    key: str,
+    /// The scalars of `key`, what a span is measured against.
+    letters: Vec<std.text.Char>,
+    letter_set: u64,
+    /// The word key it was folded from, accents kept.
+    spelling: str,
+}
+
+fn push_keys(mut keys: Vec<Key>, word: str, word_index: u64) {
+    let primary = match_key(word)
+    // The fallback matcher is intentionally limited to Latin terms. Its
+    // whitespace tokenization is not suitable for CJK scripts, whose custom
+    // words are simply skipped by this fallback.
+    if is_supported(primary) {
+        keys.push(Key.new(word_index, primary.clone(), word_key(word)))
+    }
+    if word.contains("&") {
+        let expanded = word.replace("&", " and ")
+        let key = match_key(expanded)
+        if is_supported(key) && key != primary {
+            keys.push(Key.new(word_index, key, word_key(expanded)))
+        }
+    }
+}
+
+/// A key of Latin letters and digits. Its accents are already gone, but
+/// letters such as "œ" or "ß" remain.
+fn is_supported(key: str) -> bool {
+    key.len > 0
+        && murmur.unicode.all(key, { c =>
+            if c < 128 { std.text.is_alphanumeric(c) } else { c >= 0xc0 && c <= 0x24f && std.text.is_alphabetic(c) }
+        })
+}
+
+fn Key.new(word_index: u64, move key: str, move spelling: str) -> Key {
+    let letters = letters_of(key)
+    let letter_set = letter_set(letters)
+    Key { word_index, key, letters, letter_set, spelling }
+}
+
+fn letters_of(key: str) -> Vec<std.text.Char> {
+    let letters: Vec<std.text.Char> = Vec.with_capacity(key.len)
+    let at = 0
+    while at < key.len {
+        let d = murmur.unicode.at(key, at)
+        letters.push(d.c)
+        at += d.len
+    }
+    letters
+}
+
+fn supports_soundex(key: [std.text.Char]) -> bool {
+    for c in key {
+        if c >= 128 || !std.text.is_ascii_alpha(c.to_u8()) { return false }
+    }
+    key.len > 0
+}
+
+/// Both words start alike and give the same Soundex code: the first letter,
+/// then the class of each letter after it, 'h' and 'w' looked through and
+/// vowels apart, cut or filled up to 4.
+fn soundex(a: [std.text.Char], b: [std.text.Char]) -> bool {
+    soundex_code(a) == soundex_code(b)
+}
+
+fn soundex_code(word: [std.text.Char]) -> u32 {
+    let code: u32 = word[0]
+    let len: u64 = 1
+    let last: u8 = 0
+    for at in 1..word.len {
+        let class = soundex_class(word[at].to_u8())
+        if class == SILENT || class == last { continue }
+        last = class
+        if class != VOWEL {
+            code = code << 8 | class.to_u32()
+            len += 1
+            if len == 4 { return code }
+        }
+    }
+    while len < 4 {
+        code = code << 8
+        len += 1
+    }
+    code
+}
+
+const VOWEL: u8 = 7
+const SILENT: u8 = 9
+
+fn soundex_class(letter: u8) -> u8 {
+    match letter {
+        'b' | 'f' | 'p' | 'v' => 1,
+        'c' | 'g' | 'j' | 'k' | 'q' | 's' | 'x' | 'z' => 2,
+        'd' | 't' => 3,
+        'l' => 4,
+        'm' | 'n' => 5,
+        'r' => 6,
+        'h' | 'w' => SILENT,
+        _ => VOWEL,
+    }
+}
+
+/// The most scalars a span may have to be matched.
+const LONGEST_SPAN: u64 = 50
+
+/// The fewest scalars to insert, drop or change to turn `a`, all or part of a
+/// span, into `b`. The contract lets the compiler drop every bounds check of
+/// the inner loop, and no sum passes the two lengths, so none can overflow:
+/// together they halve the time of the hottest loop of a dictation's text.
+@overflow(wrap)
+fn levenshtein(a: [std.text.Char], b: [std.text.Char]) -> u64 requires a.len <= LONGEST_SPAN {
+    let row: [u64; 50] = [0u64; 50]
+    for column in 0..a.len { row[column] = column + 1 }
+    let result = a.len
+    let line: u64 = 0
+    for to in b {
+        let diagonal = line
+        line += 1
+        result = line
+        for column in 0..a.len {
+            let changed = if a[column] == to { diagonal } else { diagonal + 1 }
+            diagonal = row[column]
+            result = std.num.min(result + 1, std.num.min(changed, diagonal + 1))
+            row[column] = result
+        }
+    }
+    result
+}
+
+/// The longest word too short for a reliable Soundex code.
+const MAX_SHORT_WORD_LEN: u64 = 4
+
+/// What sounding alike makes of a score.
+const PHONETIC_BOOST: f64 = 0.3
+
+/// The letters a key holds, one bit each. Two letters may share a bit.
+fn letter_set(key: [std.text.Char]) -> u64 {
+    let set: u64 = 0
+    for c in key { set = set | 1u64 << (c % 64) }
+    set
+}
+
+/// A count of edits two keys are never closer than: one edit puts right at
+/// most one letter that only the first holds, and one that only the second.
+fn fewest_edits(a: u64, b: u64) -> u64 {
+    std.num.max((a & ~b).popcount(), (b & ~a).popcount())
+}
+
+/// Scores a candidate against one custom-word key: normalized Levenshtein
+/// distance, boosted when both sound alike. Lower is closer; 0.0 is exact.
+/// `written_as_name` is a single dictated word with a capital letter.
+fn match_score(candidate: [std.text.Char], key: [std.text.Char], written_as_name: bool) -> f64 {
+    if candidate.len == 0 || key.len == 0 { return 1.0 }
+    let longest = std.num.max(candidate.len, key.len)
+    let score = levenshtein(candidate, key).to_f64() / longest.to_f64()
+    // Only ASCII letters qualify.
+    let phonetic = may_sound_alike(candidate, key, written_as_name)
+        && supports_soundex(candidate)
+        && supports_soundex(key)
+        && soundex(candidate, key)
+    if phonetic { score * PHONETIC_BOOST } else { score }
+}
+
+/// Whether the two are worth a Soundex code. It keeps the initial letter, so
+/// both encodings are skipped when it differs, but an edit to that letter is
+/// still allowed. Short words need a capital mid-sentence so "Zack" can
+/// become "Zach" without turning "lu" into "Lou". Neither is empty.
+fn may_sound_alike(candidate: [std.text.Char], key: [std.text.Char], written_as_name: bool) -> bool {
+    candidate[0] == key[0] && (written_as_name || std.num.min(candidate.len, key.len) > MAX_SHORT_WORD_LEN)
+}
+
+/// A custom-word key and how close a span comes to it.
+@derive(Copy)
+struct Match { key: u64, score: f64 }
+
+/// Finds the closest custom-word key for a candidate string, if any scores
+/// under the threshold.
+fn find_best_match(candidate: [std.text.Char], keys: [Key], threshold: f64, written_as_name: bool) -> Option<Match> {
+    let len = candidate.len
+    if len > LONGEST_SPAN { return .None }
+    let candidate_letters = letter_set(candidate)
+    let best: Option<Match> = .None
+    for index in 0..keys.len {
+        // Skip if lengths are too different (optimization + prevents over-matching)
+        // Use percentage-based check: max 25% length difference (prevents n-grams from
+        // matching significantly shorter custom words, e.g., "openaigpt" vs "openai")
+        let key_len = keys[index].letters.len()
+        let longest = std.num.max(len, key_len)
+        let apart = longest - std.num.min(len, key_len)
+        if apart.to_f64() > std.f64.max(longest.to_f64() * 0.25, 2.0) { continue }
+        // Nearly every custom word shares too few letters with the span for
+        // any score that counts. The exact one takes far longer to tell.
+        let edits = fewest_edits(candidate_letters, keys[index].letter_set)
+        let lowest = edits.to_f64() / longest.to_f64()
+        if may_sound_alike(candidate, keys[index].letters, written_as_name) { lowest *= PHONETIC_BOOST }
+        if lowest >= threshold { continue }
+        let score = match_score(candidate, keys[index].letters, written_as_name)
+        if score < threshold && is_closer(score, best) { best = .Some(Match { key: index, score }) }
+    }
+    best
+}
+
+fn is_closer(score: f64, best: Option<Match>) -> bool {
+    if best is .Some(found) { score < found.score } else { true }
+}
+
+/// How closely one word of a span matches any part of a custom-word key of
+/// about its length: "b" against "chargebee" scores 0.0, "app" against
+/// "chatgpt" scores poorly.
+fn best_part_score(word: [std.text.Char], key: [std.text.Char]) -> f64 {
+    if word.len == 0 { return 1.0 }
+    let best: f64 = 1.0
+    let part_len = std.num.max(word.len - 1, 1)
+    while part_len <= std.num.min(word.len + 1, key.len) {
+        for start in 0..key.len - part_len + 1 {
+            best = std.f64.min(best, match_score(word, key[start..start + part_len], false))
+        }
+        part_len += 1
+    }
+    best
+}
+
+/// A single word whose capital can only mark a name the transcriber heard.
+/// The capital of a sentence opener, an acronym ("PM") or a contraction
+/// ("I've", "J'avoue") says nothing about a name.
+fn written_as_name(span: [view str], opens_sentence: bool) -> bool {
+    if span.len != 1 || opens_sentence { return false }
+    let word = span[0]
+    let (prefix, suffix) = punctuation(word)
+    if prefix.len == word.len { return false }
+    let body = word[prefix.len..word.len - suffix.len]
+    murmur.unicode.all(body, { c => std.text.is_alphanumeric(c) })
+        && murmur.unicode.starts_uppercase(body)
+        && !is_shouted(body)
+}
+
+/// At least two letters, all capitals.
+fn is_shouted(s: str) -> bool {
+    let letters: u64 = 0
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if std.text.is_alphabetic(d.c) {
+            if !murmur.unicode.is_uppercase(d.c) { return false }
+            letters += 1
+        }
+        at += d.len
+    }
+    letters >= 2
+}
+
+/// Whether the word after `before` opens a sentence. A closing mark written
+/// apart, as in « on a gagné ! » Allez, is looked through to the word it
+/// closes, and a title's full stop ("Dr.", "M.") ends no sentence.
+fn opens_sentence(before: [view str]) -> bool {
+    let index = before.len
+    while index > 0 {
+        index -= 1
+        let word = before[index]
+        let (prefix, suffix) = punctuation(word)
+        if murmur.unicode.contains_any(suffix, ".!?:…") { return !is_title(word) }
+        // A word of punctuation alone is looked through.
+        if prefix.len < word.len { return false }
+    }
+    true
+}
+
+/// Titles written before a name, as in "M. Dupont" (`meetings/tokens.rs`).
+const TITLES: [str; 10] = ["m", "mme", "mlle", "dr", "mr", "mrs", "ms", "prof", "pr", "st"]
+
+/// A title ends no sentence: a name or "le directeur" follows it. It is
+/// written with one capital, so "a PR." and "3 m." still end one.
+fn is_title(word: str) -> bool {
+    let title: view str = murmur.unicode.trim_start_of(word, "([«\"“")
+    if !title.ends_with(".") { return false }
+    title = title[0..title.len - 1]
+    if !murmur.unicode.starts_uppercase(title) { return false }
+    let rest = title[murmur.unicode.at(title, 0).len..title.len]
+    murmur.unicode.all(rest, { c => murmur.unicode.is_lowercase(c) })
+        && murmur.words.is_one_of(murmur.unicode.lower(title), TITLES)
+}
+
+/// The closest custom-word key for a span whose edge words both belong to
+/// the match.
+fn match_span(span: [view str], opens_sentence: bool, keys: [Key], threshold: f64) -> Option<Match> {
+    let candidate = ngram(span)
+    if !is_supported(candidate) { return .None }
+    let letters = letters_of(candidate)
+    let as_name = written_as_name(span, opens_sentence)
+    let .Some(found) = find_best_match(letters, keys, threshold, as_name) else { return .None }
+    let key: view str = keys[found.key].key
+    // An everyday word is what the user said, unless it is the custom word
+    // itself, accents included: "an" never becomes "Anne", "mari" never
+    // becomes "Marie", "aime" never becomes "Aimé". A first name is not one:
+    // "Lucas" becomes the user's "Lukas".
+    let spelling = ""
+    for word in span { push_word_key(mut spelling, word) }
+    let respelled = spelling != keys[found.key].spelling
+    if span.len == 1 && respelled && is_everyday_word(spelling) { return .None }
+    // In French an accent makes a different word: "marié" is not "Marie",
+    // "câline" is not "Céline". An accented span spelled otherwise than the
+    // custom word is taken for it only when capitalised as a name and the
+    // accents are the only difference, as in "merci Clément" for the user's
+    // "Clement": "Léa" never becomes "Léo".
+    if respelled && spelling != candidate && !(as_name && candidate == key) { return .None }
+    // An edge word that matches no part of the custom word, or does not
+    // bring the span closer to it, is an ordinary word the span would
+    // swallow: "my" in "my I phone" for iPhone, "is" in "CHARGE B is" for
+    // ChargeBee, "app" in "chat app" for ChatGPT.
+    if span.len > 1 {
+        let target: [std.text.Char] = keys[found.key].letters
+        let first_len = match_key(span[0]).char_count()
+        let last_at = letters.len() - match_key(span[span.len - 1]).char_count()
+        if best_part_score(letters[0..first_len], target) >= threshold
+            || best_part_score(letters[last_at..letters.len()], target) >= threshold
+            || match_score(letters[first_len..letters.len()], target, false) <= found.score
+            || match_score(letters[0..last_at], target, false) <= found.score
+        {
+            return .None
+        }
+    }
+    .Some(found)
+}
+
+/// The match keys of `words` without a space between, so "Charge B" is
+/// compared with "ChargeBee".
+fn ngram(words: [view str]) -> str {
+    let key = ""
+    for word in words { push_match_key(mut key, word) }
+    key
+}
+
+const ENDINGS: [str; 4] = ["'s", "’s", "es", "s"]
+
+/// Where `ending` starts in `body`, a word without the punctuation after it:
+/// the letter or digit before it belongs to the word it is cut from.
+fn ending_start(body: str, ending: str) -> Option<u64> {
+    if body.len < ending.len { return .None }
+    let cut = body.len - ending.len
+    if !body.is_char_boundary(cut) || !body[cut..body.len].eq_ignore_ascii_case(ending) { return .None }
+    if murmur.unicode.last(body[0..cut]) is .Some(c) && std.text.is_alphanumeric(c) { .Some(cut) } else { .None }
+}
+
+/// French elisions, written against the next word: "d'Anthropic".
+const ELISIONS: [str; 12] = ["c", "d", "j", "l", "m", "n", "s", "t", "qu", "jusqu", "lorsqu", "puisqu"]
+
+/// Where the word starts after a French elision written against it, with any
+/// punctuation before it: "iPhone" in "«l'iPhone". 0 without one: "O'Brien"
+/// has none, "o" is not an elision.
+fn elision_end(word: str) -> u64 {
+    let at = 0
+    while at < word.len {
+        let d = murmur.unicode.at(word, at)
+        if d.c == '\'' || d.c == '’' {
+            let end = at + d.len
+            if end == word.len || !std.text.is_alphanumeric(murmur.unicode.at(word, end).c) { return 0 }
+            let start = 0
+            while start < at {
+                let head = murmur.unicode.at(word, start)
+                if std.text.is_alphanumeric(head.c) { break }
+                start += head.len
+            }
+            return if murmur.words.is_one_of(murmur.unicode.lower(word[start..at]), ELISIONS) { end } else { 0 }
+        }
+        at += d.len
+    }
+    0
+}
+
+/// Longest span matched against one custom word. Four covers a spelled-out
+/// acronym after a word, as in "Chat G P T".
+const MAX_SPAN_WORDS: u64 = 4
+
+/// A span of `len` words starting at word `start` that matches a custom word.
+@derive(Copy)
+struct Span {
+    start: u64,
+    len: u64,
+    /// The custom word it becomes.
+    word: u64,
+    /// The bytes of a French elision on the first word, kept before the
+    /// replacement: the "l'" of "l'iPhone".
+    elision: u64,
+    /// The bytes of a possessive or plural ending of the last word, kept
+    /// after the replacement: the "'s" of "ChatGPT's", the "s" of "iPhones".
+    ending: u64,
+    score: f64,
+}
+
+/// Every span of up to [`MAX_SPAN_WORDS`] words that matches a custom word and
+/// whose edge words both belong to the match. A French elision and a
+/// possessive ending are set aside before matching whenever that brings the
+/// span closer. A plural ending only when the whole span already matched, so
+/// "dans" never becomes a plural of the name "Dan".
+fn candidate_spans(words: [view str], keys: [Key], threshold: f64) -> Vec<Span> {
+    let spans: Vec<Span> = Vec.new()
+    for start in 0..words.len {
+        let opens = opens_sentence(words[0..start])
+        for len in 1..std.num.min(MAX_SPAN_WORDS, words.len - start) + 1 {
+            // Do not consume across a punctuation boundary. In
+            // "Charge B, che", the comma closes the candidate at "B,".
+            if len > 1 && punctuation(words[start + len - 2]).1.len > 0 { break }
+            let best: Option<Span> = .None
+            let elision = elision_end(words[start])
+            // An elision before an everyday word is never part of a name:
+            // "l'aura" is not "Laura", "d'une" is not "Dune".
+            let head = words[start]
+            if elision == 0 || !is_everyday_word(word_key(head[elision..head.len])) {
+                try_span(words[start..start + len], start, 0, opens, keys, threshold, mut best)
+            }
+            if elision > 0 {
+                try_span(words[start..start + len], start, elision, opens, keys, threshold, mut best)
+            }
+            if best is .Some(span) { spans.push(span) }
+        }
+    }
+    spans
+}
+
+/// Matches `words` with the first `elision` bytes left out, whole then
+/// without each ending, and keeps the closest in `best`.
+fn try_span(
+    words: [view str],
+    start: u64,
+    elision: u64,
+    opens_sentence: bool,
+    keys: [Key],
+    threshold: f64,
+    mut best: Option<Span>,
+) {
+    let span: Vec<view str> = words.to_vec()
+    let head = words[0]
+    span[0] = head[elision..head.len]
+    let whole = match_span(span, opens_sentence, keys, threshold)
+    if whole is .Some(found) {
+        keep(mut best, Span { start, len: words.len, word: keys[found.key].word_index, elision, ending: 0, score: found.score })
+    }
+    let tail = span[words.len - 1]
+    let suffix = punctuation(tail).1
+    let body = tail[0..tail.len - suffix.len]
+    for ending in ENDINGS {
+        if whole is .None && !murmur.unicode.starts_with_any(ending, "'’") { continue }
+        let .Some(cut) = ending_start(body, ending) else { continue }
+        let stem = "${body[0..cut]}$suffix"
+        let stemmed: Vec<view str> = span.clone()
+        stemmed[words.len - 1] = stem
+        if match_span(stemmed, opens_sentence, keys, threshold) is .Some(found) {
+            keep(mut best, Span { start, len: words.len, word: keys[found.key].word_index, elision, ending: ending.len, score: found.score })
+        }
+    }
+}
+
+fn keep(mut best: Option<Span>, span: Span) {
+    if best is .Some(found) && found.score <= span.score { return }
+    best = .Some(span)
+}
+
+/// A corrected text, and how many replacements changed it, for the Insights
+/// "dictionary fixes" count.
+pub struct Corrected { pub text: str, pub fixes: u32 }
+
+/// Corrects words of `text` to the closest custom words, by Levenshtein
+/// distance, Soundex and spans of several words ("Charge B" to "ChargeBee").
+/// `threshold` is the highest score accepted: 0.0 is an exact match, 1.0 any.
+pub fn apply_custom_words(text: str, custom_words: [str], threshold: f64) -> Corrected {
+    if custom_words.is_empty() { return Corrected { text: text.clone(), fixes: 0 } }
+    // Pre-compute normalized comparison keys to avoid repeated allocations.
+    let keys: Vec<Key> = Vec.with_capacity(custom_words.len)
+    for index in 0..custom_words.len { push_keys(mut keys, custom_words[index], index) }
+
+    let words = murmur.unicode.words(text)
+    // Take the closest spans first, so an exact match is never pre-empted by
+    // an overlapping fuzzy one that starts earlier. On a tie, the shorter
+    // span wins, then the later one.
+    let spans = candidate_spans(words, keys, threshold)
+    spans.sort_by({ a, b =>
+        if a.score < b.score { .Less }
+        else if a.score > b.score { .Greater }
+        else if a.len != b.len { a.len.cmp(b.len) }
+        else { b.start.cmp(a.start) }
+    })
+    let chosen: Vec<Option<Span>> = Vec.filled(words.len(), .None)
+    let taken: Vec<bool> = Vec.filled(words.len(), false)
+    for span in spans {
+        let free = true
+        for at in span.start..span.start + span.len { free = free && !taken[at] }
+        if !free { continue }
+        for at in span.start..span.start + span.len { taken[at] = true }
+        chosen[span.start] = .Some(span)
+    }
+
+    let out = std.text.with_capacity(text.len + 16)
+    let fixes: u32 = 0
+    let at = 0
+    while at < words.len() {
+        if at > 0 { out.push(" ") }
+        let .Some(span) = chosen[at] else {
+            out.push(words[at])
+            at += 1
+            continue
+        }
+        let original = words[at].to_owned()
+        for more in at + 1..at + span.len {
+            original.push(" ")
+            original.push(words[more])
+        }
+        let replaced = replace(original, words[at], words[at + span.len - 1], span, custom_words[span.word])
+        if replaced != original { fixes += 1 }
+        out.push(replaced)
+        at += span.len
+    }
+    Corrected { text: out, fixes }
+}
+
+/// `original` as the custom word, with the punctuation around its first and
+/// last words, and the elision, which already holds the punctuation before it.
+fn replace(original: str, first: str, last: str, span: Span, custom_word: str) -> str {
+    let prefix: view str = if span.elision > 0 { first[0..span.elision] } else { punctuation(first).0 }
+    let suffix = punctuation(last).1
+    let body = last[0..last.len - suffix.len]
+    let ending = body[body.len - span.ending..body.len]
+    let corrected = preserve_case(original[span.elision..original.len], custom_word)
+    "$prefix$corrected$ending$suffix"
+}
+
+/// Carries the case of the matched span over to the replacement. A shouted
+/// span ("CHARGE B") stays shouted; a capitalised span capitalises a plain
+/// replacement. A replacement with its own inner capitals ("iPhone") keeps
+/// its spelling, and a lone capital letter ("I phone") is not shouting.
+fn preserve_case(original: str, replacement: str) -> str {
+    if is_shouted(original) { return murmur.unicode.upper(replacement) }
+    if has_inner_capital(replacement) || !capital_first(original) { return replacement.clone() }
+    // One capital for one letter: "ß" gives "S".
+    if replacement.is_empty() { return "" }
+    let d = murmur.unicode.at(replacement, 0)
+    let capital = ""
+    murmur.unicode.push_upper(mut capital, d.c)
+    let out = capital[0..murmur.unicode.at(capital, 0).len].clone()
+    out.push(replacement[d.len..replacement.len])
+    out
+}
+
+fn has_inner_capital(s: str) -> bool {
+    if s.is_empty() { return false }
+    let at = murmur.unicode.at(s, 0).len
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if murmur.unicode.is_uppercase(d.c) { return true }
+        at += d.len
+    }
+    false
+}
+
+/// Whether the first letter of `s` is a capital.
+fn capital_first(s: str) -> bool {
+    let at = 0
+    while at < s.len {
+        let d = murmur.unicode.at(s, at)
+        if std.text.is_alphabetic(d.c) { return murmur.unicode.is_uppercase(d.c) }
+        at += d.len
+    }
+    false
+}
+
+/// The punctuation before and after a word. A word of punctuation alone
+/// ("?", "«") reports itself as both.
+fn punctuation(word: view str) -> (view str, view str) {
+    let start = 0
+    while start < word.len {
+        let d = murmur.unicode.at(word, start)
+        if std.text.is_alphanumeric(d.c) { break }
+        start += d.len
+    }
+    let end = word.len
+    while end > 0 {
+        let at = word.char_start_before(end)
+        if std.text.is_alphanumeric(murmur.unicode.at(word, at).c) { break }
+        end = at
+    }
+    (word[0..start], word[end..word.len])
+}
+
+/// Collapses repeated words (3+ repetitions) to a single instance, and
+/// repeated whitespace to a space. E.g., "wh wh wh wh" -> "wh",
+/// "I I I I" -> "I". Fillers and spoken formatting are `murmur.passes`' job.
+pub fn normalize(text: str) -> str {
+    let words = murmur.unicode.words(text)
+    let out = std.text.with_capacity(text.len)
+    let at = 0
+    while at < words.len() {
+        if at > 0 { out.push(" ") }
+        out.push(words[at])
+        let word = murmur.unicode.lower(words[at])
+        let count: u64 = 1
+        if murmur.unicode.all(word, { c => std.text.is_alphabetic(c) }) {
+            while at + count < words.len() && murmur.unicode.lower(words[at + count]) == word { count += 1 }
+        }
+        at += if count >= 3 { count } else { 1 }
+    }
+    out
+}

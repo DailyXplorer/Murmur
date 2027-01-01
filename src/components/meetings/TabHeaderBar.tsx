@@ -1,15 +1,27 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  memo,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretUpIcon } from "@phosphor-icons/react/dist/csr/CaretUp";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { findMatches } from "@/lib/meetings/search";
+import {
+  findFoldedMatches,
+  findMatches,
+  foldText,
+} from "@/lib/meetings/search";
 import { IconButton, IconToolbar } from "../ui/IconButton";
 import { Input } from "../ui/Input";
 
 interface Match {
-  item: number;
+  /** Its place among all the matches. */
+  index: number;
   start: number;
   end: number;
 }
@@ -32,76 +44,29 @@ const openingOf = (texts: string[], initial?: InitialTextSearch) => {
   return { query: initial.query, chosen: Math.max(at, 0) };
 };
 
-/**
- * Search across the texts of a tab, ignoring case and accents. `highlight`
- * renders one text with its matches marked; the current one scrolls into
- * view.
- */
-export const useTextSearch = (texts: string[], initial?: InitialTextSearch) => {
-  const [opening] = useState(() => openingOf(texts, initial));
-  const [searching, setSearching] = useState(opening !== null);
-  const [query, setTypedQuery] = useState(opening?.query ?? "");
-  const [chosen, setChosen] = useState(opening?.chosen ?? 0);
-  const currentMark = useRef<HTMLElement | null>(null);
+/** The matches of one text, `undefined` when it has none. Its props stay the
+ * same while the search does not change what it shows, so a long transcript
+ * only renders the texts that change. */
+export interface TextMarks {
+  matches: Match[] | undefined;
+  /** The index of the current match, or -1 when it is in another text. */
+  current: number;
+  currentMark: React.RefObject<HTMLElement | null>;
+}
 
-  const matches = useMemo<Match[]>(
-    () =>
-      searching
-        ? texts.flatMap((text, item) =>
-            findMatches(text, query).map(([start, end]) => ({
-              item,
-              start,
-              end,
-            })),
-          )
-        : [],
-    [texts, query, searching],
-  );
-  const byItem = useMemo(() => {
-    const map = new Map<number, Array<Match & { index: number }>>();
-    matches.forEach((match, index) => {
-      const list = map.get(match.item) ?? [];
-      list.push({ ...match, index });
-      map.set(match.item, list);
-    });
-    return map;
-  }, [matches]);
-
-  // The text can change under the search and leave fewer matches.
-  const current = Math.min(chosen, Math.max(matches.length - 1, 0));
-
-  const setQuery = (next: string) => {
-    setTypedQuery(next);
-    setChosen(0);
-  };
-  useEffect(() => {
-    currentMark.current?.scrollIntoView({ block: "center" });
-  }, [current, matches]);
-
-  const step = (by: number) => {
-    if (matches.length === 0) return;
-    setChosen((current + by + matches.length) % matches.length);
-  };
-
-  const close = () => {
-    setSearching(false);
-    setQuery("");
-  };
-
-  const highlight = (text: string, item: number): React.ReactNode => {
-    const own = byItem.get(item);
-    if (!own) return text;
+/** One text, with its matches marked. */
+export const MarkedText = memo<{ text: string } & TextMarks>(
+  function MarkedText({ text, matches, current, currentMark }) {
+    if (!matches) return text;
     const pieces: React.ReactNode[] = [];
     let at = 0;
-    for (const match of own) {
+    for (const match of matches) {
       pieces.push(text.slice(at, match.start));
       const isCurrent = match.index === current;
       pieces.push(
         <mark
           key={match.index}
-          ref={(element) => {
-            if (isCurrent) currentMark.current = element;
-          }}
+          ref={isCurrent ? currentMark : undefined}
           data-current={isCurrent || undefined}
           className={`rounded-sm ${
             isCurrent
@@ -116,6 +81,75 @@ export const useTextSearch = (texts: string[], initial?: InitialTextSearch) => {
     }
     pieces.push(text.slice(at));
     return pieces;
+  },
+);
+
+/**
+ * Search across the texts of a tab, ignoring case and accents. `marksOf`
+ * gives a `MarkedText` the matches of one text; the current one scrolls into
+ * view.
+ */
+export const useTextSearch = (texts: string[], initial?: InitialTextSearch) => {
+  const [opening] = useState(() => openingOf(texts, initial));
+  const [searching, setSearching] = useState(opening !== null);
+  const [query, setTypedQuery] = useState(opening?.query ?? "");
+  const [chosen, setChosen] = useState(opening?.chosen ?? 0);
+  const currentMark = useRef<HTMLElement | null>(null);
+
+  const folded = useMemo(
+    () => (searching ? texts.map(foldText) : []),
+    [texts, searching],
+  );
+  const { byItem, count } = useMemo(() => {
+    const byItem = new Map<number, Match[]>();
+    let count = 0;
+    folded.forEach((text, item) => {
+      const found = findFoldedMatches(text, query);
+      if (found.length === 0) return;
+      byItem.set(
+        item,
+        found.map(([start, end]) => ({ index: count++, start, end })),
+      );
+    });
+    return { byItem, count };
+  }, [folded, query]);
+
+  // The text can change under the search and leave fewer matches.
+  const current = Math.min(chosen, Math.max(count - 1, 0));
+  // The letters typed show at once; the marks of a long transcript follow, and
+  // a new letter interrupts them.
+  const marks = useDeferredValue(
+    useMemo(() => ({ texts, byItem, current }), [texts, byItem, current]),
+  );
+
+  const setQuery = (next: string) => {
+    setTypedQuery(next);
+    setChosen(0);
+  };
+  useEffect(() => {
+    currentMark.current?.scrollIntoView({ block: "center" });
+  }, [marks.current, marks.byItem]);
+
+  const step = (by: number) => {
+    if (count === 0) return;
+    setChosen((current + by + count) % count);
+  };
+
+  const close = () => {
+    setSearching(false);
+    setQuery("");
+  };
+
+  const marksOf = (item: number): TextMarks => {
+    // Marks still on their way from another text must not cut this one.
+    const matches =
+      marks.texts[item] === texts[item] ? marks.byItem.get(item) : undefined;
+    const holdsCurrent = matches?.some(({ index }) => index === marks.current);
+    return {
+      matches,
+      current: holdsCurrent ? marks.current : -1,
+      currentMark,
+    };
   };
 
   return {
@@ -124,10 +158,10 @@ export const useTextSearch = (texts: string[], initial?: InitialTextSearch) => {
     close,
     query,
     setQuery,
-    count: matches.length,
+    count,
     current,
     step,
-    highlight,
+    marksOf,
   };
 };
 

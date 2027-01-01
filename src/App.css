@@ -12,7 +12,7 @@
 /* Murmur's theme, one member per accent, picked by `data-astryx-theme` on
    <html> (applyAccentColor). Generated: bun run theme:build. */
 @import "./styles/astryx/murmur-family.css";
-@import "@fontsource-variable/hubot-sans";
+@import "@fontsource-variable/hubot-sans/standard.css"; /* the default file is condensed since 6.0.0 */
 @import "@fontsource-variable/libre-franklin";
 @import "./styles/theme.css";
 
@@ -132,6 +132,37 @@
   fill: var(--color-logo-stroke);
   stroke: var(--color-logo-stroke);
   stroke-width: 1;
+}
+
+/* A toolbar's icon button, painted with its row while nothing presses it.
+   Astryx positions and scales every button, by 1 at rest, and gives it a
+   hidden status line for a loading state Murmur's icon buttons do not have.
+   WebKit makes a layer of its own of each of the two, and sorts them all again
+   when a row comes or goes: a history of 300 dictations scrolled at 37 frames
+   a second. Astryx needs the position under a coarse pointer, for the wider
+   hit area. */
+@media (pointer: fine) {
+  /* Components layer: a button placed by a utility, such as the cross of the
+     search field, keeps its place. */
+  @layer components {
+    .murmur-icon-toolbar {
+      position: static;
+    }
+  }
+  .murmur-icon-toolbar:not(:active, [data-astryx-press]) {
+    transform: none;
+  }
+  .murmur-icon-toolbar > [role="status"]:empty {
+    display: none;
+  }
+  /* The icons fit their box, and clipping each one slows Chromium's paint.
+     A clipped icon shrinks to its slot: without the clip, the minimum has to
+     say so. */
+  .murmur-icon-toolbar svg {
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+  }
 }
 
 /* An icon button that is on (a starred entry) or whose menu is open. */

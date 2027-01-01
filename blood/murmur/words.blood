@@ -1,0 +1,165 @@
+/// A transcript as words and the gaps between them, so a pass can match
+/// whole words and rewrite only the text around them
+/// (`audio_toolkit/text_passes/words.rs`).
+namespace murmur.words
+
+/// One word and the text before it (spaces, punctuation, line breaks).
+pub struct Item {
+    pub gap: str,
+    pub word: str,
+    /// The word in lowercase, with a typographic apostrophe made straight.
+    key: str,
+}
+
+fn Item.new(move gap: str, move word: str) -> Item {
+    let key = key_of(word)
+    Item { gap, word, key }
+}
+
+fn key_of(word: str) -> str {
+    let key = murmur.unicode.lower(word)
+    if key.contains("’") { key.replace("’", "'") } else { key }
+}
+
+pub struct Words {
+    pub items: Vec<Item>,
+    pub tail: str,
+}
+
+/// Apostrophes and hyphens join letters into one word ("d'exclamation",
+/// "uh-oh"), so a pass never matches half of a compound.
+fn is_joiner(c: std.text.Char) -> bool {
+    c == '\'' || c == '’' || c == '-'
+}
+
+pub fn Words.parse(text: str) -> Words {
+    let items: Vec<Item> = Vec.new()
+    let gap_start = 0
+    let start = 0
+    let inside = false
+    // Whether the scalar just before `at` is a letter or a digit.
+    let after_letter = false
+    let at = 0
+    while at < text.len {
+        let d = murmur.unicode.at(text, at)
+        let letter = std.text.is_alphanumeric(d.c)
+        let next = at + d.len
+        let in_word = letter
+            || (after_letter && is_joiner(d.c) && next < text.len && std.text.is_alphanumeric(murmur.unicode.at(text, next).c))
+        if in_word && !inside {
+            start = at
+        } else if !in_word && inside {
+            items.push(Item.new(text[gap_start..start].clone(), text[start..at].clone()))
+            gap_start = at
+        }
+        inside = in_word
+        after_letter = letter
+        at = next
+    }
+    if inside {
+        items.push(Item.new(text[gap_start..start].clone(), text[start..text.len].clone()))
+        gap_start = text.len
+    }
+    Words { items, tail: text[gap_start..text.len].clone() }
+}
+
+pub fn Words.join(words: Words) -> str {
+    let len = words.tail.len
+    for item in words.items { len += item.gap.len + item.word.len }
+    let out = std.text.with_capacity(len)
+    for item in words.items {
+        out.push(item.gap)
+        out.push(item.word)
+    }
+    out.push(words.tail)
+    out
+}
+
+/// The word at `index`, lowercase, with a typographic apostrophe made
+/// straight. Empty past the last word: no word is.
+pub fn Words.key(words: Words, index: u64) -> view str {
+    if index < words.items.len() { words.items[index].key } else { "" }
+}
+
+/// The key of the word before `index`, empty for the first one.
+pub fn Words.key_before(words: Words, index: u64) -> view str {
+    if index == 0 { "" } else { words.key(index - 1) }
+}
+
+/// Whether the words from `start` spell `phrase`, words separated by a
+/// space, case-insensitively.
+pub fn Words.matches(words: Words, start: u64, phrase: str) -> bool {
+    // Nearly every word fails on its first letter.
+    let first = words.key(start)
+    if first.is_empty() || first.byte(0) != phrase.byte(0) { return false }
+    let index = start
+    let at = 0
+    while at < phrase.len {
+        let end = phrase.find_from(" ", at) ?? phrase.len
+        if words.key(index) != phrase[at..end] { return false }
+        index += 1
+        at = end + 1
+    }
+    true
+}
+
+/// The gap after the word at `index`: the next word's gap, or the tail.
+pub fn Words.gap_after(words: Words, index: u64) -> view str {
+    if index + 1 < words.items.len() { words.items[index + 1].gap } else { words.tail }
+}
+
+/// Removes the words `start..end` and joins the gap before them to the
+/// gap after them with `join(before, after, a word follows)`.
+pub fn Words.splice(mut words: Words, start: u64, end: u64, join: |str, str, bool| -> str) {
+    let has_next = end < words.items.len()
+    let joined = join(
+        words.items[start].gap,
+        if has_next { words.items[end].gap } else { words.tail },
+        has_next,
+    )
+    if has_next {
+        words.items[end].gap = joined
+    } else {
+        words.tail = joined
+    }
+    let count = end - start
+    for at in end..words.items.len() { words.items.swap(at - count, at) }
+    words.items.truncate(words.items.len() - count)
+}
+
+/// Whether the word at `index` begins a sentence: first in the text, or
+/// after a sentence end or a line break.
+pub fn Words.starts_sentence(words: Words, index: u64) -> bool {
+    if index == 0 { return true }
+    let gap = murmur.unicode.trim_end_of(words.items[index].gap, murmur.unicode.BLANKS)
+    murmur.unicode.ends_with_any(gap, ".!?…\n")
+}
+
+pub fn Words.capitalize(mut words: Words, index: u64) {
+    if index < words.items.len() {
+        let capitalized = murmur.unicode.capitalized(words.items[index].word)
+        words.items[index].key = key_of(capitalized)
+        words.items[index].word = capitalized
+    }
+}
+
+/// Only spaces sit before the word at `at`.
+pub fn Words.only_spaces(words: Words, at: u64) -> bool {
+    murmur.unicode.all(words.items[at].gap, { c => c == ' ' })
+}
+
+/// Lowercase, or capitalised on its first letter only: "um" and "Um", never
+/// "UM" or "ER", which are abbreviations.
+pub fn spoken_case(word: str) -> bool {
+    let lowered = murmur.unicode.lower(word)
+    word == lowered || word == murmur.unicode.capitalized(lowered)
+}
+
+/// Whether `word` is one of `list`. No list holds an empty word, which
+/// stands for no word.
+pub fn is_one_of(word: str, list: [str]) -> bool {
+    for item in list {
+        if word == item { return true }
+    }
+    false
+}

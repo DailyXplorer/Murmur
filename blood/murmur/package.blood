@@ -1,0 +1,7 @@
+/// `murmur`: the dictation core of the Murmur app, rewritten from the Rust in
+/// `src-tauri/src` without a capability, C or FFI.
+Package {
+    name: "murmur"
+    src: "."
+    caps: []
+}

@@ -1,8 +1,76 @@
 use super::*;
 
+/// Watches the resident memory of this process's children: the meetings
+/// helper runs twice at once, so the largest child does not say what the
+/// analysis takes.
+#[cfg(target_os = "macos")]
+pub(super) struct ChildrenMemory {
+    stop: mpsc::Sender<()>,
+    peak: std::thread::JoinHandle<u64>,
+}
+
+#[cfg(target_os = "macos")]
+impl ChildrenMemory {
+    pub(super) fn watch() -> Self {
+        let (stop, stopped) = mpsc::channel();
+        let every = Duration::from_millis(250);
+        let peak = std::thread::spawn(move || {
+            let mut peak = 0;
+            while stopped.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+                peak = peak.max(children_rss());
+            }
+            peak
+        });
+        Self { stop, peak }
+    }
+
+    /// The most the children held together, in bytes. A child larger than
+    /// any sum seen between two looks counts too.
+    pub(super) fn peak(self) -> u64 {
+        drop(self.stop);
+        self.peak.join().unwrap().max(largest_child_rss())
+    }
+}
+
+/// Windows analyses in the app: there is no helper process to measure.
+#[cfg(target_os = "windows")]
+pub(super) struct ChildrenMemory;
+
+#[cfg(target_os = "windows")]
+impl ChildrenMemory {
+    pub(super) fn watch() -> Self {
+        Self
+    }
+
+    pub(super) fn peak(self) -> u64 {
+        0
+    }
+}
+
+/// The resident memory of the children running now, in bytes.
+#[cfg(target_os = "macos")]
+fn children_rss() -> u64 {
+    let mut children: [libc::pid_t; 16] = [0; 16];
+    // SAFETY: the buffer is as large as said. Entries past the last child
+    // stay 0.
+    unsafe {
+        libc::proc_listchildpids(
+            std::process::id() as libc::pid_t,
+            children.as_mut_ptr().cast(),
+            std::mem::size_of_val(&children) as libc::c_int,
+        )
+    };
+    children
+        .into_iter()
+        .filter(|pid| *pid > 0)
+        .filter_map(usage_of)
+        .map(|usage| usage.ri_resident_size)
+        .sum()
+}
+
 /// The peak resident memory of the largest child waited for, in bytes.
 #[cfg(target_os = "macos")]
-pub(super) fn children_peak_rss() -> u64 {
+fn largest_child_rss() -> u64 {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: `usage` is a valid rusage to write into.
     assert_eq!(
@@ -13,10 +81,15 @@ pub(super) fn children_peak_rss() -> u64 {
     unsafe { usage.assume_init() }.ru_maxrss as u64
 }
 
-/// Windows analyses in the app: there is no helper process to measure.
-#[cfg(target_os = "windows")]
-pub(super) fn children_peak_rss() -> u64 {
-    0
+/// What macOS counts for a process, `None` when it is gone.
+#[cfg(target_os = "macos")]
+fn usage_of(pid: libc::pid_t) -> Option<libc::rusage_info_v4> {
+    let mut info = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
+    // SAFETY: `info` is a valid rusage_info_v4 to write into, as the flavor says.
+    let read =
+        unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, info.as_mut_ptr().cast()) };
+    // SAFETY: proc_pid_rusage succeeded, and the struct was zeroed before.
+    (read == 0).then(|| unsafe { info.assume_init() })
 }
 
 /// This process's peak footprint, in bytes. Unlike its resident size, it
@@ -24,18 +97,9 @@ pub(super) fn children_peak_rss() -> u64 {
 /// debug build.
 #[cfg(target_os = "macos")]
 pub(super) fn peak_footprint() -> u64 {
-    let mut info = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
-    // SAFETY: `info` is a valid rusage_info_v4 to write into, as the flavor says.
-    let read = unsafe {
-        libc::proc_pid_rusage(
-            std::process::id() as libc::c_int,
-            libc::RUSAGE_INFO_V4,
-            info.as_mut_ptr().cast(),
-        )
-    };
-    assert_eq!(read, 0);
-    // SAFETY: proc_pid_rusage succeeded, and the struct was zeroed before.
-    unsafe { info.assume_init() }.ri_lifetime_max_phys_footprint
+    usage_of(std::process::id() as libc::pid_t)
+        .expect("the process reads its own memory")
+        .ri_lifetime_max_phys_footprint
 }
 
 /// The most memory this process had committed, in bytes: what it asked

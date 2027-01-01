@@ -4,6 +4,8 @@ use rusqlite::Connection;
 use rusqlite_migration::{Migrations, M};
 use std::path::Path;
 
+use super::integrity;
+
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
 /// have been applied using SQLite's user_version pragma.
@@ -144,15 +146,7 @@ pub(crate) fn init_database(db_path: &Path) -> Result<()> {
     info!("Initializing database at {:?}", db_path);
 
     let mut conn = Connection::open(db_path)?;
-    // Reading the schema fails fast on a file that is not a database.
-    let integrity: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
-    if integrity != "ok" {
-        return Err(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT),
-            Some(integrity),
-        )
-        .into());
-    }
+    integrity::check_tables(&conn, db_path)?;
 
     migrate_from_tauri_plugin_sql(&conn)?;
 

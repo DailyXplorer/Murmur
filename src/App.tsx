@@ -30,8 +30,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MurmurTheme } from "./components/theme/MurmurTheme";
 import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
 import { WhatsNewGate } from "./components/whats-new";
-import { useSettings } from "./hooks/useSettings";
-import { useLocalModel } from "./hooks/useLocalModel";
+import { useSettingsValue } from "./hooks/useSettings";
 import { useSettingsStore } from "./stores/settingsStore";
 import {
   commands,
@@ -198,7 +197,14 @@ function App() {
       show();
     }
   };
-  const { settings, updateSetting, refreshSettings } = useSettings();
+  // Only what the shell reads: the open page renders by itself.
+  const settings = useSettingsValue((current) => ({
+    debug_mode: current?.debug_mode ?? false,
+    dictation_style: current?.dictation_style ?? "normal",
+    usesLocalEngine: current?.transcription_engine === "local",
+  }));
+  const updateSetting = useSettingsStore((state) => state.updateSetting);
+  const refreshSettings = useSettingsStore((state) => state.refreshSettings);
   const refreshAudioDevices = useSettingsStore(
     (state) => state.refreshAudioDevices,
   );
@@ -206,7 +212,6 @@ function App() {
     (state) => state.refreshOutputDevices,
   );
   const hasCompletedPostOnboardingInit = useRef(false);
-  const localModel = useLocalModel();
 
   useEffect(() => {
     checkOnboardingStatus();
@@ -259,8 +264,7 @@ function App() {
 
       if (isDebugShortcut) {
         event.preventDefault();
-        const currentDebugMode = settings?.debug_mode ?? false;
-        updateSetting("debug_mode", !currentDebugMode);
+        updateSetting("debug_mode", !settings.debug_mode);
       }
     };
 
@@ -268,7 +272,7 @@ function App() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [settings?.debug_mode, updateSetting]);
+  }, [settings.debug_mode, updateSetting]);
 
   useEffect(() => {
     const unlisten = listen<RecordingErrorEvent>("recording-error", (event) => {
@@ -579,11 +583,8 @@ function App() {
 
   // While the user grants permissions and connects ChatGPT, the model
   // downloads; this says how far it got.
-  const downloadingPill = settings?.transcription_engine === "local" && (
-    <LocalModelPill
-      status={localModel}
-      className="pointer-events-none fixed top-3 end-3 z-10"
-    />
+  const downloadingPill = settings.usesLocalEngine && (
+    <LocalModelPill className="pointer-events-none fixed top-3 end-3 z-10" />
   );
 
   let content: ReactNode;
@@ -624,7 +625,7 @@ function App() {
       <>
         {downloadingPill}
         <StyleOnboarding
-          stored={settings?.dictation_style ?? "normal"}
+          stored={settings.dictation_style}
           onContinue={handleStyleChoice}
           onSkip={leaveStyleStep}
         />
@@ -655,11 +656,8 @@ function App() {
               className="relative flex-1 overflow-y-auto"
             >
               <div className="flex flex-col items-center gap-4 px-[26px] py-[22px]">
-                {settings?.transcription_engine === "local" && (
-                  <LocalModelPill
-                    status={localModel}
-                    className="flex w-full max-w-3xl justify-end"
-                  />
+                {settings.usesLocalEngine && (
+                  <LocalModelPill className="flex w-full max-w-3xl justify-end" />
                 )}
                 {!isWindows && <AccessibilityPermissions />}
                 {(currentSection === "general" ||

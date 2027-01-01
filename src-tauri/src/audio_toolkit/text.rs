@@ -1,7 +1,5 @@
 use crate::meetings::tokens::is_title;
 use natural::phonetics::soundex;
-use once_cell::sync::Lazy;
-use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use strsim::levenshtein;
@@ -40,17 +38,33 @@ pub(crate) fn is_everyday_word(word: &str) -> bool {
 /// [`word_key`] without accents, so a name compares equal however the
 /// transcriber accented it: "Zoé" and "Zoe" both give "zoe".
 fn build_match_key(word: &str) -> String {
-    word_key(word)
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .collect()
+    let key = word_key(word);
+    if key.is_ascii() {
+        return key;
+    }
+    key.nfd().filter(|c| !is_combining_mark(*c)).collect()
 }
 
 struct CustomWordMatchKey {
     word_index: usize,
     key: String,
+    /// The characters of `key`, and its [`letter_set`].
+    len: usize,
+    letters: u64,
     /// The [`word_key`] the key was folded from, accents kept.
     spelling: String,
+}
+
+impl CustomWordMatchKey {
+    fn new(word_index: usize, key: String, spelling: String) -> Self {
+        Self {
+            word_index,
+            len: key.chars().count(),
+            letters: letter_set(&key),
+            key,
+            spelling,
+        }
+    }
 }
 
 fn build_custom_word_match_keys(word: &str, word_index: usize) -> Vec<CustomWordMatchKey> {
@@ -61,22 +75,22 @@ fn build_custom_word_match_keys(word: &str, word_index: usize) -> Vec<CustomWord
     // whitespace tokenization is not suitable for CJK scripts, whose custom
     // words are simply skipped by this fallback.
     if is_supported_fuzzy_key(&primary_key) {
-        keys.push(CustomWordMatchKey {
+        keys.push(CustomWordMatchKey::new(
             word_index,
-            key: primary_key.clone(),
-            spelling: word_key(word),
-        });
+            primary_key.clone(),
+            word_key(word),
+        ));
     }
 
     if word.contains('&') {
         let expanded = word.replace('&', " and ");
         let expanded_key = build_match_key(&expanded);
         if is_supported_fuzzy_key(&expanded_key) && expanded_key != primary_key {
-            keys.push(CustomWordMatchKey {
+            keys.push(CustomWordMatchKey::new(
                 word_index,
-                key: expanded_key,
-                spelling: word_key(&expanded),
-            });
+                expanded_key,
+                word_key(&expanded),
+            ));
         }
     }
 
@@ -97,6 +111,29 @@ fn supports_soundex(key: &str) -> bool {
 /// The longest word too short for a reliable Soundex code.
 const MAX_SHORT_WORD_LEN: usize = 4;
 
+/// What sounding alike makes of a score.
+const PHONETIC_BOOST: f64 = 0.3;
+
+/// Whether the two are worth a Soundex code. It keeps the initial letter, so
+/// both encodings are skipped when it differs, but an edit to that letter is
+/// still allowed. Short words need a capital mid-sentence so "Zack" can
+/// become "Zach" without turning "lu" into "Lou".
+fn may_sound_alike(candidate: &str, key: &str, written_as_name: bool) -> bool {
+    candidate.as_bytes().first() == key.as_bytes().first()
+        && (written_as_name || candidate.len().min(key.len()) > MAX_SHORT_WORD_LEN)
+}
+
+/// The letters a key holds, one bit each. Two letters may share a bit.
+fn letter_set(key: &str) -> u64 {
+    key.chars().fold(0, |set, c| set | 1 << (u32::from(c) % 64))
+}
+
+/// A count of edits two keys are never closer than: one edit puts right at
+/// most one letter that only the first holds, and one that only the second.
+fn fewest_edits(a: u64, b: u64) -> u32 {
+    (a & !b).count_ones().max((b & !a).count_ones())
+}
+
 /// Scores a candidate against one custom-word key: normalized Levenshtein
 /// distance, boosted when both sound alike. Lower is closer; 0.0 is exact.
 /// `written_as_name` is a single dictated word with a capital letter.
@@ -108,18 +145,14 @@ fn match_score(candidate: &str, key: &str, written_as_name: bool) -> f64 {
         1.0
     };
 
-    // Soundex keeps the initial letter. Skip both encodings when it
-    // differs, but still allow an edit to that letter. Only ASCII letters
-    // qualify. Short words need a capital mid-sentence so "Zack" can
-    // become "Zach" without turning "lu" into "Lou".
-    let phonetic_match = candidate.as_bytes().first() == key.as_bytes().first()
+    // Only ASCII letters qualify.
+    let phonetic_match = may_sound_alike(candidate, key, written_as_name)
         && supports_soundex(candidate)
         && supports_soundex(key)
-        && (written_as_name || candidate.len().min(key.len()) > MAX_SHORT_WORD_LEN)
         && soundex(candidate, key);
 
     if phonetic_match {
-        levenshtein_score * 0.3
+        levenshtein_score * PHONETIC_BOOST
     } else {
         levenshtein_score
     }
@@ -138,17 +171,29 @@ fn find_best_match<'a>(
         return None;
     }
 
+    let candidate_letters = letter_set(candidate);
     let mut best_match: Option<(&CustomWordMatchKey, f64)> = None;
 
     for custom_word_key in custom_word_match_keys {
         // Skip if lengths are too different (optimization + prevents over-matching)
         // Use percentage-based check: max 25% length difference (prevents n-grams from
         // matching significantly shorter custom words, e.g., "openaigpt" vs "openai")
-        let custom_word_len = custom_word_key.key.chars().count();
+        let custom_word_len = custom_word_key.len;
         let len_diff = candidate_len.abs_diff(custom_word_len) as f64;
         let max_len = candidate_len.max(custom_word_len) as f64;
         let max_allowed_diff = (max_len * 0.25).max(2.0);
         if len_diff > max_allowed_diff {
+            continue;
+        }
+
+        // Nearly every custom word shares too few letters with the span for
+        // any score that counts. The exact one takes far longer to tell.
+        let edits = fewest_edits(candidate_letters, custom_word_key.letters);
+        let mut lowest_score = f64::from(edits) / max_len;
+        if may_sound_alike(candidate, &custom_word_key.key, written_as_name) {
+            lowest_score *= PHONETIC_BOOST;
+        }
+        if lowest_score >= threshold {
             continue;
         }
 
@@ -536,16 +581,12 @@ fn extract_punctuation(word: &str) -> (&str, &str) {
     (prefix, suffix)
 }
 
-static MULTI_SPACE_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}").unwrap());
-
-/// Collapses repeated words (3+ repetitions) to a single instance.
+/// Collapses repeated words (3+ repetitions) to a single instance, and the
+/// whitespace between words to one space.
 /// E.g., "wh wh wh wh" -> "wh", "I I I I" -> "I"
-fn collapse_stutters(text: &str) -> String {
+/// Fillers and spoken formatting are `text_passes`' job.
+pub fn normalize_transcription_output(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return text.to_string();
-    }
-
     let mut result: Vec<&str> = Vec::new();
     let mut i = 0;
 
@@ -573,18 +614,6 @@ fn collapse_stutters(text: &str) -> String {
     }
 
     result.join(" ")
-}
-
-/// Collapses stutters and repeated whitespace. Fillers and spoken formatting
-/// are `text_passes`' job.
-pub fn normalize_transcription_output(text: &str) -> String {
-    let mut normalized = collapse_stutters(text);
-
-    normalized = MULTI_SPACE_PATTERN
-        .replace_all(&normalized, " ")
-        .to_string();
-
-    normalized.trim().to_string()
 }
 
 #[cfg(test)]

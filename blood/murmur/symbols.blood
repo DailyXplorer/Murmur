@@ -1,0 +1,133 @@
+/// Spoken symbols (`audio_toolkit/text_passes/symbols.rs`).
+namespace murmur.symbols
+
+/// How a symbol attaches to the words around it.
+@derive(Copy, Eq)
+enum Kind {
+    /// Sticks to the word before and the word after: "my underscore name" is
+    /// `my_name`. Needs both.
+    Between,
+    /// Like `Between`, and with no word before it in the clause only sticks
+    /// to the one after: "at sign bob" is `@bob`.
+    Affix,
+    /// Sticks to the word after only: "hashtag release" is `#release`.
+    Prefix,
+}
+
+struct Symbol { phrase: str, words: u64, mark: str, kind: Kind }
+
+/// A bare "slash", "dash", "dot", "point" or "hash" is left out of English:
+/// each is also an everyday word ("slash prices", "a dash of salt", "hash
+/// browns"). "tiret" is left out of French for the same reason.
+const EN: [Symbol; 8] = [
+    Symbol { phrase: "at sign", words: 2, mark: "@", kind: .Affix },
+    Symbol { phrase: "hashtag", words: 1, mark: "#", kind: .Prefix },
+    Symbol { phrase: "hash sign", words: 2, mark: "#", kind: .Prefix },
+    Symbol { phrase: "underscore", words: 1, mark: "_", kind: .Between },
+    Symbol { phrase: "forward slash", words: 2, mark: "/", kind: .Affix },
+    Symbol { phrase: "back slash", words: 2, mark: "\\", kind: .Affix },
+    Symbol { phrase: "backslash", words: 1, mark: "\\", kind: .Affix },
+    Symbol { phrase: "hyphen", words: 1, mark: "-", kind: .Between },
+]
+
+const FR: [Symbol; 17] = [
+    Symbol { phrase: "arobase", words: 1, mark: "@", kind: .Affix },
+    Symbol { phrase: "arobas", words: 1, mark: "@", kind: .Affix },
+    Symbol { phrase: "hashtag", words: 1, mark: "#", kind: .Prefix },
+    Symbol { phrase: "signe dièse", words: 2, mark: "#", kind: .Prefix },
+    Symbol { phrase: "mot-dièse", words: 1, mark: "#", kind: .Prefix },
+    Symbol { phrase: "dièse", words: 1, mark: "#", kind: .Prefix },
+    Symbol { phrase: "tiret bas", words: 2, mark: "_", kind: .Between },
+    Symbol { phrase: "tiret du huit", words: 3, mark: "_", kind: .Between },
+    Symbol { phrase: "tiret du 8", words: 3, mark: "_", kind: .Between },
+    Symbol { phrase: "underscore", words: 1, mark: "_", kind: .Between },
+    Symbol { phrase: "slash", words: 1, mark: "/", kind: .Affix },
+    Symbol { phrase: "barre oblique inversée", words: 3, mark: "\\", kind: .Affix },
+    Symbol { phrase: "barre oblique", words: 2, mark: "/", kind: .Affix },
+    Symbol { phrase: "antislash", words: 1, mark: "\\", kind: .Affix },
+    Symbol { phrase: "anti-slash", words: 1, mark: "\\", kind: .Affix },
+    Symbol { phrase: "backslash", words: 1, mark: "\\", kind: .Affix },
+    Symbol { phrase: "trait d'union", words: 2, mark: "-", kind: .Between },
+]
+
+/// Words before "dièse" that make it a note: "do dièse".
+const FR_NOTES: [str; 8] = ["do", "ré", "re", "mi", "fa", "sol", "la", "si"]
+
+/// Words that turn the symbol's name into a noun about the key itself: "the
+/// underscore key", "ce symbole".
+const EN_NAMED: [str; 7] = ["key", "keys", "character", "characters", "symbol", "symbols", "button"]
+const FR_NAMED: [str; 7] = ["touche", "touches", "caractère", "caractères", "symbole", "symboles", "bouton"]
+
+/// Articles and demonstratives. Possessives are left out: "my underscore
+/// name" is an identifier.
+const EN_ARTICLES: [str; 6] = ["a", "an", "the", "this", "these", "those"]
+const FR_ARTICLES: [str; 11] = ["un", "une", "le", "la", "les", "du", "des", "ce", "cet", "cette", "ces"]
+
+/// Words before "underscore" that make it a verb: "we underscore several
+/// risks", "to underscore key lessons".
+const EN_VERB_CONTEXT: [str; 11] = [
+    "to", "we", "you", "they", "would", "can", "could", "should", "must", "might", "shall",
+]
+/// Words that also start identifiers ("it underscore value" is `it_value`), so
+/// they make "underscore" a verb only when an object starts after it.
+const EN_VERB_OR_NAME: [str; 9] = ["it", "i", "he", "she", "will", "may", "not", "also", "just"]
+const EN_OBJECT_STARTS: [str; 20] = [
+    "the", "a", "an", "this", "that", "these", "those", "our", "their", "his", "her", "its", "my",
+    "your", "how", "what", "why", "all", "both", "each",
+]
+
+/// Whether `word` names a key or a character.
+pub fn is_named(word: str, language: murmur.passes.Language) -> bool {
+    if language.is_fr() { murmur.words.is_one_of(word, FR_NAMED) } else { murmur.words.is_one_of(word, EN_NAMED) }
+}
+
+fn is_article(word: str, language: murmur.passes.Language) -> bool {
+    if language.is_fr() { murmur.words.is_one_of(word, FR_ARTICLES) } else { murmur.words.is_one_of(word, EN_ARTICLES) }
+}
+
+/// Turns spoken symbols into the character, stuck to the neighbouring words
+/// as the symbol is written. A command needs the word after it, and never
+/// sits in a noun phrase: "a hashtag", "the underscore key", "an at sign of
+/// sorts" keep their words.
+pub fn apply(mut words: murmur.words.Words, language: murmur.passes.Language) {
+    let symbols: [Symbol] = if language.is_fr() { FR } else { EN }
+    let index = 0
+    while index < words.items.len() {
+        let found = symbols.find_index({ symbol => words.matches(index, symbol.phrase) && fires(words, index, symbol, language) })
+        let .Some(at) = found else {
+            index += 1
+            continue
+        }
+        let mark: view str = symbols[at].mark
+        let joins_left = symbols[at].kind != .Prefix && has_word_before(words, index)
+        words.splice(index, index + symbols[at].words, { before, _, _ =>
+            if joins_left { mark.to_owned() } else { "$before$mark" }
+        })
+    }
+}
+
+fn fires(words: murmur.words.Words, index: u64, symbol: Symbol, language: murmur.passes.Language) -> bool {
+    let next = index + symbol.words
+    if next >= words.items.len() || !words.only_spaces(next) { return false }
+    if is_named(words.key(next), language) || murmur.passes.before_continuation(words, next, language) { return false }
+    let before = words.key_before(index)
+    if is_named(before, language) { return false }
+    if symbol.phrase == "dièse" && murmur.words.is_one_of(before, FR_NOTES) { return false }
+    if symbol.kind == .Prefix { return !murmur.passes.after_opener(words, index, language) }
+    if !has_word_before(words, index) { return symbol.kind == .Affix }
+    if is_article(before, language) { return false }
+    if language.is_fr() || symbol.phrase != "underscore" { return true }
+    // "underscore" is also an English verb: "we underscore the risk".
+    !(murmur.words.is_one_of(before, EN_VERB_CONTEXT)
+        || (murmur.words.is_one_of(before, EN_VERB_OR_NAME) && murmur.words.is_one_of(words.key(next), EN_OBJECT_STARTS)))
+}
+
+/// A word sits right before the command, with only spaces between.
+fn has_word_before(words: murmur.words.Words, index: u64) -> bool {
+    index > 0 && words.only_spaces(index) && !words.items[index].gap.is_empty()
+}
+
+/// The command at `index` follows an article or a demonstrative: "the open quote", "un slash".
+pub fn after_article(words: murmur.words.Words, index: u64, language: murmur.passes.Language) -> bool {
+    index > 0 && words.only_spaces(index) && is_article(words.key(index - 1), language)
+}

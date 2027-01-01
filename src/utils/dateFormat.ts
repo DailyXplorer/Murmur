@@ -1,3 +1,16 @@
+import { perLocale } from "./perLocale";
+
+const dateTime = perLocale(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+);
+
 /**
  * Format a Unix timestamp as a localized date and time string, or return the
  * input unchanged when it does not parse
@@ -14,13 +27,7 @@ export const formatDateTime = (timestamp: string, locale: string): string => {
       return timestamp;
     }
 
-    return new Intl.DateTimeFormat(locale, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
+    return dateTime(locale).format(date);
   } catch (error) {
     console.error("Failed to format date:", error);
     return timestamp;
