@@ -8,7 +8,7 @@
         "@astryxdesign/core": "0.7.30",
         "@astryxdesign/theme-neutral": "0.7.30",
         "@fontsource-variable/hubot-sans": "^5.3.1",
-        "@fontsource-variable/libre-franklin": "^5.3.1",
+        "@fontsource-variable/libre-franklin": "^6.0.0",
         "@phosphor-icons/react": "^2.1.10",
         "@stylexjs/stylex": "^0.19.2",
         "@tailwindcss/vite": "^4.3.5",
@@ -162,7 +162,7 @@
 
     "@fontsource-variable/hubot-sans": ["@fontsource-variable/hubot-sans@5.3.1", "", {}, "sha512-YXrUUXankdrS6Ggq5TbBtOGALIBrScgJEEnTQ8IvSjJytpkhucO3AGzYg2nax/1UKaVYDtOmCGT6Ub8DaqN3Yg=="],
 
-    "@fontsource-variable/libre-franklin": ["@fontsource-variable/libre-franklin@5.3.1", "", {}, "sha512-pjWTrc/QID+z7QxHO8mwSiOnRJyu1fPNm85fOQjbtOQjPRl5keeoHryOqu5zeeUx8pf45FfaImVsBzJNgvAQJg=="],
+    "@fontsource-variable/libre-franklin": ["@fontsource-variable/libre-franklin@6.0.0", "", {}, "sha512-Zc7iHk6hqwrbB2f2Bz1brcBVKMuM6JY4CdM22/PEWGpWKCNwwxyx3hYjPbCHvWjt+KhcZd0Ek8lrEEtsp9Q3BA=="],
 
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.7", "", {}, "sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA=="],
 
