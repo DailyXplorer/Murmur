@@ -6,6 +6,17 @@
 pub(super) struct Item {
     pub gap: String,
     pub word: String,
+    /// See [`Words::key`]. Kept, as every pass asks for it at every word.
+    key: String,
+}
+
+fn key_of(word: &str) -> String {
+    let key = word.to_lowercase();
+    if key.contains('’') {
+        key.replace('’', "'")
+    } else {
+        key
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -48,6 +59,7 @@ impl Words {
             items.push(Item {
                 gap: text[gap_start..start].to_string(),
                 word: text[start..end].to_string(),
+                key: key_of(&text[start..end]),
             });
             gap_start = end;
         }
@@ -69,10 +81,8 @@ impl Words {
 
     /// The word at `index`, lowercase, with a typographic apostrophe made
     /// straight.
-    pub fn key(&self, index: usize) -> Option<String> {
-        self.items
-            .get(index)
-            .map(|item| item.word.to_lowercase().replace('’', "'"))
+    pub fn key(&self, index: usize) -> Option<&str> {
+        self.items.get(index).map(|item| item.key.as_str())
     }
 
     /// Whether the words from `start` spell `phrase`, case-insensitively.
@@ -80,7 +90,7 @@ impl Words {
         phrase
             .iter()
             .enumerate()
-            .all(|(offset, word)| self.key(start + offset).as_deref() == Some(*word))
+            .all(|(offset, word)| self.key(start + offset) == Some(*word))
     }
 
     /// The gap after the word at `index`: the next word's gap, or the tail.
@@ -124,6 +134,7 @@ impl Words {
     pub fn capitalize(&mut self, index: usize) {
         if let Some(item) = self.items.get_mut(index) {
             item.word = capitalized(&item.word);
+            item.key = key_of(&item.word);
         }
     }
 }

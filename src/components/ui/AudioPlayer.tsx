@@ -69,6 +69,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement>(null);
+  const sliderRef = useRef<HTMLInputElement>(null);
   const src = loadedSrc;
   const animationRef = useRef<number>(undefined);
   const dragTimeRef = useRef<number>(0);
@@ -87,8 +88,17 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   const tick = useCallback(() => {
     if (audioRef.current && !isDraggingRef.current) {
-      const time = audioRef.current.currentTime;
-      setCurrentTime(time);
+      const { currentTime: time, duration: length } = audioRef.current;
+      // A frame that moves the slider by less than a screen pixel, as most
+      // do past ten seconds of audio, shows nothing new.
+      const pixels =
+        (sliderRef.current?.clientWidth ?? 0) * window.devicePixelRatio;
+      setCurrentTime((shown) =>
+        Math.abs(time - shown) * pixels < length &&
+        Math.floor(time) === Math.floor(shown)
+          ? shown
+          : time,
+      );
     }
 
     if (isPlayingRef.current) {
@@ -288,6 +298,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </span>
 
         <input
+          ref={sliderRef}
           type="range"
           aria-label={t("common.playbackPosition")}
           min="0"

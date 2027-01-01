@@ -1,4 +1,5 @@
 mod entries;
+pub(crate) mod integrity;
 mod recordings;
 mod retention;
 mod schema;
@@ -109,6 +110,9 @@ impl HistoryManager {
             if let Err(error) = set_aside_recordings(&recordings_dir, moved_to) {
                 error!("Failed to set aside the recordings of the reset history: {error}");
             }
+        }
+        if startup == DatabaseStartup::Ready {
+            integrity::check_rest_in_background(db_path.clone());
         }
         let manager = Self {
             app_handle: app_handle.clone(),

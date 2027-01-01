@@ -1,0 +1,168 @@
+/// The tests of `engine/local/{seams,unknown,holes}.rs`.
+namespace murmur.pieces_tests
+
+fn joined(texts: [str], expected: str) {
+    assert murmur.seams.join(texts) == expected
+}
+
+test "pieces are joined by one space and empty ones left out" {
+    joined(["Hello there.", "", " How are you? "], "Hello there. How are you?")
+    joined([], "")
+}
+
+test "a period before a piece that goes on in lowercase is dropped" {
+    joined(["We will invite them.", "and the others next week."], "We will invite them and the others next week.")
+}
+
+test "an ellipsis, an abbreviation and a sentence end stay" {
+    joined(["Wait...", "then go."], "Wait... then go.")
+    joined(["Born in the U.S.", "and raised."], "Born in the U.S. and raised.")
+    joined(["It works.", "The end."], "It works. The end.")
+    joined(["Is it?", "yes."], "Is it? yes.")
+}
+
+test "a capital the cut gave is dropped when the word is lowercase elsewhere" {
+    joined(
+        ["the review is on", "Thursday so the team can meet the team"],
+        "the review is on Thursday so the team can meet the team",
+    )
+    joined(
+        ["we will invite", "Them for an interview, them and the others"],
+        "we will invite them for an interview, them and the others",
+    )
+    joined(["nous allons", "Étudier le dossier et étudier"], "nous allons étudier le dossier et étudier")
+}
+
+test "names, the pronoun and sentence starts keep their capital" {
+    // "Sarah" never appears in lowercase.
+    joined(["and then", "Sarah wrote it"], "and then Sarah wrote it")
+    joined(["and then", "I wrote it, i think"], "and then I wrote it, i think")
+    joined(["It works.", "Then it stops, then"], "It works. Then it stops, then")
+    joined(["and then", "NASA called nasa"], "and then NASA called nasa")
+}
+
+test "heard text loses the unknown tokens and keeps its punctuation" {
+    murmur.passes_tests.check(murmur.unknown.text_without_unknown, [
+        (
+            "Le terme <unk> civilisation <unk> est dérivé du mot latin <unk> civilis <unk> qui",
+            "Le terme civilisation est dérivé du mot latin civilis qui",
+        ),
+        ("et <unk> civitas<unk> qui signifie", "et civitas qui signifie"),
+        ("comporte de nombreux éléments <unk>.", "comporte de nombreux éléments."),
+        ("Apia is the capital of Samoa <unk> the town", "Apia is the capital of Samoa the town"),
+        ("<unk> Bonjour", "Bonjour"),
+        ("<unk>", ""),
+        ("Rien à  retirer ?", "Rien à  retirer ?"),
+    ])
+}
+
+fn word(text: str, start: f64) -> murmur.unknown.Word {
+    murmur.unknown.Word { text: text.clone(), start, end: start + 0.5 }
+}
+
+test "timed words are cleaned like the text they come with" {
+    let cleaned = murmur.unknown.words_without_unknown([
+        word("plus", 0.0),
+        word("<unk>", 1.0),
+        word("n'oubliez", 2.0),
+        word("civitas<unk>", 3.0),
+        word("éléments", 4.0),
+        word("<unk>.", 5.0),
+    ])
+    assert cleaned.len() == 4
+    assert cleaned[0] == word("plus", 0.0)
+    assert cleaned[1] == word("n'oubliez", 2.0)
+    assert cleaned[2] == word("civitas", 3.0)
+    assert cleaned[3] == murmur.unknown.Word { text: "éléments.", start: 4.0, end: 5.5 }
+    let text = murmur.unknown.text_without_unknown("plus <unk> n'oubliez civitas<unk> éléments <unk>.")
+    assert murmur.unicode.words(text).len() == cleaned.len()
+}
+
+const SAMPLES_PER_SECOND: f64 = 16_000.0
+
+fn times(spans: [(f64, f64)]) -> Vec<murmur.holes.Times> {
+    let times: Vec<murmur.holes.Times> = Vec.new()
+    for span in spans { times.push(murmur.holes.Times { start: span.0, end: span.1 }) }
+    times
+}
+
+fn samples(seconds: f64) -> u64 {
+    std.f64.round(seconds * SAMPLES_PER_SECOND).to_u64()
+}
+
+/// Frames of a piece `length` seconds long, speaking over `spans`.
+fn speaking(length: f64, spans: [(f64, f64)]) -> Vec<bool> {
+    let frames: Vec<bool> = Vec.new()
+    for frame in 0..std.f64.ceil(length * 50.0).to_u64() {
+        let at = frame.to_f64() / 50.0
+        let speech = false
+        for span in spans {
+            if span.0 <= at && at < span.1 { speech = true }
+        }
+        frames.push(speech)
+    }
+    frames
+}
+
+fn found(text: str, words: [(f64, f64)], length: f64, spans: [(f64, f64)]) -> Vec<murmur.holes.Hole> {
+    murmur.holes.find(text, times(words), samples(length), speaking(length, spans))
+}
+
+test "a sentence the model skipped is a hole where it was" {
+    let first = found("la fin", [(8.3, 8.6), (8.6, 10.0)], 10.3, [(0.0, 10.3)])
+    assert first.len() == 1
+    assert first[0].words_before == 0
+    assert first[0].audio == murmur.pauses.Span { start: 0, end: samples(8.3) }
+
+    let last = found("le début", [(0.2, 0.9), (0.9, 6.7)], 10.3, [(0.0, 10.3)])
+    assert last.len() == 1
+    assert last[0].words_before == 2
+    assert last[0].audio == murmur.pauses.Span { start: samples(6.7), end: samples(10.3) }
+
+    let middle = found("un deux trois", [(0.0, 1.0), (1.0, 2.0), (7.0, 8.0)], 8.0, [(0.0, 8.0)])
+    assert middle.len() == 1
+    assert middle[0].words_before == 2
+    assert middle[0].audio == murmur.pauses.Span { start: samples(2.0), end: samples(7.0) }
+}
+
+test "a pause is not a hole and neither is a short gap" {
+    assert found("un deux", [(0.0, 1.0), (7.0, 8.0)], 8.0, [(0.0, 1.0), (7.0, 8.0)]).is_empty()
+    // Under 3 s, even when all of it is speech.
+    assert found("un deux", [(0.0, 1.0), (3.5, 4.5)], 4.5, [(0.0, 4.5)]).is_empty()
+}
+
+test "a breath in a long gap is not speech enough for a second try" {
+    let words: [(f64, f64); 2] = [(0.0, 1.0), (7.0, 8.0)]
+    assert found("un deux", words, 8.0, [(0.0, 1.0), (4.0, 4.6), (7.0, 8.0)]).is_empty()
+    assert found("un deux", words, 8.0, [(0.0, 1.0), (4.0, 5.2), (7.0, 8.0)]).len() == 1
+}
+
+test "a piece without a word or without times is never a hole" {
+    assert found("", [], 10.0, [(0.0, 10.0)]).is_empty()
+    // A runtime that gives no times.
+    assert found("bonjour à tous", [], 10.0, [(0.0, 10.0)]).is_empty()
+    // A text rewritten after the times: they no longer name its words.
+    assert found("Kubernetes", [(0.0, 1.0), (8.0, 9.0)], 10.0, [(0.0, 10.0)]).is_empty()
+}
+
+test "a hole stays inside the piece" {
+    let holes = murmur.holes.find("un", times([(0.0, 1.0)]), samples(5.0) - 7, speaking(5.0, [(0.0, 5.0)]))
+    assert holes.len() == 1
+    assert holes[0].audio.end == samples(5.0) - 7
+}
+
+fn filled(text: str, fills: [(u64, str)], expected: str) {
+    let heard: Vec<murmur.holes.Fill> = Vec.new()
+    for fill in fills { heard.push(murmur.holes.Fill { words_before: fill.0, text: fill.1.clone() }) }
+    assert murmur.holes.fill(text, heard) == expected
+}
+
+test "what was heard again goes where the hole was" {
+    filled(" un deux ", [], "un deux")
+    filled("un deux", [(0, "zéro")], "zéro un deux")
+    filled("un deux", [(1, "entre les deux")], "un entre les deux deux")
+    filled("un deux", [(2, "trois")], "un deux trois")
+    filled("un deux", [(0, "a"), (2, "z")], "a un deux z")
+    // A hole the model heard nothing in adds nothing.
+    filled("un deux", [(1, "")], "un deux")
+}

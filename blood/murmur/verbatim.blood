@@ -1,0 +1,277 @@
+/// The parts of a text French spacing copies as they are: fenced code blocks,
+/// inline code spans, URLs, e-mail addresses, file paths and HTML entities
+/// (`protected_spans` in `audio_toolkit/text_passes/typography.rs`).
+namespace murmur.verbatim
+
+/// Bytes from `start` up to `end`, left out.
+@derive(Copy, Eq, Show)
+pub struct Span { pub start: u64, pub end: u64 }
+
+/// The byte ranges to copy, in order, none over another.
+pub fn spans(text: str) -> Vec<Span> {
+    let spans: Vec<Span> = Vec.new()
+    // Whether a token can start at `at`.
+    let opens = true
+    let at = 0
+    while at < text.len {
+        if !opens && std.text.is_ascii_alnum(text.byte(at)) {
+            at += 1
+            continue
+        }
+        let d = murmur.unicode.at(text, at)
+        if (opens || d.c == '`' || d.c == '&') && span_end(text, at, opens) is .Some(end) {
+            spans.push(Span { start: at, end })
+            at = end
+            opens = at < text.len && opens_token(murmur.unicode.at(text, text.char_start_before(at)).c)
+            continue
+        }
+        at += if d.c == '`' { count_byte(text, at, '`') } else { d.len }
+        opens = opens_token(d.c)
+    }
+    spans
+}
+
+/// Where the span that starts at `at` ends, if one does.
+fn span_end(text: str, at: u64, opens: bool) -> Option<u64> {
+    if (at == 0 || text.byte(at - 1) == '\n') && fenced_code(text, at) is .Some(end) { return .Some(end) }
+    if text.byte(at) == '`' { return inline_code(text, at, count_byte(text, at, '`')) }
+    if opens {
+        if url(text, at) is .Some(end) { return .Some(end) }
+        if email(text, at) is .Some(end) { return .Some(end) }
+        if path(text, at) is .Some(end) { return .Some(end) }
+    }
+    if text.byte(at) == '&' { return html_entity(text, at) }
+    .None
+}
+
+/// How many `needle` sit in a row at `from`.
+fn count_byte(text: str, from: u64, needle: u8) -> u64 {
+    let at = from
+    while at < text.len && text.byte(at) == needle { at += 1 }
+    at - from
+}
+
+/// Whether a token can start right after `c`.
+fn opens_token(c: std.text.Char) -> bool {
+    std.text.is_whitespace(c) || murmur.unicode.holds("([{<«\"'“‘", c)
+}
+
+fn fenced_code(text: str, at: u64) -> Option<u64> {
+    let indent = count_byte(text, at, ' ')
+    if indent > 3 || at + indent >= text.len { return .None }
+    let fence = text.byte(at + indent)
+    if fence != '`' && fence != '~' { return .None }
+    let fence_len = count_byte(text, at + indent, fence)
+    if fence_len < 3 { return .None }
+    let info = at + indent + fence_len
+    let line = text.find_from("\n", info) catch { NotFound => return .None }
+    if fence == '`' && text[info..line].contains("`") { return .None }
+
+    while line + 1 < text.len {
+        let start = line + 1
+        line = text.find_from("\n", start) ?? text.len
+        let spaces = count_byte(text, start, ' ')
+        let closing = if start + spaces < line { count_byte(text, start + spaces, fence) } else { 0 }
+        let rest = text[start + spaces + closing..line]
+        if spaces <= 3 && closing >= fence_len && murmur.unicode.trim_start_of(murmur.unicode.trim_end_of(rest, "\r"), " \t").is_empty() {
+            return .Some(std.num.min(line + 1, text.len))
+        }
+    }
+    .None
+}
+
+fn inline_code(text: str, at: u64, ticks: u64) -> Option<u64> {
+    let pos = at + ticks
+    while pos < text.len {
+        let byte = text.byte(pos)
+        if byte == '\n' {
+            // A blank line ends the paragraph, and the span with it.
+            let rest = text[pos + 1..text.len]
+            if rest.starts_with("\n") || rest.starts_with("\r\n") { return .None }
+        }
+        if byte == '`' {
+            let close = count_byte(text, pos, '`')
+            pos += close
+            if close == ticks { return .Some(pos) }
+        } else {
+            pos += 1
+        }
+    }
+    .None
+}
+
+const COLON_SCHEMES: [str; 7] = ["mailto:", "tel:", "urn:", "data:", "about:", "javascript:", "file:"]
+
+fn url(text: str, at: u64) -> Option<u64> {
+    let rest = text[at..text.len]
+    if !starts_with_scheme(rest) && !starts_with_www(rest) && !starts_with_colon_scheme(rest) { return .None }
+    let end = token_end(text, at)
+    if end > at { .Some(end) } else { .None }
+}
+
+fn starts_with_scheme(rest: str) -> bool {
+    if !std.text.is_ascii_alpha(rest.byte(0)) { return false }
+    let len = 0
+    while len < rest.len && len < 32 && (std.text.is_ascii_alnum(rest.byte(len)) || is_one(rest.byte(len), "+-.")) { len += 1 }
+    let after = rest[len..rest.len]
+    after.starts_with("://") && starts_a_url(after[3..after.len])
+}
+
+/// Whether the byte `b` is one of the ASCII characters of `set`.
+fn is_one(b: u8, set: str) -> bool {
+    for at in 0..set.len {
+        if set.byte(at) == b { return true }
+    }
+    false
+}
+
+/// `rest` starts with a character a URL can hold.
+fn starts_a_url(rest: str) -> bool {
+    if murmur.unicode.first(rest) is .Some(c) { !is_url_stop(c) } else { false }
+}
+
+fn starts_with_www(rest: str) -> bool {
+    if rest.len < 7 || !rest.is_char_boundary(4) || !rest[0..4].eq_ignore_ascii_case("www.") { return false }
+    if !std.text.is_ascii_alnum(rest.byte(4)) { return false }
+    let at = 4
+    while at < rest.len {
+        let d = murmur.unicode.at(rest, at)
+        if is_url_stop(d.c) { return false }
+        if d.c == '.' { return true }
+        at += d.len
+    }
+    false
+}
+
+fn starts_with_colon_scheme(rest: str) -> bool {
+    for scheme in COLON_SCHEMES {
+        if rest.len > scheme.len
+            && rest.byte(scheme.len - 1) == ':'
+            && rest.is_char_boundary(scheme.len)
+            && rest[0..scheme.len].eq_ignore_ascii_case(scheme)
+            && starts_a_url(rest[scheme.len..rest.len])
+        {
+            return true
+        }
+    }
+    false
+}
+
+fn is_url_stop(c: std.text.Char) -> bool {
+    std.text.is_whitespace(c) || murmur.unicode.holds("<>\"«»“”", c)
+}
+
+/// Where the token at `at` ends, closing marks that nothing in it opened left
+/// out: "(see https://a.b/c)" ends before the paren.
+fn token_end(text: str, at: u64) -> u64 {
+    let end = at
+    while end < text.len {
+        let d = murmur.unicode.at(text, end)
+        if is_url_stop(d.c) { break }
+        end += d.len
+    }
+    while end > at && is_unbalanced(text, at, end) { end -= 1 }
+    end
+}
+
+/// Whether the last byte of `text[start..end]` closes nothing in it.
+fn is_unbalanced(text: str, start: u64, end: u64) -> bool {
+    let token = text[start..end]
+    match token.byte(token.len - 1) {
+        ')' => token.count(")") > token.count("("),
+        ']' => token.count("]") > token.count("["),
+        '}' => token.count("}") > token.count("{"),
+        '\'' => start > 0 && text.byte(start - 1) == '\'',
+        _ => false,
+    }
+}
+
+fn email(text: str, at: u64) -> Option<u64> {
+    let pos = at
+    let has_alnum = false
+    while pos < text.len {
+        let b = text.byte(pos)
+        if std.text.is_ascii_alnum(b) { has_alnum = true } else if !is_one(b, "._%+-!?") { break }
+        pos += 1
+    }
+    if !has_alnum || pos >= text.len || text.byte(pos) != '@' { return .None }
+    pos += 1
+    let domain_at = pos
+    while pos < text.len && (std.text.is_ascii_alnum(text.byte(pos)) || is_one(text.byte(pos), ".-")) { pos += 1 }
+    // Trim trailing dots (sentence full stop after an e-mail).
+    while pos > domain_at && text.byte(pos - 1) == '.' { pos -= 1 }
+    let domain = text[domain_at..pos]
+    let dot = domain.rfind(".") catch { NotFound => return .None }
+    if dot == 0 || domain.len - dot - 1 < 2 || domain.byte(0) == '.' || domain.contains("..") { return .None }
+    for b in dot + 1..domain.len {
+        if !std.text.is_ascii_alpha(domain.byte(b)) { return .None }
+    }
+    .Some(pos)
+}
+
+fn path(text: str, at: u64) -> Option<u64> {
+    let rest = text[at..text.len]
+    // Windows drive path: `C:\...` or `D:/...`.
+    if rest.len >= 3 && std.text.is_ascii_alpha(rest.byte(0)) && rest.byte(1) == ':' && is_one(rest.byte(2), "\\/") {
+        return .Some(token_end(text, at))
+    }
+    // Unix rooted, home, or dot-relative path: `/...`, `~/...`, `./...`,
+    // `../...`, else a multi-segment relative path (`src/main.rs:42`,
+    // `docs/guide.md`).
+    let prefix = if rest.starts_with("../") { 3 }
+        else if rest.starts_with("~/") || rest.starts_with("./") { 2 }
+        else if rest.starts_with("/") { 1 }
+        else { segment_len(rest) + 1 }
+    if prefix > rest.len || rest.byte(prefix - 1) != '/' { return .None }
+    if prefix == rest.len || !is_segment_byte(rest.byte(prefix)) { return .None }
+    let end = trim_punctuation(text, at, token_end(text, at))
+    if end > at + prefix { .Some(end) } else { .None }
+}
+
+fn segment_len(rest: str) -> u64 {
+    let len = 0
+    while len < rest.len && (std.text.is_ascii_alnum(rest.byte(len)) || is_one(rest.byte(len), "._-")) { len += 1 }
+    len
+}
+
+fn is_segment_byte(b: u8) -> bool {
+    std.text.is_ascii_alnum(b) || is_one(b, "._-~+")
+}
+
+/// `token_end` before the sentence punctuation that follows a path.
+fn trim_punctuation(text: str, start: u64, token_end: u64) -> u64 {
+    let end = token_end
+    while end > start {
+        let last = text.byte(end - 1)
+        // Keep `src/main.rs:42:` intact, but let `oui/non:` format its colon.
+        if !is_one(last, "?!;") && (last != ':' || text[start..end - 1].contains(":")) { break }
+        end -= 1
+    }
+    end
+}
+
+fn html_entity(text: str, at: u64) -> Option<u64> {
+    let end = at + 1
+    while end < text.len && end < at + 34 && text.byte(end) != ';' { end += 1 }
+    if end >= text.len || end == at + 34 { return .None }
+    let start = at + 1
+    let valid = if end > start && text.byte(start) == '#' {
+        if end > start + 1 && is_one(text.byte(start + 1), "xX") {
+            is_run(text, start + 2, end, 1, 6, { b => std.text.is_ascii_hexdigit(b) })
+        } else {
+            is_run(text, start + 1, end, 1, 7, { b => std.text.is_ascii_digit(b) })
+        }
+    } else {
+        is_run(text, start, end, 2, 32, { b => std.text.is_ascii_alnum(b) }) && std.text.is_ascii_alpha(text.byte(start))
+    }
+    if valid { .Some(end + 1) } else { .None }
+}
+
+/// Whether `text[start..end]` is `min` to `max` bytes that `accepts` takes.
+fn is_run(text: str, start: u64, end: u64, min: u64, max: u64, accepts: |u8| -> bool) -> bool {
+    if end - start < min || end - start > max { return false }
+    for at in start..end {
+        if !accepts(text.byte(at)) { return false }
+    }
+    true
+}

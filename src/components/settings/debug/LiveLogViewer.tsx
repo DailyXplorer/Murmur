@@ -78,6 +78,28 @@ const formatTime = (date: Date): string => {
   )}`;
 };
 
+/** One line, drawn once: a line never changes, and a busy log adds some to a
+ * thousand others four times a second. */
+const LogRow = React.memo(({ line }: { line: LogLine }) => {
+  const meta = metaFor(line.level);
+  return (
+    <div className="flex gap-2">
+      <span className="text-mid-gray/80 shrink-0 select-none tabular-nums">
+        {line.time}
+      </span>
+      <span className={`${meta.tagClass} shrink-0 select-none w-[3.5rem]`}>
+        {meta.tag}
+      </span>
+      <span
+        className={`${meta.msgClass} min-w-0 whitespace-pre-wrap break-words`}
+      >
+        {line.message}
+      </span>
+    </div>
+  );
+});
+LogRow.displayName = "LogRow";
+
 interface LiveLogViewerProps {
   grouped?: boolean;
 }
@@ -243,26 +265,7 @@ export const LiveLogViewer: React.FC<LiveLogViewerProps> = ({
             {t("settings.debug.liveLogs.empty")}
           </div>
         ) : (
-          logs.map((line) => {
-            const meta = metaFor(line.level);
-            return (
-              <div key={line.id} className="flex gap-2">
-                <span className="text-mid-gray/80 shrink-0 select-none tabular-nums">
-                  {line.time}
-                </span>
-                <span
-                  className={`${meta.tagClass} shrink-0 select-none w-[3.5rem]`}
-                >
-                  {meta.tag}
-                </span>
-                <span
-                  className={`${meta.msgClass} min-w-0 whitespace-pre-wrap break-words`}
-                >
-                  {line.message}
-                </span>
-              </div>
-            );
-          })
+          logs.map((line) => <LogRow key={line.id} line={line} />)
         )}
       </div>
     </SettingContainer>

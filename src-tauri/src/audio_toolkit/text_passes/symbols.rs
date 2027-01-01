@@ -158,9 +158,7 @@ fn fires(words: &Words, index: usize, symbol: &Symbol, language: PassLanguage) -
         PassLanguage::En => (EN_NAMED, EN_ARTICLES),
         PassLanguage::Fr(_) => (FR_NAMED, FR_ARTICLES),
     };
-    if words
-        .key(next)
-        .is_some_and(|word| named.contains(&word.as_str()))
+    if words.key(next).is_some_and(|word| named.contains(&word))
         || before_continuation(words, next, language)
     {
         return false;
@@ -168,10 +166,7 @@ fn fires(words: &Words, index: usize, symbol: &Symbol, language: PassLanguage) -
     let before = index
         .checked_sub(1)
         .and_then(|previous| words.key(previous));
-    if before
-        .as_deref()
-        .is_some_and(|word| named.contains(&word) || symbol.not_after.contains(&word))
-    {
+    if before.is_some_and(|word| named.contains(&word) || symbol.not_after.contains(&word)) {
         return false;
     }
     match symbol.kind {
@@ -183,18 +178,14 @@ fn fires(words: &Words, index: usize, symbol: &Symbol, language: PassLanguage) -
             }
             let verb_use = symbol.verb
                 && language == PassLanguage::En
-                && before.as_deref().is_some_and(|word| {
+                && before.is_some_and(|word| {
                     EN_VERB_CONTEXT.contains(&word)
                         || (EN_VERB_OR_NAME.contains(&word)
                             && words
                                 .key(next)
-                                .is_some_and(|word| EN_OBJECT_STARTS.contains(&word.as_str())))
+                                .is_some_and(|word| EN_OBJECT_STARTS.contains(&word)))
                 });
-            !(has_before
-                && (verb_use
-                    || before
-                        .as_deref()
-                        .is_some_and(|word| articles.contains(&word))))
+            !(has_before && (verb_use || before.is_some_and(|word| articles.contains(&word))))
         }
     }
 }
@@ -214,5 +205,5 @@ pub(super) fn after_article(words: &Words, index: usize, language: PassLanguage)
         && only_spaces(words, index)
         && words
             .key(index - 1)
-            .is_some_and(|word| articles.contains(&word.as_str()))
+            .is_some_and(|word| articles.contains(&word))
 }

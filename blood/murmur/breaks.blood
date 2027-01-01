@@ -1,0 +1,57 @@
+/// Spoken line and paragraph breaks (`audio_toolkit/text_passes/breaks.rs`).
+namespace murmur.breaks
+
+struct Command {
+    phrase: str,
+    words: u64,
+    separator: str,
+    /// A command only where the sentence ends: "aller à la ligne de départ"
+    /// keeps its words. After "point" it is the punctuation pass's "point à
+    /// la ligne".
+    at_sentence_end: bool,
+}
+
+const EN: [Command; 2] = [
+    Command { phrase: "new line", words: 2, separator: "\n", at_sentence_end: false },
+    Command { phrase: "new paragraph", words: 2, separator: "\n\n", at_sentence_end: false },
+]
+const FR: [Command; 3] = [
+    Command { phrase: "nouvelle ligne", words: 2, separator: "\n", at_sentence_end: false },
+    Command { phrase: "nouveau paragraphe", words: 2, separator: "\n\n", at_sentence_end: false },
+    Command { phrase: "à la ligne", words: 3, separator: "\n", at_sentence_end: true },
+]
+
+/// Turns spoken line and paragraph breaks into breaks. "a new line of
+/// products" keeps its words: a command never sits in a noun phrase.
+pub fn apply(mut words: murmur.words.Words, language: murmur.passes.Language) {
+    let commands: [Command] = if language.is_fr() { FR } else { EN }
+    let index = 0
+    while index < words.items.len() {
+        let found = commands.find_index({ command => fires(words, index, command, language) })
+        let .Some(at) = found else {
+            index += 1
+            continue
+        }
+        words.splice(index, index + commands[at].words, { before, after, _ =>
+            let before = murmur.unicode.trim_end_of(before, murmur.unicode.BLANKS)
+            let before = murmur.unicode.trim_end_of(before, ",")
+            let before = murmur.unicode.trim_end_of(before, murmur.unicode.BLANKS)
+            let after = murmur.unicode.trim_start_of(after, " \t,.;:")
+            "$before${commands[at].separator}$after"
+        })
+        words.capitalize(index)
+    }
+}
+
+fn fires(words: murmur.words.Words, index: u64, command: Command, language: murmur.passes.Language) -> bool {
+    words.matches(index, command.phrase)
+        && !murmur.passes.inside_noun_phrase(words, index, command.words, language)
+        && (!command.at_sentence_end
+            || (ends_a_sentence(words, index + command.words) && words.key_before(index) != "point"))
+}
+
+fn ends_a_sentence(words: murmur.words.Words, next: u64) -> bool {
+    next >= words.items.len()
+        || murmur.unicode.contains_any(words.gap_after(next - 1), ".,;:!?\n")
+        || murmur.unicode.starts_uppercase(words.items[next].word)
+}

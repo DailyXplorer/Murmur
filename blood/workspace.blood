@@ -1,0 +1,6 @@
+/// The Murmur app's rewrite in Blood: `murmur` is the port, `driver` runs it
+/// over the corpora `tools` compares with the shipped Rust.
+Workspace {
+    members: ["murmur", "driver"]
+    toolchain: "0.0.28"
+}

@@ -103,6 +103,45 @@ fn retention_stopped_by_an_error_still_tells_which_rows_it_deleted() {
     assert_eq!(deleted, vec![ids[0]]);
 }
 
+/// The rows are deleted in one transaction, and a recording only once its row
+/// is gone for good: a transaction that cannot commit keeps both.
+#[test]
+fn retention_that_cannot_commit_keeps_the_rows_and_their_recordings() {
+    let temp = tempfile::tempdir().expect("create temporary directory");
+    let recording = temp.path().join("murmur-1.wav");
+    std::fs::write(&recording, "wav").expect("write recording");
+    let conn = setup_conn();
+    let id = insert_entry_with_file_name(&conn, "murmur-1.wav");
+    // A foreign key checked at the commit, broken by the delete.
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         CREATE TABLE holder (
+             entry INTEGER REFERENCES transcription_history(id) DEFERRABLE INITIALLY DEFERRED
+         );",
+    )
+    .expect("create the holder");
+    conn.execute("INSERT INTO holder VALUES (?1)", params![id])
+        .expect("hold the entry");
+
+    let mut deleted = Vec::new();
+    let result = HistoryManager::delete_entries_and_files_with_conn(
+        &conn,
+        temp.path(),
+        &[(id, "murmur-1.wav".to_string())],
+        &mut deleted,
+    );
+
+    assert!(result.is_err());
+    assert!(deleted.is_empty());
+    assert!(recording.exists());
+    let left: i64 = conn
+        .query_row("SELECT COUNT(*) FROM transcription_history", [], |row| {
+            row.get(0)
+        })
+        .expect("count history entries");
+    assert_eq!(left, 1);
+}
+
 #[test]
 fn retention_deletes_valid_recording_and_database_row() {
     let temp = tempfile::tempdir().expect("create temporary directory");

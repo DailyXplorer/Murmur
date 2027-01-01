@@ -22,6 +22,9 @@ const WARM_UP_TIMEOUT: Duration = Duration::from_secs(5);
 /// warm-up this soon after one would find it open, and it stays open for a
 /// dictation of a minute.
 const WARM_FOR: Duration = Duration::from_secs(30);
+/// The same for the request that follows at once: its connection only has to
+/// be open now. A few seconds short of the pool's limit.
+const STILL_OPEN: Duration = Duration::from_secs(85);
 
 struct State {
     client: Option<reqwest::Client>,
@@ -69,12 +72,13 @@ impl Pool {
         state.last_request = None;
     }
 
-    /// False when no warm-up was sent.
-    fn warm_up(&self, url: &str) -> bool {
+    /// False when no warm-up was sent, as a request went out less than
+    /// `open_for` ago.
+    fn warm_up(&self, url: &str, open_for: Duration) -> bool {
         let Some(origin) = origin_of(url) else {
             return false;
         };
-        if is_warm(self.state().last_request, Instant::now()) {
+        if is_warm(self.state().last_request, Instant::now(), open_for) {
             debug!("Connection warm-up to {origin} skipped: a request just used the connection");
             return false;
         }
@@ -104,10 +108,10 @@ fn build() -> reqwest::Result<reqwest::Client> {
         .build()
 }
 
-/// Whether the connection of a request sent at `last_request` is still open
-/// at `now`, with time left for the dictation that starts.
-fn is_warm(last_request: Option<Instant>, now: Instant) -> bool {
-    last_request.is_some_and(|at| now.saturating_duration_since(at) < WARM_FOR)
+/// Whether the connection of a request sent at `last_request` counts as open
+/// at `now`, when it does for `open_for`.
+fn is_warm(last_request: Option<Instant>, now: Instant, open_for: Duration) -> bool {
+    last_request.is_some_and(|at| now.saturating_duration_since(at) < open_for)
 }
 
 /// The shared client. Proxy settings are read when it is built, as for any
@@ -131,7 +135,13 @@ pub fn forget() {
 /// because the handshake is all it is for. Nothing is sent when a request
 /// used the connection in the last `WARM_FOR`.
 pub fn warm_up(url: &str) {
-    POOL.warm_up(url);
+    POOL.warm_up(url, WARM_FOR);
+}
+
+/// `warm_up` for a request that follows at once: the end of a dictation so
+/// long that the connection opened as it started has been closed since.
+pub fn reopen(url: &str) {
+    POOL.warm_up(url, STILL_OPEN);
 }
 
 /// `scheme://host[:port]/` of `url`.
@@ -177,13 +187,25 @@ mod tests {
     #[test]
     fn a_connection_is_warm_for_thirty_seconds_after_a_request() {
         let sent = Instant::now();
-        assert!(!is_warm(None, sent));
-        assert!(is_warm(Some(sent), sent));
+        assert!(!is_warm(None, sent, WARM_FOR));
+        assert!(is_warm(Some(sent), sent, WARM_FOR));
         assert!(is_warm(
             Some(sent),
-            sent + WARM_FOR - Duration::from_millis(1)
+            sent + WARM_FOR - Duration::from_millis(1),
+            WARM_FOR
         ));
-        assert!(!is_warm(Some(sent), sent + WARM_FOR));
+        assert!(!is_warm(Some(sent), sent + WARM_FOR, WARM_FOR));
+    }
+
+    /// The pool closes it after 90 s: a dictation of a minute keeps the
+    /// connection it started on, one of a minute and a half opens another.
+    #[test]
+    fn only_a_long_dictation_opens_its_connection_again() {
+        let started = Instant::now();
+        let after = |seconds| started + Duration::from_secs(seconds);
+        assert!(is_warm(Some(started), after(60), STILL_OPEN));
+        assert!(!is_warm(Some(started), after(90), STILL_OPEN));
+        assert!(STILL_OPEN < POOL_IDLE_TIMEOUT);
     }
 
     /// Accepts connections forever on a thread, counting them, and answers
@@ -235,7 +257,7 @@ mod tests {
         let (endpoint, heads, accepted) = keep_alive_server();
         let pool = Pool::new();
 
-        assert!(pool.warm_up(&format!("{endpoint}backend-api/transcribe")));
+        assert!(pool.warm_up(&format!("{endpoint}backend-api/transcribe"), WARM_FOR));
         let head = heads.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(head.starts_with("head / http/1.1"), "{head}");
         assert!(!head.contains("authorization"), "{head}");
@@ -275,7 +297,16 @@ mod tests {
 
         pool.client().unwrap();
 
-        assert!(!pool.warm_up(&endpoint));
+        assert!(!pool.warm_up(&endpoint, WARM_FOR));
+        assert!(!pool.warm_up(&endpoint, STILL_OPEN));
+    }
+
+    #[test]
+    fn a_long_dictation_opens_the_shared_connection_again() {
+        let (endpoint, heads, _accepted) = keep_alive_server();
+        forget();
+        reopen(&endpoint);
+        heads.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 
     #[test]
@@ -286,7 +317,7 @@ mod tests {
 
         pool.forget();
 
-        assert!(pool.warm_up(&endpoint));
+        assert!(pool.warm_up(&endpoint, WARM_FOR));
         heads.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 }

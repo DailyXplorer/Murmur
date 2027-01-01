@@ -1,0 +1,33 @@
+/// The Blood side of the comparison; `oracle/src/main.rs` says what the
+/// arguments and the files are.
+namespace driver
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemStdio } {
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "noop" { return 0 }
+        if args.len() == 4 {
+            let corpus = std.sys.Fs.read(args[2]) catch { std.sys.IoError => return usage("cannot read the corpus") }
+            if args[0] == "run" {
+                let out = driver.ops.run(args[1], corpus) catch { driver.ops.NoSuchOp => return usage("unknown operation") }
+                std.sys.Fs.write(args[3], out) catch { std.sys.IoError => return usage("cannot write") }
+                return 0
+            }
+            if args[0] == "bench" {
+                let rounds = args[3].parse_u64() catch {
+                    std.Malformed => return usage("rounds is a number")
+                    std.Overflow => return usage("too many rounds")
+                }
+                let report = driver.ops.bench(args[1], corpus, rounds) catch { driver.ops.NoSuchOp => return usage("unknown operation") }
+                std.sys.Stdio.write_out(report) catch { std.sys.IoError => return 2 }
+                return 0
+            }
+        }
+        usage("usage: run <op> <corpus> <out> | bench <op> <corpus> <rounds> | noop")
+    }
+}
+
+fn usage(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_err_bytes("murmur-driver: $message\n") catch { std.sys.IoError => return 3 }
+    2
+}

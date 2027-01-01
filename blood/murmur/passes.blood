@@ -1,0 +1,190 @@
+/// Instant, deterministic text fixes for English and French dictations
+/// (`audio_toolkit/text_passes/mod.rs`): fillers, spoken line breaks, spoken
+/// symbols and quote marks on every dictation, spoken punctuation on the ones
+/// AI cleanup did not edit, and French punctuation spacing as the last text
+/// step before paste. They run only when the language is known, because filler
+/// words are real words elsewhere ("um" in Portuguese, "er" in German).
+namespace murmur.passes
+
+/// Regional typography rules for French dictations, selected from the
+/// dictation language code.
+@derive(Copy, Eq, Show)
+pub enum FrenchVariant {
+    /// France, Belgium, and unspecified French (`fr`, `fr-FR`, `fr-BE`, `auto`).
+    Standard,
+    /// Canadian French (`fr-CA`): spaces before `:` and inside `« »` only.
+    Canada,
+    /// Swiss French (`fr-CH`): U+202F before `?`, `!`, `;`, `:` and inside `« »`.
+    Switzerland,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Language {
+    En,
+    Fr(FrenchVariant),
+}
+
+pub fn Language.is_fr(language: Language) -> bool {
+    match language {
+        .En => false,
+        .Fr(_) => true,
+    }
+}
+
+const EN_STOPWORDS: [str; 8] = ["the", "and", "is", "you", "to", "of", "that", "it"]
+const FR_STOPWORDS: [str; 10] = ["le", "la", "les", "et", "est", "je", "pas", "que", "une", "des"]
+
+const LONGEST_STOPWORD: u64 = 4
+
+/// The end of the part of a language code that starts at `at`.
+fn part_end(setting: str, at: u64) -> u64 {
+    let end = at
+    while end < setting.len && setting.byte(end) != '-' && setting.byte(end) != '_' { end += 1 }
+    end
+}
+
+fn french_variant(setting: str) -> FrenchVariant {
+    let end = part_end(setting, 0)
+    while end < setting.len {
+        let start = end + 1
+        end = part_end(setting, start)
+        let part = setting[start..end]
+        // BCP-47 extension or private-use singleton (`-u-`, `-x-`, …).
+        if part.len == 1 { break }
+        if part.eq_ignore_ascii_case("ca") { return .Canada }
+        if part.eq_ignore_ascii_case("ch") { return .Switzerland }
+    }
+    .Standard
+}
+
+/// The language from the dictation setting, or in `auto` a stopword vote on
+/// the text: at least 3 hits and twice the other side. Any other language,
+/// or no clear vote, means no pass.
+pub fn detect(setting: str, text: str) -> Option<Language> {
+    let primary = setting[0..part_end(setting, 0)]
+    if primary.eq_ignore_ascii_case("en") { return .Some(.En) }
+    if primary.eq_ignore_ascii_case("fr") { return .Some(.Fr(french_variant(setting))) }
+    if !primary.eq_ignore_ascii_case("auto") { return .None }
+    let en: u64 = 0
+    let fr: u64 = 0
+    let start = 0
+    let at = 0
+    while at < text.len {
+        if std.text.is_ascii_alnum(text.byte(at)) {
+            at += 1
+            continue
+        }
+        let d = murmur.unicode.at(text, at)
+        if !std.text.is_alphanumeric(d.c) {
+            count_stopword(text[start..at], mut en, mut fr)
+            start = at + d.len
+        }
+        at += d.len
+    }
+    count_stopword(text[start..text.len], mut en, mut fr)
+    if en >= 3 && en >= 2 * fr {
+        .Some(.En)
+    } else if fr >= 3 && fr >= 2 * en {
+        .Some(.Fr(.Standard))
+    } else {
+        .None
+    }
+}
+
+/// The stopwords are ASCII, and no other scalar has a lowercase among their
+/// letters, so ASCII case is all there is to ignore.
+fn count_stopword(word: str, mut en: u64, mut fr: u64) {
+    if word.is_empty() || word.len > LONGEST_STOPWORD { return }
+    for stopword in EN_STOPWORDS {
+        if word.len == stopword.len && word.eq_ignore_ascii_case(stopword) { en += 1 }
+    }
+    for stopword in FR_STOPWORDS {
+        if word.len == stopword.len && word.eq_ignore_ascii_case(stopword) { fr += 1 }
+    }
+}
+
+/// Fillers, then spoken line breaks, symbols and quotes. Runs on every
+/// dictation before cleanup.
+pub fn before_cleanup(text: str, language: Language) -> str {
+    let words = murmur.words.Words.parse(text)
+    murmur.fillers.remove(mut words, language)
+    murmur.breaks.apply(mut words, language)
+    murmur.symbols.apply(mut words, language)
+    murmur.quotes.apply(mut words, language)
+    words.join()
+}
+
+/// Spoken punctuation, for text AI cleanup did not edit. Cleanup reads the
+/// same words in context ("trois virgule cinq"), so it never gets this.
+pub fn raw_only(text: str, language: Language) -> str {
+    let words = murmur.words.Words.parse(text)
+    murmur.punctuation.apply(mut words, language)
+    words.join()
+}
+
+/// Final typography pass that runs after cleanup (and after `raw_only` when
+/// cleanup did not edit the text), right before paste. Applies French
+/// punctuation spacing only; English text is returned unchanged.
+pub fn after_cleanup(text: str, language: Language) -> str {
+    match language {
+        .En => text.clone(),
+        .Fr(variant) => murmur.typography.apply(text, variant),
+    }
+}
+
+const EN_DETERMINERS: [str; 23] = [
+    "a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her", "its", "our",
+    "their", "one", "another", "any", "each", "every", "no", "some", "what", "which",
+]
+const FR_DETERMINERS: [str; 31] = [
+    "un", "une", "le", "la", "les", "ce", "cet", "cette", "ces", "mon", "ma", "mes", "ton", "ta",
+    "tes", "son", "sa", "ses", "notre", "votre", "leur", "nos", "vos", "leurs", "chaque", "du",
+    "des", "quel", "quelle", "aucun", "aucune",
+]
+
+/// Words that make a noun phrase out of the command words after them: "a
+/// whole new line", "a brand new line", "toute nouvelle ligne". Only words
+/// that never end a clause: an adjective like "big" also ends a list item
+/// ("big comma small comma tiny"), and "completely" or "tout" end the clause
+/// before a real command.
+const EN_INTENSIFIERS: [str; 3] = ["whole", "brand", "entire"]
+const FR_INTENSIFIERS: [str; 2] = ["toute", "véritable"]
+
+/// Prepositions that never begin a line or a sentence: the command words
+/// before them are a noun, "a question mark over the launch".
+const EN_CONTINUATIONS: [str; 4] = ["of", "over", "about", "than"]
+const FR_CONTINUATIONS: [str; 3] = ["de", "du", "sur"]
+
+/// A spoken command is never part of a noun phrase: "a new line of
+/// products", "a whole new line of shoes", "a big question mark over the
+/// launch", "la virgule", "a full stop" keep their words. Punctuation
+/// between the words ends the phrase: "item one, new line" is a command.
+/// `len` is the number of words of the command at `index`.
+pub fn inside_noun_phrase(words: murmur.words.Words, index: u64, len: u64, language: Language) -> bool {
+    after_opener(words, index, language) || before_continuation(words, index + len, language)
+}
+
+/// The command at `index` follows a determiner or an intensifier.
+pub fn after_opener(words: murmur.words.Words, index: u64, language: Language) -> bool {
+    if index == 0 || !words.only_spaces(index) { return false }
+    let word = words.key(index - 1)
+    if language.is_fr() {
+        murmur.words.is_one_of(word, FR_DETERMINERS) || murmur.words.is_one_of(word, FR_INTENSIFIERS)
+    } else {
+        murmur.words.is_one_of(word, EN_DETERMINERS) || murmur.words.is_one_of(word, EN_INTENSIFIERS)
+    }
+}
+
+/// The word at `next`, right after a command, is a lowercase continuation.
+/// The comma does not use it: "yes comma of course" is a comma, and the
+/// determiner rule already protects "the comma of the list".
+pub fn before_continuation(words: murmur.words.Words, next: u64, language: Language) -> bool {
+    if next >= words.items.len() || !words.only_spaces(next) { return false }
+    if murmur.unicode.starts_uppercase(words.items[next].word) { return false }
+    let word = words.key(next)
+    if language.is_fr() {
+        murmur.words.is_one_of(word, FR_CONTINUATIONS)
+    } else {
+        murmur.words.is_one_of(word, EN_CONTINUATIONS)
+    }
+}

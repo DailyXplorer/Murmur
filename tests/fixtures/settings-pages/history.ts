@@ -88,6 +88,16 @@ export const RAW_HISTORY: HistoryEntry[] = [
   ...HISTORY,
 ];
 
+/** `count` dictations like the second one, numbered from the newest. */
+export const longHistory = (count: number): HistoryEntry[] =>
+  Array.from({ length: count }, (_, index) => ({
+    ...HISTORY[1],
+    file_name: `murmur-long-${index}.wav`,
+    id: 1000 + count - index,
+    timestamp: NOW - index * HOUR,
+    transcription_text: `Dictation number ${index + 1}.`,
+  }));
+
 /** One entry per fallback reason, then one transcribed by the chosen engine. */
 export const FALLBACK_HISTORY: HistoryEntry[] = (
   [

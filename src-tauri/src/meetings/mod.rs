@@ -28,6 +28,9 @@ pub mod cap;
 pub mod capture;
 pub mod chunking;
 pub mod coordinator;
+// Windows cuts the tracks at their pauses itself (`analysis_local`).
+#[cfg_attr(target_os = "windows", allow(dead_code))]
+pub mod dead_air;
 // Speaker diarization with pyannote Community-1: every stage but the two
 // networks is plain Rust and tested on any host; only the ONNX Runtime glue
 // (`diarize::pyannote`) is Windows-only.

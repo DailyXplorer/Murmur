@@ -44,6 +44,7 @@ import {
   openMeeting,
   params,
   pendingMainActions,
+  meetingEventsRefused,
   type Keyboard,
 } from "./settings-pages/params";
 import { RESPONSES } from "./settings-pages/responses";
@@ -62,6 +63,7 @@ declare global {
       emitProgress: (progress: MeetingProgress) => Promise<void>;
       emitMeetingsUpdated: (id: number) => Promise<void>;
       emitMeetingState: (runtime: MeetingRuntime) => Promise<void>;
+      emitMeetingImport: (shown: MeetingImport | null) => Promise<void>;
       emitLive: (update: MeetingLiveUpdated) => Promise<void>;
       openMeetingNotice: (target: OpenTarget) => Promise<void>;
       /** Keeps list loads waiting, each with the list as it was asked for. */
@@ -130,6 +132,7 @@ window.settingsPages = {
   emitProgress: (progress) => events.meetingProgress.emit(progress),
   emitMeetingsUpdated: (id) => events.meetingsUpdated.emit({ id }),
   emitMeetingState: (runtime) => events.meetingStateChanged.emit(runtime),
+  emitMeetingImport: (shown) => events.meetingImportChanged.emit(shown),
   emitLive,
   openMeetingNotice: (target) => {
     pendingMeetingTarget = target;
@@ -352,6 +355,17 @@ mockIPC(
   },
   { shouldMockEvents: true },
 );
+
+if (meetingEventsRefused) {
+  const internals = window.__TAURI_INTERNALS__ as unknown as {
+    invoke: (command: string, args?: { event?: string }) => Promise<unknown>;
+  };
+  const { invoke } = internals;
+  internals.invoke = (command, args) =>
+    command === "plugin:event|listen" && args?.event?.startsWith("meeting")
+      ? Promise.reject("the event cannot be listened to")
+      : invoke(command, args);
+}
 
 Object.assign(window, {
   __TAURI_OS_PLUGIN_INTERNALS__: windows

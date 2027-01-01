@@ -196,6 +196,9 @@ test("transcribing runs an arc round the orb without any text", async ({
 
   const arc = page.locator(".ov-orb-arc");
   await expect(arc).toHaveCount(1);
+  // Browsers turn an `svg` element on a layer of its own; a shape inside one
+  // is drawn again, with the pill, at each frame.
+  expect(await arc.evaluate((a) => a.tagName)).toBe("svg");
   const turns = new Set<string>();
   await expect
     .poll(async () => {

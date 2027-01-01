@@ -510,7 +510,6 @@ pub fn change_accent_color_setting(app: AppHandle, accent_color: String) -> Resu
     if let Err(error) = accent::apply_native_accent(&app, parsed) {
         warn!("Failed to update native accent icon: {error}");
     }
-    tray::refresh_tray_icon(&app);
     let _ = app.emit("accent-color-changed", parsed);
     Ok(())
 }

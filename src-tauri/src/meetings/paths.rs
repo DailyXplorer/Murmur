@@ -15,14 +15,20 @@ pub const MIC_TRACK: &str = "mic.wav";
 pub const SYSTEM_TRACK: &str = "system.wav";
 /// Both tracks, compressed, once processing is done.
 pub const AUDIO_FILE: &str = "audio.m4a";
+/// The tracks without their dead air, there while the analysis listens to
+/// them (`dead_air`).
+pub const MIC_HEARD: &str = "mic.heard.wav";
+pub const SYSTEM_HEARD: &str = "system.heard.wav";
 /// Every file of a meeting that holds audio, half-written ones included.
-pub const AUDIO_FILES: [&str; 6] = [
+pub const AUDIO_FILES: [&str; 8] = [
     AUDIO_FILE,
     MIC_TRACK,
     SYSTEM_TRACK,
     "audio.m4a.part",
     "mic.wav.part",
     "system.wav.part",
+    MIC_HEARD,
+    SYSTEM_HEARD,
 ];
 
 /// Where `name` is written before it is complete.

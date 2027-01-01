@@ -49,6 +49,24 @@ interface SettingsStore {
   setCustomSounds: (sounds: { start: boolean; stop: boolean }) => void;
 }
 
+/**
+ * `next`, with the lists and objects of `now` that hold the same as before:
+ * each answer of the backend is a new copy, and what reads a list would render
+ * again for a change to something else.
+ */
+const sharingUnchanged = (now: Settings | null, next: Settings): Settings =>
+  now === null
+    ? next
+    : (Object.fromEntries(
+        Object.entries(next).map(([key, value]) => {
+          const before = now[key as keyof Settings];
+          const same =
+            typeof value === "object" &&
+            JSON.stringify(value) === JSON.stringify(before);
+          return [key, same ? before : value];
+        }),
+      ) as Settings);
+
 const DEFAULT_AUDIO_DEVICE: AudioDevice = {
   index: "default",
   name: "Default",
@@ -111,7 +129,10 @@ export const createSettingsChangedListenerLifecycle = ({
 
     retryTimer = window.setTimeout(() => {
       retryTimer = null;
-      void register();
+      // What changed before it listened went unheard: read again.
+      void register().then(() => {
+        if (registered) onSettingsChanged({ payload: {} });
+      });
     }, delay);
   };
 
@@ -425,7 +446,10 @@ export const useSettingsStore = create<SettingsStore>()(
             selected_output_device:
               settings.selected_output_device ?? "Default",
           };
-          set({ settings: normalizedSettings, isLoading: false });
+          set((state) => ({
+            settings: sharingUnchanged(state.settings, normalizedSettings),
+            isLoading: false,
+          }));
           return;
         }
 
@@ -689,13 +713,13 @@ export const useSettingsStore = create<SettingsStore>()(
         // is responsible for calling refreshAudioDevices/refreshOutputDevices
         // after onboarding completes. This avoids triggering permission dialogs
         // on macOS before the user is ready.
+        // The settings are read once their listener is in place, so that no
+        // change falls in between.
         await Promise.all([
           loadDefaultSettings(),
-          refreshSettings(),
+          settingsChangedListenerLifecycle.initialize().then(refreshSettings),
           checkCustomSounds(),
         ]);
-
-        await settingsChangedListenerLifecycle.initialize();
       })().finally(() => {
         initializationPromise = null;
       });

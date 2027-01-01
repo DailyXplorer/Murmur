@@ -7,7 +7,7 @@ import { commands, events } from "@/bindings";
 import { holdSettingsWindow } from "@/lib/holdSettingsWindow";
 import { isWindows } from "@/lib/platform";
 import { ProgressBar } from "../shared";
-import { useSettings } from "../../hooks/useSettings";
+import { useSettingsValue } from "../../hooks/useSettings";
 
 interface UpdateCheckerProps {
   className?: string;
@@ -21,9 +21,12 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [showUpToDate, setShowUpToDate] = useState(false);
 
-  const { settings, isLoading } = useSettings();
-  const settingsLoaded = !isLoading && settings !== null;
-  const updateChecksEnabled = settings?.update_checks_enabled ?? false;
+  const { settingsLoaded, updateChecksEnabled } = useSettingsValue(
+    (settings) => ({
+      settingsLoaded: settings !== null,
+      updateChecksEnabled: settings?.update_checks_enabled ?? false,
+    }),
+  );
 
   const upToDateTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const isCheckingRef = useRef(false);

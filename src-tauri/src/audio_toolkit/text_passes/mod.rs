@@ -165,9 +165,7 @@ fn after_opener(words: &Words, index: usize, language: PassLanguage) -> bool {
         && index
             .checked_sub(1)
             .and_then(|previous| words.key(previous))
-            .is_some_and(|word| {
-                determiners.contains(&word.as_str()) || intensifiers.contains(&word.as_str())
-            })
+            .is_some_and(|word| determiners.contains(&word) || intensifiers.contains(&word))
 }
 
 /// The word at `next`, right after a command, is a lowercase continuation.
@@ -187,7 +185,7 @@ fn before_continuation(words: &Words, next: usize, language: PassLanguage) -> bo
             .is_some_and(char::is_uppercase)
         && words
             .key(next)
-            .is_some_and(|word| continuations.contains(&word.as_str()))
+            .is_some_and(|word| continuations.contains(&word))
 }
 
 fn only_spaces(words: &Words, at: usize) -> bool {
