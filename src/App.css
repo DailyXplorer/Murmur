@@ -142,8 +142,12 @@
    a second. Astryx needs the position under a coarse pointer, for the wider
    hit area. */
 @media (pointer: fine) {
-  .murmur-icon-toolbar {
-    position: static;
+  /* Components layer: a button placed by a utility, such as the cross of the
+     search field, keeps its place. */
+  @layer components {
+    .murmur-icon-toolbar {
+      position: static;
+    }
   }
   .murmur-icon-toolbar:not(:active, [data-astryx-press]) {
     transform: none;
