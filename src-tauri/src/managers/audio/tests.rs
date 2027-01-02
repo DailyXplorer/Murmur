@@ -65,6 +65,25 @@ fn no_start_can_slip_in_before_a_stop_closed_its_stream() {
     assert!(matches!(*state.lock().unwrap(), RecordingState::Idle));
 }
 
+/// A stop needs a live app and a microphone, so this pins its calls instead:
+/// the samples go to the engine without waiting for the system to close the
+/// microphone.
+#[test]
+fn a_stop_hands_its_samples_over_before_the_microphone_closes() {
+    let source = include_str!("recording.rs");
+    let body = |name: &str| {
+        source
+            .split(&format!("fn {name}("))
+            .nth(1)
+            .and_then(|rest| rest.split("\n    }").next())
+            .unwrap_or_else(|| panic!("no method {name}"))
+    };
+    let stop = body("stop_recording");
+    assert!(stop.contains("self.settle_idle_in_background();"));
+    assert!(!stop.contains("self.settle_idle();"));
+    assert!(body("settle_idle_in_background").contains(".spawn(move || manager.settle_idle())"));
+}
+
 #[test]
 fn only_headphones_are_spared_the_mute() {
     use crate::meetings::capture::route::OutputRoute;

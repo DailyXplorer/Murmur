@@ -397,6 +397,16 @@ mod tests {
         assert_eq!(changed, 1);
     }
 
+    /// A query that only an interruption ends.
+    fn endless(conn: &Connection) -> rusqlite::Result<i64> {
+        conn.query_row(
+            "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
+             SELECT COUNT(*) FROM n",
+            [],
+            |row| row.get(0),
+        )
+    }
+
     fn launch(path: &Path) -> Result<()> {
         check_tables(&Connection::open(path)?, path)
     }
@@ -549,20 +559,59 @@ mod tests {
         assert!(!damage_marker(&path).exists());
     }
 
+    /// The launch check does not look at the words of an index; the marker an
+    /// earlier launch left makes it look at the whole file.
+    #[test]
+    fn the_marker_makes_the_launch_check_the_whole_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        damage_words(&path);
+        launch(&path).unwrap();
+
+        fs::write(damage_marker(&path), b"").unwrap();
+        let error = launch(&path).unwrap_err();
+        assert!(is_corrupt(error.downcast_ref().unwrap()), "{error}");
+        assert!(!damage_marker(&path).exists());
+    }
+
+    /// A dictation that ends while the check reads waits for the stretch, and
+    /// is saved before it gives up.
+    #[test]
+    fn a_row_saved_during_a_stretch_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        let conn = Connection::open(&path).unwrap();
+        let (reading, started) = mpsc::channel();
+        std::thread::scope(|scope| {
+            let path = &path;
+            let saved = scope.spawn(move || {
+                started.recv().unwrap();
+                save(path)
+            });
+            let tries = std::cell::Cell::new(0);
+            in_stretches(&conn, STRETCH, PAUSE, || {
+                tries.set(tries.get() + 1);
+                if tries.get() > 1 {
+                    return Ok(0);
+                }
+                // Holds the lock of a reader until the stretch ends.
+                let transaction = conn.unchecked_transaction()?;
+                transaction.query_row("SELECT COUNT(*) FROM entries", [], |_| Ok(()))?;
+                reading.send(()).unwrap();
+                endless(&transaction)
+            })
+            .unwrap();
+            assert_eq!(tries.get(), 2, "the check was never cut short");
+            assert_eq!(saved.join().unwrap(), Ok(1));
+        });
+    }
+
     /// A check never holds the writers back longer than a stretch, starts
     /// again after one that was too short, and gives up when all are.
     #[test]
     fn long_work_on_the_database_is_interrupted() {
         let conn = Connection::open_in_memory().unwrap();
-        let endless = || {
-            conn.query_row(
-                "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
-                 SELECT COUNT(*) FROM n",
-                [],
-                |row| row.get::<_, i64>(0),
-            )
-        };
-        let cut = interrupted_after(&conn, Duration::from_millis(20), endless);
+        let cut = interrupted_after(&conn, Duration::from_millis(20), || endless(&conn));
         assert!(is_interrupted(&cut), "{cut:?}");
         // The connection goes on.
         assert_eq!(check_in_stretches(&conn).unwrap(), None);
@@ -571,7 +620,7 @@ mod tests {
         let work = |quick_from: u32| {
             tries.set(tries.get() + 1);
             if tries.get() < quick_from {
-                endless()
+                endless(&conn)
             } else {
                 Ok(0)
             }

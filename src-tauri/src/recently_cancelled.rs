@@ -293,6 +293,20 @@ mod tests {
         );
     }
 
+    /// `keep` needs a live app, so this pins its question instead. A cancelled
+    /// recording whose microphone is still closing counts as `is_recording`,
+    /// and its dictation would be lost.
+    #[test]
+    fn a_microphone_still_closing_does_not_cost_the_cancelled_dictation() {
+        let keep = include_str!("recently_cancelled.rs")
+            .split("pub fn keep(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}").next())
+            .expect("a cancel keeps its dictation");
+        assert!(keep.contains("audio.is_recording_started()"));
+        assert!(!keep.contains("audio.is_recording()"));
+    }
+
     #[test]
     fn tray_duration_reads_minutes_and_seconds() {
         assert_eq!(format_duration(Duration::from_secs(42)), "0:42");
