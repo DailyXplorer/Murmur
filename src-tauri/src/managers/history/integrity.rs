@@ -564,15 +564,12 @@ mod tests {
         assert!(!damage_marker(&path).exists());
     }
 
-    /// A dictation that ends while the check behind the launch reads waits for
-    /// the stretch, and is saved before it gives up.
-    #[test]
-    fn a_row_saved_during_a_stretch_is_kept() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = database(dir.path());
+    /// Saves a dictation while the check behind the launch reads, and returns
+    /// what the check found.
+    fn check_while_saving(path: &Path) -> Rest {
         // Each of these rows takes milliseconds to check: read in one go, they
         // hold the database for longer than a save waits.
-        Connection::open(&path)
+        Connection::open(path)
             .unwrap()
             .execute_batch(
                 "CREATE TABLE slow (size INTEGER CHECK (
@@ -584,23 +581,49 @@ mod tests {
             )
             .unwrap();
         std::thread::scope(|scope| {
-            let check = scope.spawn(|| check_rest(&path).unwrap());
-            let conn = Connection::open(&path).unwrap();
+            let check = scope.spawn(|| check_rest(path).unwrap());
+            let conn = Connection::open(path).unwrap();
             conn.busy_timeout(Duration::ZERO).unwrap();
-            // Refused from the moment the check reads.
-            while conn.execute_batch("BEGIN EXCLUSIVE; ROLLBACK").is_ok() {
-                assert!(!check.is_finished(), "the check read nothing");
-                std::thread::sleep(Duration::from_millis(1));
+            // A reader refuses the second lock only, a repair both.
+            let reading = || {
+                conn.execute_batch("BEGIN IMMEDIATE; ROLLBACK").is_ok()
+                    && conn.execute_batch("BEGIN EXCLUSIVE; ROLLBACK").is_err()
+            };
+            // Twice in a row: opening the file reads too, for a moment.
+            let mut times = 0;
+            while times < 2 {
+                assert!(!check.is_finished(), "the check read too little");
+                std::thread::sleep(Duration::from_millis(20));
+                times = if reading() { times + 1 } else { 0 };
             }
-            assert_eq!(save(&path), Ok(1));
+            assert_eq!(save(path), Ok(1));
             assert!(!check.is_finished(), "the check was never cut short");
             // Leaves the next stretch little to read.
-            Connection::open(&path)
+            Connection::open(path)
                 .unwrap()
                 .execute("DELETE FROM slow", [])
                 .unwrap();
-            assert_eq!(check.join().unwrap(), Rest::Sound);
-        });
+            check.join().unwrap()
+        })
+    }
+
+    /// A dictation that ends while the check behind the launch reads waits for
+    /// the stretch, and is saved before it gives up.
+    #[test]
+    fn a_row_saved_during_a_stretch_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        assert_eq!(check_while_saving(&path), Rest::Sound);
+    }
+
+    /// So is one that ends while the check reads again what it repaired. A
+    /// lost page ends the first reading at once.
+    #[test]
+    fn a_row_saved_after_a_repair_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = database(dir.path());
+        damage(&path, "turns_fts_idx");
+        assert_eq!(check_while_saving(&path), Rest::Repaired);
     }
 
     /// A check never holds the writers back longer than a stretch, starts

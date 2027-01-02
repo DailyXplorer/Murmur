@@ -258,7 +258,7 @@ fn the_newest_entry_lookup_uses_the_timestamp_index() {
 
 /// Opening either library needs a live app, so this pins the calls instead:
 /// without them, a damaged search index is never repaired. The indentation
-/// tells a call from one that is commented out or depends on a condition.
+/// tells a call from one behind `//` or in another block.
 #[test]
 fn both_databases_are_checked_behind_the_launch() {
     let opening = |source: &'static str, manager: &str| {
@@ -269,10 +269,12 @@ fn both_databases_are_checked_behind_the_launch() {
             .unwrap_or_else(|| panic!("no {manager}"))
     };
     let history = opening(include_str!("../mod.rs"), "HistoryManager");
-    assert!(history.contains(
-        "\n        if startup == DatabaseStartup::Ready {\
-         \n            integrity::check_rest_in_background(db_path.clone());"
-    ));
+    let history: Vec<&str> = history.lines().collect();
+    assert!(history.windows(2).any(|lines| lines
+        == [
+            "        if startup == DatabaseStartup::Ready {",
+            "            integrity::check_rest_in_background(db_path.clone());",
+        ]));
     let meetings = opening(
         include_str!("../../../meetings/manager.rs"),
         "MeetingsManager",

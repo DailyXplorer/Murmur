@@ -67,8 +67,8 @@ fn no_start_can_slip_in_before_a_stop_closed_its_stream() {
 
 /// A stop needs a live app and a microphone, so this pins its calls instead:
 /// the samples go to the engine without waiting for the system to close the
-/// microphone. The indentation tells a call from one that is commented out or
-/// depends on a condition.
+/// microphone. The indentation tells a call from one behind `//` or in another
+/// block.
 #[test]
 fn a_stop_hands_its_samples_over_before_the_microphone_closes() {
     let source = include_str!("recording.rs");
