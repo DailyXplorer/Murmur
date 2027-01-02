@@ -303,7 +303,7 @@ mod tests {
             .nth(1)
             .and_then(|rest| rest.split("\n}").next())
             .expect("a cancel keeps its dictation");
-        assert!(keep.contains("audio.is_recording_started()"));
+        assert!(keep.contains("\n        .is_some_and(|audio| audio.is_recording_started());"));
         assert!(!keep.contains("audio.is_recording()"));
     }
 

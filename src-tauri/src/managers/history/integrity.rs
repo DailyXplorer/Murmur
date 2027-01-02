@@ -397,16 +397,6 @@ mod tests {
         assert_eq!(changed, 1);
     }
 
-    /// A query that only an interruption ends.
-    fn endless(conn: &Connection) -> rusqlite::Result<i64> {
-        conn.query_row(
-            "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
-             SELECT COUNT(*) FROM n",
-            [],
-            |row| row.get(0),
-        )
-    }
-
     fn launch(path: &Path) -> Result<()> {
         check_tables(&Connection::open(path)?, path)
     }
@@ -574,35 +564,42 @@ mod tests {
         assert!(!damage_marker(&path).exists());
     }
 
-    /// A dictation that ends while the check reads waits for the stretch, and
-    /// is saved before it gives up.
+    /// A dictation that ends while the check behind the launch reads waits for
+    /// the stretch, and is saved before it gives up.
     #[test]
     fn a_row_saved_during_a_stretch_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let path = database(dir.path());
-        let conn = Connection::open(&path).unwrap();
-        let (reading, started) = mpsc::channel();
-        std::thread::scope(|scope| {
-            let path = &path;
-            let saved = scope.spawn(move || {
-                started.recv().unwrap();
-                save(path)
-            });
-            let tries = std::cell::Cell::new(0);
-            in_stretches(&conn, STRETCH, PAUSE, || {
-                tries.set(tries.get() + 1);
-                if tries.get() > 1 {
-                    return Ok(0);
-                }
-                // Holds the lock of a reader until the stretch ends.
-                let transaction = conn.unchecked_transaction()?;
-                transaction.query_row("SELECT COUNT(*) FROM entries", [], |_| Ok(()))?;
-                reading.send(()).unwrap();
-                endless(&transaction)
-            })
+        // Each of these rows takes milliseconds to check: read in one go, they
+        // hold the database for longer than a save waits.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE slow (size INTEGER CHECK (
+                     instr(hex(zeroblob(size * 2)), hex(zeroblob(size)) || '1') = 0
+                 ));
+                 PRAGMA ignore_check_constraints = ON;
+                 WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 3000)
+                 INSERT INTO slow SELECT 10000 FROM n;",
+            )
             .unwrap();
-            assert_eq!(tries.get(), 2, "the check was never cut short");
-            assert_eq!(saved.join().unwrap(), Ok(1));
+        std::thread::scope(|scope| {
+            let check = scope.spawn(|| check_rest(&path).unwrap());
+            let conn = Connection::open(&path).unwrap();
+            conn.busy_timeout(Duration::ZERO).unwrap();
+            // Refused from the moment the check reads.
+            while conn.execute_batch("BEGIN EXCLUSIVE; ROLLBACK").is_ok() {
+                assert!(!check.is_finished(), "the check read nothing");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!(save(&path), Ok(1));
+            assert!(!check.is_finished(), "the check was never cut short");
+            // Leaves the next stretch little to read.
+            Connection::open(&path)
+                .unwrap()
+                .execute("DELETE FROM slow", [])
+                .unwrap();
+            assert_eq!(check.join().unwrap(), Rest::Sound);
         });
     }
 
@@ -611,7 +608,15 @@ mod tests {
     #[test]
     fn long_work_on_the_database_is_interrupted() {
         let conn = Connection::open_in_memory().unwrap();
-        let cut = interrupted_after(&conn, Duration::from_millis(20), || endless(&conn));
+        let endless = || {
+            conn.query_row(
+                "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n)
+                 SELECT COUNT(*) FROM n",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+        };
+        let cut = interrupted_after(&conn, Duration::from_millis(20), endless);
         assert!(is_interrupted(&cut), "{cut:?}");
         // The connection goes on.
         assert_eq!(check_in_stretches(&conn).unwrap(), None);
@@ -620,7 +625,7 @@ mod tests {
         let work = |quick_from: u32| {
             tries.set(tries.get() + 1);
             if tries.get() < quick_from {
-                endless(&conn)
+                endless()
             } else {
                 Ok(0)
             }

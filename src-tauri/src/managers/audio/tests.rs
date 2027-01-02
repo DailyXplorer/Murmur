@@ -67,7 +67,8 @@ fn no_start_can_slip_in_before_a_stop_closed_its_stream() {
 
 /// A stop needs a live app and a microphone, so this pins its calls instead:
 /// the samples go to the engine without waiting for the system to close the
-/// microphone.
+/// microphone. The indentation tells a call from one that is commented out or
+/// depends on a condition.
 #[test]
 fn a_stop_hands_its_samples_over_before_the_microphone_closes() {
     let source = include_str!("recording.rs");
@@ -79,9 +80,17 @@ fn a_stop_hands_its_samples_over_before_the_microphone_closes() {
             .unwrap_or_else(|| panic!("no method {name}"))
     };
     let stop = body("stop_recording");
-    assert!(stop.contains("self.settle_idle_in_background();"));
+    let captured = stop
+        .find("rec.stop_with_tail(")
+        .expect("a stop takes the samples");
+    let closing = stop
+        .find("\n                self.settle_idle_in_background();")
+        .expect("a stop closes the microphone in the background");
+    assert!(captured < closing);
     assert!(!stop.contains("self.settle_idle();"));
-    assert!(body("settle_idle_in_background").contains(".spawn(move || manager.settle_idle())"));
+    assert!(!stop.contains("stop_microphone_stream"));
+    assert!(body("settle_idle_in_background")
+        .contains("\n            .spawn(move || manager.settle_idle());"));
 }
 
 #[test]
