@@ -83,6 +83,14 @@ test("shows a change made while the first read was under way", async ({
     .toBe("dark");
 });
 
+test("shows a change made before it listened", async ({ page }) => {
+  await openFixture(page, "?changes-before-listening=1");
+
+  await expect
+    .poll(() => page.evaluate(() => window.settingsInitialization.theme()))
+    .toBe("dark");
+});
+
 test("handles settings listener registration failures", async ({ page }) => {
   await openFixture(page, "?listener-failures=1");
 

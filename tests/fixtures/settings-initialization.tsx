@@ -111,6 +111,11 @@ const changesDuringLoad = new URLSearchParams(window.location.search).has(
   "changes-during-load",
 );
 
+/** The theme changes before the listener is in place: no event tells it. */
+const changesBeforeListening = new URLSearchParams(window.location.search).has(
+  "changes-before-listening",
+);
+
 window.settingsInitialization = {
   customSounds: 0,
   defaultSettings: 0,
@@ -290,6 +295,10 @@ tauriInternals.invoke = async (command, args, options) => {
     if (remainingListenerFailures > 0) {
       remainingListenerFailures -= 1;
       throw new Error("Expected listener registration failure");
+    }
+    if (changesBeforeListening) {
+      await respondAfterDelay(null);
+      backendSettings = { ...backendSettings, theme: "dark" };
     }
   }
 
