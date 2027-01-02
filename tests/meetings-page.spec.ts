@@ -279,6 +279,27 @@ const holdAnswer = async (page: Page, command: string) => {
   return () => release.evaluate(({ open }) => open());
 };
 
+test("the page reads its state only once it hears the changes", async ({
+  page,
+}) => {
+  await page.goto(`${fixture}?meetings=1`);
+  await expect(sidebarButton(page, "Meetings")).toBeVisible();
+  const release = await holdAnswer(page, "plugin:event|listen");
+  await sidebarButton(page, "Meetings").click();
+  const reads = ["get_meeting_import", "get_meeting_runtime", "get_meetings"];
+  const made = async () => {
+    const commands = await calls(page);
+    return reads.filter((read) => commands.includes(read));
+  };
+  // Sent once the page has opened and asked to hear the changes.
+  await expect.poll(() => calls(page)).toContain("report_opened_meeting");
+  expect(await made()).toEqual([]);
+
+  await release();
+  await expect.poll(made).toEqual(reads);
+  await expect(page.getByRole("listitem")).toHaveCount(3);
+});
+
 test("a meeting that starts while the page reads the state stays shown", async ({
   page,
 }) => {

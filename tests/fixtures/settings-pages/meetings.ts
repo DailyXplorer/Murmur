@@ -136,7 +136,14 @@ const detailOf = (item: MeetingListItem): MeetingDetail => ({
     item.id === 3 && params.has("chapters")
       ? [
           { start_ms: 4000, seq: 0, title: "Lancement du produit" },
-          { start_ms: 1262000, seq: 5, title: "Accompagnement du support" },
+          // The last turn of a long transcript.
+          transcriptTurns > 0
+            ? {
+                start_ms: (transcriptTurns - 1) * 5000,
+                seq: transcriptTurns - 1,
+                title: "Questions",
+              }
+            : { start_ms: 1262000, seq: 5, title: "Accompagnement du support" },
         ]
       : [],
   language: null,

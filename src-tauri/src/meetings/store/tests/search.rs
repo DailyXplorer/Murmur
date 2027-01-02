@@ -310,3 +310,32 @@ fn search_bench() {
         hits as f64 / times.len() as f64
     );
 }
+
+/// Nothing else repairs the search of the meetings.
+#[test]
+fn the_check_behind_the_launch_repairs_the_search() {
+    let (_dir, store) = store();
+    let id = meeting(&store, 1_000, &["The roadmap slipped."], None);
+    let conn = store.connection().unwrap();
+    let state = || -> String {
+        conn.query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .unwrap()
+    };
+    assert_eq!(state(), "ok");
+    // Empties the last list of words of the index.
+    conn.execute(
+        "UPDATE meeting_turns_fts_data SET block = zeroblob(length(block))
+         WHERE id = (SELECT MAX(id) FROM meeting_turns_fts_data)",
+        [],
+    )
+    .unwrap();
+    assert_ne!(state(), "ok");
+
+    store.check_rest_in_background();
+    let asked = std::time::Instant::now();
+    while state() != "ok" {
+        assert!(asked.elapsed().as_secs() < 30, "never repaired");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(found(&store, "roadmap"), [id]);
+}

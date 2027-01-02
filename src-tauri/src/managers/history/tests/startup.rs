@@ -255,3 +255,29 @@ fn the_newest_entry_lookup_uses_the_timestamp_index() {
         "{plan}"
     );
 }
+
+/// Opening either library needs a live app, so this pins the calls instead:
+/// without them, a damaged search index is never repaired. The indentation
+/// tells a call from one behind `//` or in another block.
+#[test]
+fn both_databases_are_checked_behind_the_launch() {
+    let opening = |source: &'static str, manager: &str| {
+        source
+            .split(&format!("impl {manager} {{"))
+            .nth(1)
+            .and_then(|rest| rest.split("\n    }").next())
+            .unwrap_or_else(|| panic!("no {manager}"))
+    };
+    let history = opening(include_str!("../mod.rs"), "HistoryManager");
+    let history: Vec<&str> = history.lines().collect();
+    assert!(history.windows(2).any(|lines| lines
+        == [
+            "        if startup == DatabaseStartup::Ready {",
+            "            integrity::check_rest_in_background(db_path.clone());",
+        ]));
+    let meetings = opening(
+        include_str!("../../../meetings/manager.rs"),
+        "MeetingsManager",
+    );
+    assert!(meetings.contains("\n        store.check_rest_in_background();"));
+}

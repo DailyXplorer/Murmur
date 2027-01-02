@@ -82,8 +82,8 @@ test.describe("a long history", () => {
 });
 
 test.describe("a long transcript", () => {
-  const openMeeting = async (page: Page) => {
-    await openPage(page, "turns=900", "Meetings");
+  const openMeeting = async (page: Page, query = "turns=900") => {
+    await openPage(page, query, "Meetings");
     await page.getByRole("button", { name: /Point hebdo produit/ }).click();
   };
   const turns = (page: Page) =>
@@ -109,6 +109,15 @@ test.describe("a long transcript", () => {
     expect(first).toBe(40);
     await expect(turns(page)).toHaveCount(900);
     await expect(turns(page).last()).toContainText("Turn number 900.");
+  });
+
+  test("a chapter opens at its turn, however far", async ({ page }) => {
+    await openMeeting(page, "turns=900&chapters=1");
+    await page.getByRole("button", { name: /Questions/ }).click();
+    const passage = page.getByText("Turn number 900.", { exact: true });
+    await expect(passage).toBeFocused();
+    await expect(passage).toBeInViewport();
+    await expect(turns(page)).toHaveCount(900);
   });
 
   test("a search opened at once finds the last turn", async ({ page }) => {
